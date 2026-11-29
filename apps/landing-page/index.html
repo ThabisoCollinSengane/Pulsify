@@ -1011,6 +1011,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     </div>
     <button onclick="showMapSearch()" id="map-search-btn" title="Search places" aria-label="Search places" style="width:40px;height:40px;border-radius:50%;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;backdrop-filter:blur(8px)">🔍</button>
     <button id="map-loc-btn" onclick="goToMyLocation()" title="My location" aria-label="My location" style="width:40px;height:40px;border-radius:50%;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;backdrop-filter:blur(8px)">📍</button>
+    <button onclick="toggleExplore()" id="map-explore-btn" title="Explored map" aria-label="Explored map: places you've been" aria-pressed="false" style="width:40px;height:40px;border-radius:50%;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:.95rem;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)">🧭</button>
     <button onclick="toggleMapSheet()" title="List of what's in view" style="height:40px;border-radius:50px;padding:0 14px;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;flex-shrink:0;backdrop-filter:blur(8px)">☰ List</button>
     <button onclick="toggleMapMore()" id="map-more-btn" title="More map options" aria-label="More map options" aria-expanded="false" style="width:40px;height:40px;border-radius:50%;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;backdrop-filter:blur(8px)">⋯</button>
   </div>
@@ -1043,6 +1044,16 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <button class="mcb" onclick="setMapFilter('food',this)">🍖 Food</button>
     <button class="mcb" onclick="setMapFilter('nightlife',this)">🎵 Nightlife</button>
     <button class="mcb" onclick="setMapFilter('outdoors',this)">🏖 Outdoors</button>
+  </div>
+  <!-- Explored mode bar (🧭) — fog over the map, clear where you've been (place_visits) -->
+  <div id="explore-bar" hidden style="position:absolute;top:calc(var(--th) + var(--tk) + 114px);left:10px;right:10px;z-index:48;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;border-radius:14px;background:rgba(22,12,50,.92);border:1px solid rgba(0,238,255,.35);backdrop-filter:blur(12px);box-shadow:0 6px 20px rgba(0,0,0,.45)">
+    <div style="flex:1;min-width:0">
+      <div id="explore-title" style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Explored</div>
+      <div id="explore-sub" style="font-size:.68rem;color:var(--mu2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+      <div style="height:4px;border-radius:4px;background:rgba(255,255,255,.1);margin-top:5px;overflow:hidden"><div id="explore-meter" style="height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--li));border-radius:4px;transition:width .4s"></div></div>
+    </div>
+    <button id="explore-checkin" onclick="exploreCheckIn()" style="flex-shrink:0;height:40px;padding:0 12px;border-radius:50px;background:var(--cy);border:none;color:#05080F;font-family:'Syne',sans-serif;font-size:.74rem;font-weight:800;cursor:pointer">📍 I'm here</button>
+    <button onclick="toggleExplore(false)" aria-label="Close explored map" style="flex-shrink:0;width:32px;height:40px;background:none;border:none;color:var(--mu2);font-size:.9rem;cursor:pointer">✕</button>
   </div>
 
   <!-- Map canvas — truly full screen; all overlays float on top -->
@@ -2014,6 +2025,7 @@ function _loadMapboxLibs(cb) {
 function showTab(name, _noPush) {
   sessionStorage.setItem('p_last_tab', name);
   prevTab = curTab; curTab = name;
+  if (name !== 'map' && _exploreOn) toggleExplore(false);   // stop the fog redraws off the map tab
   document.querySelectorAll('.panel').forEach(p => { p.classList.remove('active'); p.style.display = ''; });
   document.querySelectorAll('.bb').forEach(b => { const on = b.dataset.tab === name; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const panel = document.getElementById('tab-' + name);
@@ -4864,7 +4876,7 @@ function initMap() {
     }, 300);
 
     mapObj.on('zoomend', _toggleMapMarkersForZoom);
-    mapObj.on('moveend', () => { clearTimeout(_mapBoundsDebounce); _mapBoundsDebounce = setTimeout(_loadEventsByBounds, 700); _renderMapSheet(); });
+    mapObj.on('moveend', () => { clearTimeout(_mapBoundsDebounce); _mapBoundsDebounce = setTimeout(_loadEventsByBounds, 700); _renderMapSheet(); if (_exploreOn) _updateExploreBar(); });
 
     placeMapMarkers();
     _toggleMapMarkersForZoom(); // sync call: hide markers immediately if zoomed out (no flash)
@@ -5589,6 +5601,135 @@ async function upvotePoi(id, btn) {
 }
 
 const _MAP_HOME = { center: [30.9753, -29.8587], zoom: 10 };
+
+// ── Explored mode (🧭): fog over the map, cleared ~800 m around places you've provably been
+// (ticket scanned, verified photo post, "I'm here" check-in → place_visits, own rows only).
+// The fog is a 2D canvas over the map's GL canvas and under the markers, redrawn when the camera moves.
+let _exploreOn = false, _myVisits = null, _fogCanvas = null, _fogRaf = 0;
+const _FOG_EVENTS = ['move', 'zoom', 'rotate', 'pitch', 'resize'];   // camera changes only, not every animation frame
+const _EXPLORE_CITIES = [   // [west, south, east, north]
+  { name: 'Durban',       b: [30.7, -30.1, 31.2, -29.6] },
+  { name: 'Johannesburg', b: [27.8, -26.4, 28.3, -25.95] },
+  { name: 'Pretoria',     b: [28.0, -25.95, 28.4, -25.6] },
+  { name: 'Cape Town',    b: [18.3, -34.2, 18.9, -33.7] },
+  { name: 'Gqeberha',     b: [25.4, -34.1, 25.75, -33.85] },
+];
+async function _loadMyVisits() {
+  const sb = getSB(); if (!sb || !currentUser) { _myVisits = []; return; }
+  const { data, error } = await sb.from('place_visits').select('place_type,place_id,name,city,lat,lon,visits,last_visited_at')
+    .order('last_visited_at', { ascending: false }).limit(1000);
+  if (error) console.warn('[Explore]', error.message);
+  _myVisits = (data || []).filter(v => v.lat >= -35 && v.lat <= -22 && v.lon >= 16 && v.lon <= 33);
+}
+async function toggleExplore(force) {
+  const on = typeof force === 'boolean' ? force : !_exploreOn;
+  _exploreOn = on;
+  const bar = document.getElementById('explore-bar'), btn = document.getElementById('map-explore-btn');
+  if (bar) bar.hidden = !on;
+  if (btn) { btn.setAttribute('aria-pressed', String(on)); btn.style.borderColor = on ? 'var(--cy)' : 'rgba(255,255,255,.18)'; btn.style.boxShadow = on ? '0 0 12px rgba(0,238,255,.45)' : ''; }
+  if (!mapObj) { if (on) { showToast('The map is still loading — try again in a moment'); toggleExplore(false); } return; }
+  if (!on) { _FOG_EVENTS.forEach(ev => mapObj.off(ev, _queueFog)); _fogCanvas?.remove(); _fogCanvas = null; return; }
+  if (!_fogCanvas) {
+    _fogCanvas = document.createElement('canvas');
+    _fogCanvas.id = 'explore-fog';
+    _fogCanvas.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;';
+    mapObj.getCanvas().insertAdjacentElement('afterend', _fogCanvas);   // above the map, below markers
+  }
+  _FOG_EVENTS.forEach(ev => mapObj.on(ev, _queueFog));
+  _myVisits = null; _updateExploreBar();
+  await _loadMyVisits();   // fresh each time (sign-in may have changed, new visits from tickets/photos)
+  _updateExploreBar(); _queueFog();
+}
+function _queueFog() { if (!_fogRaf) _fogRaf = requestAnimationFrame(() => { _fogRaf = 0; _drawFog(); }); }
+function _drawFog() {
+  if (!_exploreOn || !_fogCanvas || !mapObj) return;
+  const gl = mapObj.getCanvas(), w = gl.clientWidth, h = gl.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (_fogCanvas.width !== Math.round(w * dpr) || _fogCanvas.height !== Math.round(h * dpr)) {
+    _fogCanvas.width = Math.round(w * dpr); _fogCanvas.height = Math.round(h * dpr);
+    _fogCanvas.style.width = w + 'px'; _fogCanvas.style.height = h + 'px';
+  }
+  const ctx = _fogCanvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(8,4,24,.66)';
+  ctx.fillRect(0, 0, w, h);
+  const bounds = mapObj.getBounds(), spots = [];
+  (_myVisits || []).forEach(v => {
+    if (!bounds.contains([v.lon, v.lat])) return;
+    const c = mapObj.project([v.lon, v.lat]);
+    const e = mapObj.project([v.lon + 0.8 / (111.32 * Math.cos(v.lat * Math.PI / 180)), v.lat]);   // 800 m east
+    spots.push({ x: c.x, y: c.y, r: Math.max(14, Math.hypot(e.x - c.x, e.y - c.y)) });
+  });
+  ctx.globalCompositeOperation = 'destination-out';
+  spots.forEach(s => {
+    const g = ctx.createRadialGradient(s.x, s.y, s.r * 0.45, s.x, s.y, s.r);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.globalCompositeOperation = 'source-over';
+  spots.forEach(s => {   // a lit dot where you've been (soft halo + core; no shadowBlur — slow on phones)
+    ctx.fillStyle = 'rgba(0,238,255,.25)'; ctx.beginPath(); ctx.arc(s.x, s.y, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,238,255,.95)'; ctx.beginPath(); ctx.arc(s.x, s.y, 3.5, 0, Math.PI * 2); ctx.fill();
+  });
+}
+// "% of <city> explored" = share of ~1 km grid cells that have something on the map
+// (businesses, events, outdoor spots) and lie within 1 km of a place you've been.
+function _exploreStats() {
+  const c = mapObj.getCenter();
+  const city = _EXPLORE_CITIES.find(({ b }) => c.lng >= b[0] && c.lng <= b[2] && c.lat >= b[1] && c.lat <= b[3]) || _EXPLORE_CITIES[0];
+  const [w, sth, e, n] = city.b, inBox = (la, lo) => lo >= w && lo <= e && la >= sth && la <= n;
+  const cells = new Map();
+  const add = (la, lo) => { la = parseFloat(la); lo = parseFloat(lo); if (isFinite(la) && isFinite(lo) && inBox(la, lo)) cells.set(Math.floor(la * 100) + ':' + Math.floor(lo * 100), [la, lo]); };
+  bizForMap.forEach(b => add(b.lat, b.lon)); eventsForMap.forEach(ev => add(ev.venue_lat, ev.venue_lon)); poisForMap.forEach(p => add(p.lat, p.lon));
+  const mine = (_myVisits || []).filter(v => inBox(v.lat, v.lon));
+  const byCell = new Map();   // visits bucketed into the same grid → only the 3×3 neighbourhood is checked
+  mine.forEach(v => { const k = Math.floor(v.lat * 100) + ':' + Math.floor(v.lon * 100); (byCell.get(k) || byCell.set(k, []).get(k)).push(v); });
+  let lit = 0;
+  cells.forEach(([la, lo]) => {
+    const ci = Math.floor(la * 100), cj = Math.floor(lo * 100);
+    outer: for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if ((byCell.get((ci + di) + ':' + (cj + dj)) || []).some(v => _haversineKm(la, lo, v.lat, v.lon) <= 1)) { lit++; break outer; }
+    }
+  });
+  return { city: city.name, pct: cells.size ? Math.round(lit * 100 / cells.size) : 0, places: mine.length, total: (_myVisits || []).length };
+}
+function _updateExploreBar() {
+  const t = document.getElementById('explore-title'), sub = document.getElementById('explore-sub'), meter = document.getElementById('explore-meter'), ci = document.getElementById('explore-checkin');
+  if (!t || !mapObj) return;
+  if (!currentUser) {
+    t.textContent = 'Light up the places you go';
+    sub.textContent = 'Sign in — tickets, photos and check-ins clear the fog';
+    meter.style.width = '0'; ci.textContent = 'Sign in'; ci.onclick = () => { location.href = '/signin'; };
+    return;
+  }
+  ci.textContent = "📍 I'm here"; ci.onclick = exploreCheckIn;
+  if (_myVisits === null) { t.textContent = 'Explored'; sub.textContent = 'Loading your places…'; return; }
+  const st = _exploreStats();
+  t.textContent = `${st.pct}% of ${st.city} explored`;
+  sub.textContent = st.total
+    ? `${st.places} ${st.places === 1 ? 'place' : 'places'} here · ${st.total} in total`
+    : 'Scan a ticket, post a photo or check in to clear the fog';
+  meter.style.width = st.pct + '%';
+}
+async function exploreCheckIn() {
+  if (!currentUser) { location.href = '/signin'; return; }
+  const btn = document.getElementById('explore-checkin');
+  if (!navigator.geolocation) { showToast('Location is not available on this device', 'err'); return; }
+  btn.disabled = true; btn.textContent = 'Checking…';
+  navigator.geolocation.getCurrentPosition(async pos => {
+    try {
+      const d = await Api.post('/visits/checkin', { lat: pos.coords.latitude, lon: pos.coords.longitude }, { auth: true });
+      await _loadMyVisits(); _updateExploreBar(); _queueFog();
+      showToast(`Checked in at ${d.place?.name || 'this place'} ✓`);
+      if (window.PulseMascot?.celebrate) PulseMascot.celebrate('New place explored!');
+    } catch (e) {
+      showToast(e?.message === 'NOT_AT_VENUE' ? "You're not at a place listed on Pulsefy yet — check in within 150 m of one."
+        : e?.message === 'LOCATION_REQUIRED' ? 'Turn on location to check in' : "Couldn't check you in", 'err');
+    } finally { btn.disabled = false; btn.textContent = "📍 I'm here"; }
+  }, () => { btn.disabled = false; btn.textContent = "📍 I'm here"; showToast('Turn on location to check in', 'err'); },
+  { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+}
 
 function snapMapBack() {
   if (!mapObj) return;
