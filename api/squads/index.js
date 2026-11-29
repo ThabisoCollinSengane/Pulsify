@@ -269,7 +269,7 @@ module.exports = async (req, res) => {
         sb().from('squads').select('name').eq('id', squadId).single(),
         sb().from('profiles').select('display_name').eq('id', auth.user.id).single(),
       ]);
-      sb().from('notifications').insert({ user_id: inviteeId, type: 'squad_invite', from_user_id: auth.user.id, from_display_name: inviter?.display_name || 'Someone', entity_id: squadId, entity_type: 'squad', message: `${inviter?.display_name || 'Someone'} invited you to join ${squad?.name || 'a squad'}`, data: { squad_id: squadId } }).catch(() => {});
+      sb().from('notifications').insert({ user_id: inviteeId, type: 'squad_invite', from_user_id: auth.user.id, from_display_name: inviter?.display_name || 'Someone', entity_id: squadId, entity_type: 'squad', message: `${inviter?.display_name || 'Someone'} invited you to join ${squad?.name || 'a squad'}`, data: { squad_id: squadId } }).then(null, () => {});
       return res.status(200).json({ ok: true });
     }
 

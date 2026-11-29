@@ -494,6 +494,9 @@ module.exports = async (req, res) => {
       };
       const { data, error } = await sb().from('profiles').update(updates).eq('id', targetId).select().single();
       if (error) return res.status(400).json({ error: error.message });
+      // The badge customers see is on the business listing, not the profile
+      const { error: bErr } = await sb().from('businesses').update({ is_verified: action === 'approve' }).eq('owner_id', targetId);
+      if (bErr) console.error('[verifications] listing badge not updated:', bErr.message);
 
       // Notify the user about verification result
       const adminName = auth.profile.display_name || 'Pulsefy Admin';

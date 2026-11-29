@@ -155,15 +155,15 @@ let CART      = {};
 window.addEventListener('DOMContentLoaded', async () => {
   if (!BIZ_ID) { renderNotFound('No business ID in URL.'); return; }
   try {
-    const [bizRes, menuRes, hoursRes] = await Promise.all([
-      sb.from('businesses').select('id,name,category,city,phone,cover_image_url,rating').eq('id', BIZ_ID).single(),
+    const [bizRes, menuRes] = await Promise.all([
+      sb.from('businesses').select('id,name,category,city,phone,cover_image_url,rating,hours').eq('id', BIZ_ID).single(),
       sb.from('menu_items').select('*').eq('business_id', BIZ_ID).eq('is_available', true).order('sort_order').order('created_at'),
-      sb.from('business_hours').select('day,is_open,open_time,close_time').eq('business_id', BIZ_ID),
     ]);
     if (bizRes.error || !bizRes.data) { renderNotFound('Business not found.'); return; }
     BIZ_DATA = bizRes.data;
     MENU     = (menuRes.data || []).map(i => ({ id: i.id, name: i.name, desc: i.description, price: Number(i.price), cat: i.category || 'General', img: i.image_url }));
-    HOURS    = (hoursRes.data || []).map(h => ({ day: h.day, open: h.is_open, from: h.open_time?.slice(0,5) || '10:00', to: h.close_time?.slice(0,5) || '18:00' }));
+    // Opening hours as the dashboard saves them: businesses.hours = [{day:'Monday', open, from, to}]
+    HOURS    = (Array.isArray(BIZ_DATA.hours) ? BIZ_DATA.hours : []).filter(h => h && h.day && h.from && h.to);
     renderPage();
   } catch(e) { renderNotFound('Failed to load: ' + e.message); }
 });
@@ -364,13 +364,14 @@ function isOpenNow() {
   if (!HOURS.length) return true;
   const day = new Date().toLocaleDateString('en-ZA', { weekday:'long' });
   const h   = HOURS.find(r => r.day?.toLowerCase() === day.toLowerCase());
-  if (!h || !h.is_open) return false;
+  if (!h) return true;            // no hours saved for today — don't turn customers away
+  if (h.open === false) return false;
   const now = new Date();
-  const [fH,fM] = (h.open_time||'10:00').split(':').map(Number);
-  const [tH,tM] = (h.close_time||'18:00').split(':').map(Number);
+  const [fH,fM] = h.from.split(':').map(Number);
+  const [tH,tM] = h.to.split(':').map(Number);
   const from = new Date(); from.setHours(fH,fM,0,0);
   const to   = new Date(); to.setHours(tH,tM,0,0);
-  return now >= from && now <= to;
+  return to > from ? (now >= from && now <= to) : (now >= from || now <= to); // past midnight
 }
 
 function scrollToCat(cat, btn) {
