@@ -605,6 +605,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 }
 .mp-dot:active{filter:brightness(1.1) saturate(1.1)}
 .mp-dot::after{display:none}
+.mp-dot.mp-approx{border-style:dashed!important;border-color:rgba(255,255,255,.75)!important}
 .mp-dot-ev{width:calc(32px * var(--mz, 1));height:calc(32px * var(--mz, 1));font-size:.85rem;border-width:2.5px}
 .mp-dot-img{width:calc(40px * var(--mz, 1));height:calc(40px * var(--mz, 1));border-width:2.5px}
 /* marker labels: smaller, and hidden when zoomed out to avoid overlap */
@@ -1019,7 +1020,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <button class="mcb" onclick="setMapFilter('business',this)">🏪 Businesses</button>
     <button class="mcb" onclick="setMapFilter('shisanyama',this)">🔥 Shisanyama</button>
     <button class="mcb" onclick="setMapFilter('restaurant',this)">🍴 Restaurants</button>
-    <button class="mcb" onclick="setMapFilter('nightclub',this)">🎵 Nightlife</button>
+    <button class="mcb" onclick="setMapFilter('nightlife',this)">🎵 Nightlife</button>
     <button class="mcb" onclick="setMapFilter('places',this)">🗺️ Places</button>
   </div>
 
@@ -2058,7 +2059,7 @@ async function ensureEventsForMap() {
     const sb = getSB(); if (!sb) return;
     const today = new Date().toISOString().split('T')[0];
     const { data } = await sb.from('events')
-      .select('id,name,date_local,time_local,venue_name,venue_city,venue_lat,venue_lon,price_min,is_free,genre,source,external_url,image_url,hype_score,organiser_name')
+      .select('id,name,date_local,time_local,venue_name,venue_city,venue_lat,venue_lon,location_confidence,price_min,is_free,genre,source,external_url,image_url,hype_score,organiser_name')
       .eq('approved', true)
       .eq('is_active', true)
       .gte('date_local', today)
@@ -5159,6 +5160,11 @@ function setMapFilter(cat, btn) {
   if (mapInited && mapObj) { placeMapMarkers(); placePoisOnMap(); }
 }
 
+// Pins nobody has confirmed on a map (typed/GPS coordinates, or unknown) are drawn dashed.
+// 80 = looked up at venue level, 90 = organiser placed the pin, 100 = admin verified.
+// Unknown (null — e.g. ticketing feeds) is not flagged; only pins we know are unconfirmed.
+function _isApproxLoc(ev) { return ev.location_confidence != null && Number(ev.location_confidence) < 80; }
+
 function _makeMarkerEl(s, isEv, labelText, countBadge, imgUrl) {
   const useImg = !!(imgUrl && isEv && !countBadge);
   const el = document.createElement('div');
@@ -5212,7 +5218,22 @@ function placeMapMarkers() {
 
   if (catF === 'event')         bzs = [];
   else if (catF === 'business') evs = [];
+  else if (catF === 'nightlife') { evs = []; bzs = bzs.filter(b => ['club', 'bar', 'lounge', 'nightclub'].includes((b.category||'').toLowerCase())); }
   else if (catF !== 'all')      { evs = []; bzs = bzs.filter(b => (b.category||'').toLowerCase().includes(catF)); }
+
+  // One spot per place: an event at a venue that is also a listed business uses the
+  // business's pin (businesses' pins are admin-approved), so the same venue never
+  // shows in two places. Matched by name, only when the two pins are < 25 km apart.
+  const _norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const bizByName = new Map();
+  bizForMap.forEach(b => { const n = _norm(b.name); if (n.length >= 6 && b.lat && b.lon) bizByName.set(n, b); });   // skip short/generic names
+  evs = evs.map(ev => {
+    const b = bizByName.get(_norm(ev.venue_name));
+    if (!b) return ev;
+    const bl = parseFloat(b.lat), bo = parseFloat(b.lon);
+    if (_haversineKm(parseFloat(ev.venue_lat), parseFloat(ev.venue_lon), bl, bo) > 25) return ev;
+    return { ...ev, venue_lat: bl, venue_lon: bo, location_confidence: Math.max(ev.location_confidence || 0, 80) };
+  });
 
   // ── Events: one marker per venue (grouped by rounded lat/lon) ──
   const venueGroups = new Map();
@@ -5230,6 +5251,7 @@ function placeMapMarkers() {
     const cnt = events.length;
     const key = lat.toFixed(4) + ',' + lon.toFixed(4);
     const el  = _makeMarkerEl(s, true, cnt > 1 ? (ev0.venue_name || ev0.name || '') : (ev0.name || ''), cnt > 1 ? cnt : null, cnt === 1 ? ev0.image_url : null);
+    if (events.every(_isApproxLoc)) { el.classList.add('mp-approx'); el.title = 'Approximate location'; }
 
     const _open = e => {
       e.stopPropagation();
@@ -5688,7 +5710,8 @@ function showMapPanel(item, type, s) {
     ? `<img class="mp-hero" src="${x(img)}" alt="" loading="lazy" onerror="this.style.display='none'">`
     : '';
 
-  const infoRows = [dateLine, phoneLine].filter(Boolean);
+  const approxLine = isEv && _isApproxLoc(item) ? '<span style="color:var(--mu)">⚠️ Approximate location</span>' : '';
+  const infoRows = [dateLine, phoneLine, approxLine].filter(Boolean);
 
   mp.innerHTML = `
     <div class="mp-hero-wrap" style="background:${s.grad||s.bg}">

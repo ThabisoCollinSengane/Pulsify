@@ -3524,7 +3524,7 @@ module.exports = async (req, res) => {
         if (lr.entity_type === 'business')
           await sb().from('businesses').update({ lat: lr.lat, lon: lr.lon }).eq('id', lr.entity_id);
         else if (lr.entity_type === 'event')
-          await sb().from('events').update({ venue_lat: lr.lat, venue_lon: lr.lon }).eq('id', lr.entity_id);
+          await sb().from('events').update({ venue_lat: lr.lat, venue_lon: lr.lon, location_confidence: 100 }).eq('id', lr.entity_id);
       }
       return res.status(200).json({ success: true });
     }
@@ -3536,27 +3536,10 @@ module.exports = async (req, res) => {
       const city  = (q.city  || '').trim();
       if (!venue && !city) return res.status(400).json({ error: 'venue or city required' });
 
-      const MAPBOX_TOKEN = process.env.MAPBOX_TOKEN || 'pk.eyJ1IjoidGhhY29sbGluMiIsImEiOiJjbXU1dm1ucnIwNHFqMnhzYmlhM2hhdWF5In0.fkNIi485olS5p3JF-2fDRw';
-      const q2 = encodeURIComponent([venue, city, 'South Africa'].filter(Boolean).join(', '));
-      const mbUrl = `https://api.mapbox.com/geocoding/v5/mapbox.places/${q2}.json?access_token=${MAPBOX_TOKEN}&country=za&types=poi,address,place&limit=1`;
-
-      const https = require('https');
-      const result = await new Promise((resolve) => {
-        https.get(mbUrl, (r) => {
-          let d = '';
-          r.on('data', c => d += c);
-          r.on('end', () => { try { resolve(JSON.parse(d)); } catch { resolve(null); } });
-        }).on('error', () => resolve(null));
-      });
-
-      const feat = result?.features?.[0];
-      if (!feat) return res.status(200).json({ lat: null, lon: null });
-
-      const [lon, lat] = feat.center;
-      if (lat < -35 || lat > -22 || lon < 16 || lon > 33) {
-        return res.status(200).json({ lat: null, lon: null });
-      }
-      return res.status(200).json({ lat, lon, place_name: feat.place_name, confidence: 80 });
+      // Same lookup as event/business saves: venue-level matches only (never a town centre).
+      const geo = await geocodeSA([venue, city, 'South Africa'].filter(Boolean).join(', '));
+      if (!geo) return res.status(200).json({ lat: null, lon: null });
+      return res.status(200).json({ lat: geo.lat, lon: geo.lon, place_name: geo.label, confidence: 80 });
     }
 
     return res.status(404).json({ error: `Route not found: ${req.method} ${url}` });
