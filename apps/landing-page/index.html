@@ -663,6 +663,24 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 
 /* ── MAP FILTER CHIPS ── */
 .mcb{flex-shrink:0;min-height:44px;background:rgba(10,14,26,.82);backdrop-filter:blur(20px);border:1.5px solid rgba(255,255,255,.15);color:rgba(255,255,255,.7);padding:6px 14px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .2s;-webkit-tap-highlight-color:transparent}
+/* Map list sheet (synced to the view) */
+#map-sheet{position:absolute;left:0;right:0;bottom:var(--bh);z-index:95;background:rgba(22,12,50,.97);backdrop-filter:blur(16px);border-top:1px solid var(--border2);border-radius:18px 18px 0 0;max-height:60px;overflow:hidden;transition:max-height .25s ease}
+#map-sheet.open{max-height:52vh}
+#map-sheet-head{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:60px;padding:8px 16px 0;background:none;border:none;color:var(--tx);font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;text-align:left;cursor:pointer}
+#map-sheet-head .ms-grip{position:absolute;top:6px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--border2)}
+#map-sheet-sum{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#map-sheet .ms-chev{color:var(--mu);transition:transform .25s}
+#map-sheet.open .ms-chev{transform:rotate(180deg)}
+#map-sheet .ms-list{overflow-y:auto;max-height:calc(52vh - 60px);padding:0 16px 12px;-webkit-overflow-scrolling:touch}
+.ms-row{display:flex;align-items:center;gap:11px;width:100%;min-height:64px;padding:8px 0;background:none;border:none;border-bottom:1px solid var(--border);color:var(--tx);text-align:left;cursor:pointer;font:inherit}
+.ms-row:last-child{border-bottom:none}
+.ms-thumb{width:48px;height:48px;border-radius:10px;object-fit:cover;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:1.2rem}
+.ms-t{font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-s{font-size:.72rem;color:var(--mu2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-d{font-size:.72rem;color:var(--mu);flex-shrink:0}
+/* Keep the Mapbox logo + attribution visible above the list sheet */
+#mc .mapboxgl-ctrl-bottom-left,#mc .mapboxgl-ctrl-bottom-right{bottom:calc(var(--bh) + 60px)}
+@media (min-width:900px){#map-sheet{left:calc(50% - 300px);right:calc(50% - 300px)}}
 /* Map header buttons: 40px visual, hit area extends to 48px */
 .map-hdr button{min-width:40px;height:40px!important;position:relative}
 .map-hdr button::after{content:'';position:absolute;left:-4px;right:-4px;top:-4px;bottom:-4px}
@@ -993,7 +1011,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     </div>
     <button onclick="showMapSearch()" id="map-search-btn" title="Search places" aria-label="Search places" style="width:40px;height:40px;border-radius:50%;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;backdrop-filter:blur(8px)">🔍</button>
     <button id="map-loc-btn" onclick="goToMyLocation()" title="My location" aria-label="My location" style="width:40px;height:40px;border-radius:50%;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;backdrop-filter:blur(8px)">📍</button>
-    <button onclick="showNearbyEventsPanel()" title="List of events in view" style="height:40px;border-radius:50px;padding:0 14px;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;flex-shrink:0;backdrop-filter:blur(8px)">☰ List</button>
+    <button onclick="toggleMapSheet()" title="List of what's in view" style="height:40px;border-radius:50px;padding:0 14px;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;flex-shrink:0;backdrop-filter:blur(8px)">☰ List</button>
     <button onclick="toggleMapMore()" id="map-more-btn" title="More map options" aria-label="More map options" aria-expanded="false" style="width:40px;height:40px;border-radius:50%;background:rgba(22,12,50,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;backdrop-filter:blur(8px)">⋯</button>
   </div>
   <!-- More menu — map style, heatmap, reset view -->
@@ -1024,13 +1042,24 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <button class="mcb" onclick="setMapFilter('free',this)">🆓 Free</button>
     <button class="mcb" onclick="setMapFilter('food',this)">🍖 Food</button>
     <button class="mcb" onclick="setMapFilter('nightlife',this)">🎵 Nightlife</button>
+    <button class="mcb" onclick="setMapFilter('outdoors',this)">🏖 Outdoors</button>
   </div>
 
   <!-- Map canvas — truly full screen; all overlays float on top -->
   <div id="mc" style="position:absolute;top:0;left:0;right:0;bottom:0;overflow:hidden;background:#05080F"></div>
 
-  <!-- Legend — collapsible, bottom-left, floats above bottom nav -->
-  <div id="map-legend" style="position:absolute;bottom:calc(var(--bh) + 14px);left:12px;z-index:100;background:rgba(5,8,15,.88);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.1);border-radius:14px;overflow:hidden;pointer-events:auto;max-width:180px">
+  <!-- List sheet — peeks above the bottom nav; lists what's in the current view (_renderMapSheet) -->
+  <div id="map-sheet">
+    <button id="map-sheet-head" onclick="toggleMapSheet()" aria-expanded="false">
+      <span class="ms-grip"></span>
+      <span id="map-sheet-sum">Loading what's around…</span>
+      <span class="ms-chev">▴</span>
+    </button>
+    <div class="ms-list" id="map-sheet-list"></div>
+  </div>
+
+  <!-- Legend — collapsible, bottom-left, floats above the list sheet -->
+  <div id="map-legend" style="position:absolute;bottom:calc(var(--bh) + 72px);left:12px;z-index:100;background:rgba(5,8,15,.88);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.1);border-radius:14px;overflow:hidden;pointer-events:auto;max-width:180px">
     <div id="map-legend-toggle" onclick="toggleLegend()" style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;cursor:pointer">
       <span style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--or)">Map key</span>
       <span id="legend-arrow" style="font-size:.6rem;color:var(--mu);margin-left:10px;transition:transform .25s">▾</span>
@@ -1674,6 +1703,9 @@ const _POI_CAT = {
   supermarket: { emoji: '🛒', bg: '#00BCD4', label: 'Supermarket' },
   bus_stop:    { emoji: '🚌', bg: '#2196F3', label: 'Bus Stop' },
   clinic:      { emoji: '🏥', bg: '#E91E63', label: 'Clinic' },
+  beach:       { emoji: '🏖', bg: '#4FC3F7', label: 'Beach' },
+  park:        { emoji: '🌳', bg: '#66BB6A', label: 'Park' },
+  viewpoint:   { emoji: '🌄', bg: '#FFB74D', label: 'Viewpoint' },
   other:       { emoji: '📍', bg: '#9E9E9E', label: 'Place' },
 };
 
@@ -2082,7 +2114,7 @@ async function ensurePoisForMap() {
   _poisLoaded = true;
   try {
     const sb = getSB(); if (!sb) return;
-    const { data } = await sb.from('pois').select('*').eq('is_active', true).order('votes', { ascending: false }).limit(500);
+    const { data } = await sb.from('pois').select('*').eq('is_active', true).order('votes', { ascending: false }).limit(1500);
     poisForMap = (data || []).filter(p => {
       const la = Number(p.lat), lo = Number(p.lon);
       return Number.isFinite(la) && Number.isFinite(lo) && la >= -35 && la <= -22 && lo >= 16 && lo <= 33;
@@ -4828,7 +4860,7 @@ function initMap() {
     }, 300);
 
     mapObj.on('zoomend', _toggleMapMarkersForZoom);
-    mapObj.on('moveend', () => { clearTimeout(_mapBoundsDebounce); _mapBoundsDebounce = setTimeout(_loadEventsByBounds, 700); });
+    mapObj.on('moveend', () => { clearTimeout(_mapBoundsDebounce); _mapBoundsDebounce = setTimeout(_loadEventsByBounds, 700); _renderMapSheet(); });
 
     placeMapMarkers();
     _toggleMapMarkersForZoom(); // sync call: hide markers immediately if zoomed out (no flash)
@@ -4898,7 +4930,7 @@ function _toggleMapMarkersForZoom() {
 }
 function _togglePoiMarkersForZoom() {
   if (!mapObj || !poiMarkers.length) return;
-  const shouldShow = mapObj.getZoom() > 9;
+  const shouldShow = mapObj.getZoom() > (currentMapFilter === 'outdoors' ? 6 : 9);
   if (_poiMarkersVisible === shouldShow) return;
   _poiMarkersVisible = shouldShow;
   if (shouldShow) poiMarkers.forEach(m => { try { m.addTo(mapObj); } catch(e){} });
@@ -5247,6 +5279,7 @@ function placeMapMarkers() {
     bzs = bzs.filter(b => ['club', 'bar', 'lounge', 'nightclub'].includes((b.category||'').toLowerCase()));
     evs = evs.filter(e => /\b(gqom|amapiano|house|club|nightlife|hip ?hop|rap|dj)\b/i.test(e.genre || ''));
   }
+  else if (catF === 'outdoors')  { evs = []; bzs = []; }   // beaches/parks/viewpoints are POIs (placePoisOnMap)
 
   // One spot per place: an event at a venue that is also a listed business uses the
   // business's pin (businesses' pins are admin-approved), so the same venue never
@@ -5331,6 +5364,9 @@ function placeMapMarkers() {
     });
   });
 
+  _mapShown = { ..._mapShown, evs, bzs };
+  _renderMapSheet();
+
   // Sync cluster + unclustered-dot source with rich feature properties
   if (mapObj.getSource && mapObj.getSource('pulsify-spots')) {
     mapObj.getSource('pulsify-spots').setData({ type: 'FeatureCollection', features: geoFeatures });
@@ -5387,48 +5423,56 @@ function showVenueEventsPanel(events, s) {
   panel.classList.add('open');
 }
 
-// Nearby-events list synced to the current map viewport. Filters eventsForMap
-// to whatever's currently in view (mirrors the marker-rendering filter), then
-// sorts by distance from the user (falls back to map-center distance when
-// geolocation hasn't been granted) so the list always matches what's on screen.
-function showNearbyEventsPanel() {
-  const panel = document.getElementById('map-panel');
-  const mp    = document.getElementById('mp-content');
-  if (!panel || !mp || !mapObj) return;
-  const b = mapObj.getBounds();
-  const center = mapObj.getCenter();
-  const refLat = userLat != null ? userLat : center.lat;
-  const refLon = userLon != null ? userLon : center.lng;
-  const visible = eventsForMap
-    .filter(e => e.venue_lat && e.venue_lon && b.contains([parseFloat(e.venue_lon), parseFloat(e.venue_lat)]))
-    .sort((a, b2) => _haversineKm(refLat, refLon, a.venue_lat, a.venue_lon) - _haversineKm(refLat, refLon, b2.venue_lat, b2.venue_lon));
-
-  mp.innerHTML = `
-    <div class="mp-hero-wrap" style="background:linear-gradient(135deg,rgba(0,229,255,.22),rgba(5,8,15,.96));min-height:70px">
-      <button class="mp-close" onclick="closeMapPanel()">✕</button>
-      <span style="position:absolute;top:10px;left:10px;padding:4px 10px;border-radius:50px;background:rgba(0,229,255,.25);border:1px solid rgba(0,229,255,.5);color:var(--cy);font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;backdrop-filter:blur(6px)">☰ ${visible.length} Nearby</span>
-      <div style="position:absolute;bottom:12px;left:14px;right:44px">
-        <div style="font-family:'Bebas Neue',sans-serif;font-size:1.4rem;line-height:1.1;letter-spacing:.02em;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.95)">In This View</div>
-      </div>
-    </div>
-    <div style="overflow-y:auto;max-height:380px;padding:4px 14px 16px">
-      ${visible.length ? visible.map(ev => {
-        const es = _ms(ev, 'event');
-        const price = ev.is_free ? '<span style="color:var(--li);font-size:.65rem;font-weight:700">FREE</span>' : ev.price_min ? `<span style="color:var(--li);font-size:.65rem;font-weight:700">From R${ev.price_min}</span>` : '';
-        const km = _haversineKm(refLat, refLon, ev.venue_lat, ev.venue_lon);
-        const dist = isFinite(km) ? `<span style="color:var(--mu);font-size:.65rem">${km < 1 ? Math.round(km*1000)+'m' : km.toFixed(1)+'km'}</span>` : '';
-        return `<div onclick="openEv('${escapeHtml(String(ev.id))}');closeMapPanel()" style="display:flex;gap:11px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);cursor:pointer;align-items:center">
-          ${ev.image_url ? `<img src="${escapeHtml(ev.image_url)}" style="width:52px;height:52px;border-radius:10px;object-fit:cover;flex-shrink:0" loading="lazy">` : `<div style="width:52px;height:52px;border-radius:10px;background:rgba(${es.sh},.18);display:flex;align-items:center;justify-content:center;font-size:1.4rem;flex-shrink:0">${es.ico}</div>`}
-          <div style="flex:1;min-width:0">
-            <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.8rem;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(ev.name||'')}</div>
-            <div style="font-size:.68rem;color:var(--mu);margin-top:2px">${ev.date_local?fdt(ev.date_local,ev.time_local):''}${ev.venue_name ? ' · '+escapeHtml(ev.venue_name) : ''}</div>
-            <div style="margin-top:2px;display:flex;gap:8px;align-items:center">${price}${dist}</div>
-          </div>
-          <div style="color:var(--mu);font-size:.9rem;flex-shrink:0">›</div>
-        </div>`;
-      }).join('') : '<div style="padding:24px 0;text-align:center;color:var(--mu);font-size:.78rem">No events in this view — pan or zoom out.</div>'}
-    </div>`;
-  panel.classList.add('open');
+// ── List sheet: what's in the current view (same filter as the pins), nearest first ──
+let _mapShown = { evs: [], bzs: [], pois: [] };   // set by placeMapMarkers / placePoisOnMap after chip filtering
+let _mapSheetItems = [];
+function toggleMapSheet(force) {
+  const sh = document.getElementById('map-sheet'); if (!sh) return;
+  const open = typeof force === 'boolean' ? force : !sh.classList.contains('open');
+  sh.classList.toggle('open', open);
+  document.getElementById('map-sheet-head')?.setAttribute('aria-expanded', String(open));
+  const legend = document.getElementById('map-legend'); if (legend) legend.style.visibility = open ? 'hidden' : '';
+  if (open) _renderMapSheet();
+}
+function _renderMapSheet() {
+  const sum = document.getElementById('map-sheet-sum'), list = document.getElementById('map-sheet-list');
+  if (!sum || !list || !mapObj) return;
+  const b = mapObj.getBounds(), c = mapObj.getCenter();
+  const refLat = userLat != null ? userLat : c.lat, refLon = userLon != null ? userLon : c.lng;
+  const pick = (arr, t, la, lo) => arr.map(it => ({ t, it, la: parseFloat(it[la]), lo: parseFloat(it[lo]) }))
+    .filter(o => isFinite(o.la) && isFinite(o.lo) && b.contains([o.lo, o.la]));
+  const items = [...pick(_mapShown.evs, 'event', 'venue_lat', 'venue_lon'), ...pick(_mapShown.bzs, 'biz', 'lat', 'lon'), ...pick(_mapShown.pois, 'poi', 'lat', 'lon')]
+    .map(o => ({ ...o, km: _haversineKm(refLat, refLon, o.la, o.lo) }))
+    .sort((p, q) => p.km - q.km);
+  const nEv = items.filter(o => o.t === 'event').length, nPoi = items.filter(o => o.t === 'poi').length, nBz = items.length - nEv - nPoi;
+  sum.textContent = items.length
+    ? [nEv ? nEv + (nEv === 1 ? ' event' : ' events') : '', nBz ? nBz + (nBz === 1 ? ' place' : ' places') : '', nPoi ? nPoi + (nPoi === 1 ? ' outdoor spot' : ' outdoor spots') : ''].filter(Boolean).join(' · ') + ' in view'
+    : 'Nothing in view — pan or zoom out';
+  _mapSheetItems = items.slice(0, 60);
+  list.innerHTML = _mapSheetItems.map((o, i) => {
+    const it = o.it;
+    if (o.t === 'poi') {
+      const cfg = _POI_CAT[it.category] || _POI_CAT.other;
+      const d = o.km < 1 ? Math.round(o.km * 1000) + ' m' : o.km.toFixed(1) + ' km';
+      return `<button class="ms-row" onclick="_openMapSheetItem(${i})"><span class="ms-thumb" style="background:${cfg.bg}33">${cfg.emoji}</span><span style="flex:1;min-width:0"><span class="ms-t" style="display:block">${x(it.name || '')}</span><span class="ms-s" style="display:block">${x([cfg.label, it.city || ''].filter(Boolean).join(' · '))}</span></span><span class="ms-d">${d}</span></button>`;
+    }
+    const s = _ms(it, o.t);
+    const thumbUrl = o.t === 'event' ? it.image_url : it.cover_image_url;
+    const thumb = thumbUrl ? `<img class="ms-thumb" src="${x(iU(thumbUrl, 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`
+      : `<span class="ms-thumb" style="background:rgba(${s.sh},.2)">${s.ico}</span>`;
+    const sub = o.t === 'event'
+      ? [it.date_local ? fdt(it.date_local, it.time_local) : '', it.venue_name || ''].filter(Boolean).join(' · ')
+      : [_bizCat(it).replace(/^./, ch => ch.toUpperCase()), it.suburb || it.city || ''].filter(Boolean).join(' · ');
+    const dist = isFinite(o.km) ? (o.km < 1 ? Math.round(o.km * 1000) + ' m' : o.km.toFixed(1) + ' km') : '';
+    return `<button class="ms-row" onclick="_openMapSheetItem(${i})">${thumb}<span style="flex:1;min-width:0"><span class="ms-t" style="display:block">${x(it.name || '')}</span><span class="ms-s" style="display:block">${x(sub)}</span></span><span class="ms-d">${dist}</span></button>`;
+  }).join('');
+}
+function _openMapSheetItem(i) {
+  const o = _mapSheetItems[i]; if (!o || !mapObj) return;
+  toggleMapSheet(false);
+  mapObj.flyTo({ center: [o.lo, o.la], zoom: Math.max(mapObj.getZoom(), 15), duration: 700, essential: true });
+  if (o.t === 'poi') showPoiPanel(o.it, _POI_CAT[o.it.category] || _POI_CAT.other);
+  else showMapPanel(o.it, o.t, _ms(o.it, o.t));
 }
 
 let _mapBoundsDebounce;
@@ -5454,10 +5498,13 @@ function placePoisOnMap() {
   if (!mapObj) return;
   poiMarkers.forEach(m => { try { m.remove(); } catch(e){} });
   poiMarkers = [];
-  // Only show POIs on the 'all' view
+  _mapShown.pois = [];
+  // POIs show on 'all'; the Outdoors chip shows only beaches/parks/viewpoints (and lists them)
   const catF = currentMapFilter;
-  if (catF !== 'all') return;
-  poisForMap.forEach(poi => {
+  if (catF !== 'all' && catF !== 'outdoors') return;
+  const shown = catF === 'outdoors' ? poisForMap.filter(p => _OUTDOOR_CATS.has(p.category)) : poisForMap;
+  if (catF === 'outdoors') { _mapShown.pois = shown; if (document.getElementById('map-sheet')?.classList.contains('open')) _renderMapSheet(); }
+  shown.forEach(poi => {
     const lat = parseFloat(poi.lat), lon = parseFloat(poi.lon);
     if (!lat || !lon || isNaN(lat) || isNaN(lon)) return;
     if (lat < -35 || lat > -22 || lon < 16 || lon > 33) return;
@@ -5476,23 +5523,44 @@ function placePoisOnMap() {
   _togglePoiMarkersForZoom();
 }
 
+const _OUTDOOR_CATS = new Set(['beach', 'park', 'viewpoint']);
+// Today's sunset at a spot, as HH:MM South African time (standard sunrise equation, ±1 min).
+function _sunsetSAST(lat, lon) {
+  const rad = Math.PI / 180, jd = Date.now() / 864e5 + 2440587.5;
+  const jStar = Math.round(jd - 2451545 + 0.0008) - lon / 360;
+  const M = (357.5291 + 0.98560028 * jStar) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const L = (M + C + 282.9372) % 360;
+  const transit = 2451545 + jStar + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * L * rad);
+  const dec = Math.asin(Math.sin(L * rad) * Math.sin(23.4397 * rad));
+  const cosW = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
+  if (cosW < -1 || cosW > 1) return '';
+  const setMs = (transit + Math.acos(cosW) / rad / 360 - 2440587.5) * 864e5;
+  return new Date(setMs + 2 * 3600e3).toISOString().slice(11, 16);
+}
+
 function showPoiPanel(poi, cfg) {
   const panel = document.getElementById('map-panel');
   const mp = document.getElementById('mp-content');
   if (!panel || !mp) return;
   const voteCount = poi.votes || 0;
+  const isOsm = poi.source === 'osm', outdoor = _OUTDOOR_CATS.has(poi.category);
+  const sunset = outdoor ? _sunsetSAST(Number(poi.lat), Number(poi.lon)) : '';
   mp.innerHTML = `
     <div class="mp-hero-wrap" style="background:linear-gradient(135deg,${cfg.bg}22,rgba(5,8,15,.95));min-height:90px">
       <button class="mp-close" onclick="closeMapPanel()">✕</button>
       <span style="position:absolute;top:10px;left:10px;padding:4px 10px;border-radius:50px;background:rgba(5,8,15,.75);border:1px solid ${cfg.bg}66;color:${cfg.bg};font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;backdrop-filter:blur(6px)">${cfg.emoji} ${escapeHtml(cfg.label)}</span>
-      ${poi.is_verified ? `<span style="position:absolute;top:10px;right:44px;padding:4px 8px;border-radius:50px;background:rgba(0,200,120,.12);border:1px solid rgba(0,200,120,.35);color:#00C878;font-family:'Syne',sans-serif;font-size:.58rem;font-weight:700;backdrop-filter:blur(6px)">✓ Verified</span>` : '<span style="position:absolute;top:10px;right:44px;padding:4px 8px;border-radius:50px;background:rgba(255,200,0,.1);border:1px solid rgba(255,200,0,.3);color:#FFD700;font-family:\'Syne\',sans-serif;font-size:.58rem;font-weight:700;backdrop-filter:blur(6px)">Community</span>'}
+      ${isOsm ? '' : poi.is_verified ? `<span style="position:absolute;top:10px;right:44px;padding:4px 8px;border-radius:50px;background:rgba(0,200,120,.12);border:1px solid rgba(0,200,120,.35);color:#00C878;font-family:'Syne',sans-serif;font-size:.58rem;font-weight:700;backdrop-filter:blur(6px)">✓ Verified</span>` : '<span style="position:absolute;top:10px;right:44px;padding:4px 8px;border-radius:50px;background:rgba(255,200,0,.1);border:1px solid rgba(255,200,0,.3);color:#FFD700;font-family:\'Syne\',sans-serif;font-size:.58rem;font-weight:700;backdrop-filter:blur(6px)">Community</span>'}
       <div style="position:absolute;bottom:12px;left:14px;right:14px">
         <div style="font-family:'Bebas Neue',sans-serif;font-size:1.45rem;line-height:1.1;letter-spacing:.02em;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.95)">${escapeHtml(poi.name)}</div>
         ${poi.address ? `<div style="font-size:.7rem;color:rgba(255,255,255,.7);margin-top:3px">📍 ${escapeHtml(poi.address)}${poi.city ? ', ' + escapeHtml(poi.city) : ''}</div>` : poi.city ? `<div style="font-size:.7rem;color:rgba(255,255,255,.7);margin-top:3px">📍 ${escapeHtml(poi.city)}</div>` : ''}
       </div>
     </div>
     <div style="padding:12px 14px 16px">
+      ${sunset ? `<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;margin-bottom:10px;border-radius:12px;background:rgba(255,183,77,.08);border:1px solid rgba(255,183,77,.25);font-size:.78rem;color:var(--tx)">🌅 Sunset today <b style="margin-left:auto;font-family:'Syne',sans-serif">${sunset}</b></div>` : ''}
+      <a href="https://www.google.com/maps/dir/?api=1&destination=${Number(poi.lat)},${Number(poi.lon)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;gap:6px;padding:11px;margin-bottom:8px;border-radius:12px;background:var(--pu);color:#fff;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;text-decoration:none">🧭 Directions</a>
       <button onclick="upvotePoi('${escapeHtml(poi.id)}',this)" style="width:100%;padding:11px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:var(--tx);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px">👍 Helpful <span id="poi-v-${escapeHtml(poi.id)}">${voteCount}</span></button>
+      ${isOsm ? '<div style="margin-top:10px;font-size:.62rem;color:var(--mu);text-align:center">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a></div>' : ''}
     </div>`;
   panel.classList.add('open');
 }
