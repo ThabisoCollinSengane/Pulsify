@@ -264,6 +264,14 @@ A static `#vibe-chip-row` (5 pills: Party/Chill/Luxury/Social/Cultural) sits in 
 - **Squad missions** (`missions.kind='squad'`, `db/squad_missions.sql`): business → progress = distinct squad members with a counted visit since `starts_at`; place list → places visited by any member. `squad_mission_progress(mission, squad)` returns counts only (caller must be a member). `claim_mission(mission, squad)` gives one code per squad (`mission_claims.squad_id`, unique per mission+squad), readable by all members. Client list var is `_msSquads` (not `_mySquads`, which the squads feature already uses).
 - Map: `_loadMissions` / `_missionProgress` / `showMissionsPanel`; places still to visit get a gold ring on the fog canvas. Fog drawing culls by screen position (getBounds() is unreliable on the globe).
 
+### Admin panel (`apps/admin/index.html`) — routes live in `api/admin/index.js` (29 Nov 2026)
+- `vercel.json` rewrites `/api/admin/(.*)` to `api/admin/index.js`, so **any `/admin/*` route added to `api/index.js` is unreachable**. Several were (KYC docs, add event/business, claims, location requests) — moved. Copies of GET/PATCH `/admin/events` and `/admin/verifications` still sit unreachable in `api/index.js` (dead code, left in place).
+- RLS hides other users' rows from the admin's own JWT (squad_promos pending, other users' notifications, unapproved events, location_requests). Admin reads of those go through admin API routes (`/admin/squad-promos`, `/admin/broadcasts`, `/admin/system-stats`, `/admin/events?filter=pending`, `/admin/location-requests`) which check `role === 'admin'` then use `sb()`.
+- Broadcast history = `admin_activity_log` rows with `action_type='notification_broadcast'` (message in `details.message`), not the per-recipient notification rows.
+- `adminToken` is refreshed by `onAuthStateChange`; login refuses unless the profile role reads as `admin`.
+- 🎯 Missions tab: Pulsefy-wide missions via GET/POST/PATCH `/admin/missions` (places = listed businesses with SA-bounds pins, max 20).
+- Admin-added events get `location_confidence` 50 (typed coordinates). Seed button still calls the Supabase function with a secret that is visible in the page — owner to rotate it and move the call server-side.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
