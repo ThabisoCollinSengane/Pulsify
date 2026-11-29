@@ -701,7 +701,7 @@ module.exports = async (req, res) => {
       const { error } = await sb().rpc('record_place_visit', {
         p_user: user.id, p_event_id: useBiz ? null : ev.id, p_business_id: useBiz ? biz.id : null, p_source: 'checkin',
       });
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) { console.error('[visits/checkin]', error.message); return res.status(500).json({ error: 'CHECKIN_FAILED' }); }
       return res.status(200).json({ success: true, place: { name: useBiz ? biz.name : ev.name } });
     }
 

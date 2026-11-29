@@ -2025,6 +2025,7 @@ function _loadMapboxLibs(cb) {
 function showTab(name, _noPush) {
   sessionStorage.setItem('p_last_tab', name);
   prevTab = curTab; curTab = name;
+  if (name !== 'map' && _exploreOn) toggleExplore(false);   // stop the fog redraws off the map tab
   document.querySelectorAll('.panel').forEach(p => { p.classList.remove('active'); p.style.display = ''; });
   document.querySelectorAll('.bb').forEach(b => { const on = b.dataset.tab === name; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const panel = document.getElementById('tab-' + name);
@@ -5603,8 +5604,9 @@ const _MAP_HOME = { center: [30.9753, -29.8587], zoom: 10 };
 
 // ── Explored mode (🧭): fog over the map, cleared ~800 m around places you've provably been
 // (ticket scanned, verified photo post, "I'm here" check-in → place_visits, own rows only).
-// The fog is a 2D canvas over the map's GL canvas and under the markers, redrawn on 'render'.
+// The fog is a 2D canvas over the map's GL canvas and under the markers, redrawn when the camera moves.
 let _exploreOn = false, _myVisits = null, _fogCanvas = null, _fogRaf = 0;
+const _FOG_EVENTS = ['move', 'zoom', 'rotate', 'pitch', 'resize'];   // camera changes only, not every animation frame
 const _EXPLORE_CITIES = [   // [west, south, east, north]
   { name: 'Durban',       b: [30.7, -30.1, 31.2, -29.6] },
   { name: 'Johannesburg', b: [27.8, -26.4, 28.3, -25.95] },
@@ -5625,15 +5627,15 @@ async function toggleExplore(force) {
   const bar = document.getElementById('explore-bar'), btn = document.getElementById('map-explore-btn');
   if (bar) bar.hidden = !on;
   if (btn) { btn.setAttribute('aria-pressed', String(on)); btn.style.borderColor = on ? 'var(--cy)' : 'rgba(255,255,255,.18)'; btn.style.boxShadow = on ? '0 0 12px rgba(0,238,255,.45)' : ''; }
-  if (!mapObj) return;
-  if (!on) { mapObj.off('render', _queueFog); _fogCanvas?.remove(); _fogCanvas = null; return; }
+  if (!mapObj) { if (on) { showToast('The map is still loading — try again in a moment'); toggleExplore(false); } return; }
+  if (!on) { _FOG_EVENTS.forEach(ev => mapObj.off(ev, _queueFog)); _fogCanvas?.remove(); _fogCanvas = null; return; }
   if (!_fogCanvas) {
     _fogCanvas = document.createElement('canvas');
     _fogCanvas.id = 'explore-fog';
     _fogCanvas.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;';
     mapObj.getCanvas().insertAdjacentElement('afterend', _fogCanvas);   // above the map, below markers
   }
-  mapObj.on('render', _queueFog);
+  _FOG_EVENTS.forEach(ev => mapObj.on(ev, _queueFog));
   _myVisits = null; _updateExploreBar();
   await _loadMyVisits();   // fresh each time (sign-in may have changed, new visits from tickets/photos)
   _updateExploreBar(); _queueFog();
@@ -5654,7 +5656,7 @@ function _drawFog() {
   ctx.fillRect(0, 0, w, h);
   const bounds = mapObj.getBounds(), spots = [];
   (_myVisits || []).forEach(v => {
-    if (!bounds.contains([v.lon, v.lat]) && mapObj.getZoom() > 4) return;
+    if (!bounds.contains([v.lon, v.lat])) return;
     const c = mapObj.project([v.lon, v.lat]);
     const e = mapObj.project([v.lon + 0.8 / (111.32 * Math.cos(v.lat * Math.PI / 180)), v.lat]);   // 800 m east
     spots.push({ x: c.x, y: c.y, r: Math.max(14, Math.hypot(e.x - c.x, e.y - c.y)) });
@@ -5666,11 +5668,10 @@ function _drawFog() {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
   });
   ctx.globalCompositeOperation = 'source-over';
-  spots.forEach(s => {   // a lit dot where you've been
-    ctx.fillStyle = 'rgba(0,238,255,.9)'; ctx.shadowColor = 'rgba(0,238,255,.9)'; ctx.shadowBlur = 10;
-    ctx.beginPath(); ctx.arc(s.x, s.y, 3.5, 0, Math.PI * 2); ctx.fill();
+  spots.forEach(s => {   // a lit dot where you've been (soft halo + core; no shadowBlur — slow on phones)
+    ctx.fillStyle = 'rgba(0,238,255,.25)'; ctx.beginPath(); ctx.arc(s.x, s.y, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,238,255,.95)'; ctx.beginPath(); ctx.arc(s.x, s.y, 3.5, 0, Math.PI * 2); ctx.fill();
   });
-  ctx.shadowBlur = 0;
 }
 // "% of <city> explored" = share of ~1 km grid cells that have something on the map
 // (businesses, events, outdoor spots) and lie within 1 km of a place you've been.
@@ -5682,8 +5683,15 @@ function _exploreStats() {
   const add = (la, lo) => { la = parseFloat(la); lo = parseFloat(lo); if (isFinite(la) && isFinite(lo) && inBox(la, lo)) cells.set(Math.floor(la * 100) + ':' + Math.floor(lo * 100), [la, lo]); };
   bizForMap.forEach(b => add(b.lat, b.lon)); eventsForMap.forEach(ev => add(ev.venue_lat, ev.venue_lon)); poisForMap.forEach(p => add(p.lat, p.lon));
   const mine = (_myVisits || []).filter(v => inBox(v.lat, v.lon));
+  const byCell = new Map();   // visits bucketed into the same grid → only the 3×3 neighbourhood is checked
+  mine.forEach(v => { const k = Math.floor(v.lat * 100) + ':' + Math.floor(v.lon * 100); (byCell.get(k) || byCell.set(k, []).get(k)).push(v); });
   let lit = 0;
-  cells.forEach(([la, lo]) => { if (mine.some(v => _haversineKm(la, lo, v.lat, v.lon) <= 1)) lit++; });
+  cells.forEach(([la, lo]) => {
+    const ci = Math.floor(la * 100), cj = Math.floor(lo * 100);
+    outer: for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if ((byCell.get((ci + di) + ':' + (cj + dj)) || []).some(v => _haversineKm(la, lo, v.lat, v.lon) <= 1)) { lit++; break outer; }
+    }
+  });
   return { city: city.name, pct: cells.size ? Math.round(lit * 100 / cells.size) : 0, places: mine.length, total: (_myVisits || []).length };
 }
 function _updateExploreBar() {

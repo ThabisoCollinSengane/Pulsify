@@ -252,6 +252,11 @@ A static `#vibe-chip-row` (5 pills: Party/Chill/Luxury/Social/Cultural) sits in 
 - Map tab (calmer map): default style **dark-v11** (`_mapStyleDark = true`), satellite/heatmap/reset live in the ⋯ menu (`toggleMapMore`). Chips: All · Tonight · This weekend · Free · Food · Nightlife (`_sastDate` / `_weekendDates`, SA time). Only event markers with an event today keep the pulsing ring.
 - **Outdoors layer** (🏖 chip): beaches, viewpoints, named parks (wikidata) and nature reserves from OpenStreetMap, imported into `pois` (`source='osm'`, unique `osm_id`) by `lib/outdoor.js` — one Overpass request, run from the 6am `hype-score` cron, only when the last import is > 7 days old (not the 4am cleanup cron: no time budget left there). Client loads OSM rows in their own query; they show **only** under the Outdoors chip. Card shows sunset time (`_sunsetSAST`), directions and the required "© OpenStreetMap contributors" credit. `pois` is read-only to clients (SELECT policy only).
 
+### Explored map (🧭) — `place_visits` (29 Nov 2026, `db/place_visits.sql`)
+- A visit = ticket scanned at the door (`trg_visit_on_checkin` on `bookings.checked_in`), a photo post that passed the 150 m check (POST /posts), or "📍 I'm here" (`POST /visits/checkin`, same 150 m check, rate-limited). All go through `record_place_visit()` (definer, service_role only).
+- One place identity: business id > event at a same-named listed business (< ~20 km) > the event's `venue_id` > the event. **Only the place's pin is stored, never the user's coordinates.** Rows are private (own-row SELECT, no client writes).
+- Client: `toggleExplore()` adds a 2D canvas `#explore-fog` right after the GL canvas (under the markers), redrawn on camera events only (`_FOG_EVENTS`, never `render`), with destination-out holes ~800 m around each visit. "% of <city> explored" = share of ~1 km cells with something on the map that are within 1 km of a visit (`_exploreStats`, grid-bucketed). Turned off when leaving the map tab.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
