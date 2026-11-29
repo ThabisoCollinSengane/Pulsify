@@ -1,6 +1,5 @@
 const { sb, CORS, cronAuthorized } = require('../../lib/shared');
 const { runPayouts } = require('../../lib/payouts');
-const { refreshOutdoorPois } = require('../../lib/outdoor');
 
 module.exports = async (req, res) => {
   Object.entries(CORS).forEach(([k, v]) => res.setHeader(k, v));
@@ -40,11 +39,6 @@ module.exports = async (req, res) => {
     try { payouts = await runPayouts(); }
     catch (e) { console.error('[event-cleanup] payouts failed:', e.message); payouts = { error: e.message }; }
 
-    // Map Outdoors layer: beaches/parks/viewpoints from OpenStreetMap, refreshed weekly.
-    let outdoor = null;
-    try { outdoor = await refreshOutdoorPois(); }
-    catch (e) { console.error('[event-cleanup] outdoor refresh failed:', e.message); outdoor = { error: e.message }; }
-
     return res.status(200).json({
       ok: true,
       deactivated: data?.length || 0,
@@ -52,7 +46,6 @@ module.exports = async (req, res) => {
       venues_merged:   clean?.venues_merged   ?? null,
       trials_expired:  expired?.length || 0,
       payouts,
-      outdoor,
     });
   } catch (e) {
     return res.status(500).json({ error: e.message });

@@ -2114,8 +2114,12 @@ async function ensurePoisForMap() {
   _poisLoaded = true;
   try {
     const sb = getSB(); if (!sb) return;
-    const { data } = await sb.from('pois').select('*').eq('is_active', true).order('votes', { ascending: false }).limit(1500);
-    poisForMap = (data || []).filter(p => {
+    // Community spots by votes; OpenStreetMap outdoor spots (0 votes) in their own query so none get cut
+    const [community, outdoor] = await Promise.all([
+      sb.from('pois').select('*').eq('is_active', true).neq('source', 'osm').order('votes', { ascending: false }).limit(500),
+      sb.from('pois').select('*').eq('is_active', true).eq('source', 'osm').order('name').limit(1000),
+    ]);
+    poisForMap = [...(community.data || []), ...(outdoor.data || [])].filter(p => {
       const la = Number(p.lat), lo = Number(p.lon);
       return Number.isFinite(la) && Number.isFinite(lo) && la >= -35 && la <= -22 && lo >= 16 && lo <= 33;
     });
@@ -5448,6 +5452,7 @@ function _renderMapSheet() {
   sum.textContent = items.length
     ? [nEv ? nEv + (nEv === 1 ? ' event' : ' events') : '', nBz ? nBz + (nBz === 1 ? ' place' : ' places') : '', nPoi ? nPoi + (nPoi === 1 ? ' outdoor spot' : ' outdoor spots') : ''].filter(Boolean).join(' · ') + ' in view'
     : 'Nothing in view — pan or zoom out';
+  if (!document.getElementById('map-sheet')?.classList.contains('open')) return;   // rows are built on open
   _mapSheetItems = items.slice(0, 60);
   list.innerHTML = _mapSheetItems.map((o, i) => {
     const it = o.it;
@@ -5501,9 +5506,10 @@ function placePoisOnMap() {
   _mapShown.pois = [];
   // POIs show on 'all'; the Outdoors chip shows only beaches/parks/viewpoints (and lists them)
   const catF = currentMapFilter;
-  if (catF !== 'all' && catF !== 'outdoors') return;
-  const shown = catF === 'outdoors' ? poisForMap.filter(p => _OUTDOOR_CATS.has(p.category)) : poisForMap;
-  if (catF === 'outdoors') { _mapShown.pois = shown; if (document.getElementById('map-sheet')?.classList.contains('open')) _renderMapSheet(); }
+  if (catF !== 'all' && catF !== 'outdoors') { _renderMapSheet(); return; }
+  // Outdoor spots only under the Outdoors chip (hundreds of beaches/parks would crowd 'all')
+  const shown = poisForMap.filter(p => (catF === 'outdoors') === _OUTDOOR_CATS.has(p.category));
+  if (catF === 'outdoors') _mapShown.pois = shown;
   shown.forEach(poi => {
     const lat = parseFloat(poi.lat), lon = parseFloat(poi.lon);
     if (!lat || !lon || isNaN(lat) || isNaN(lon)) return;
@@ -5521,13 +5527,14 @@ function placePoisOnMap() {
   });
   _poiMarkersVisible = null;
   _togglePoiMarkersForZoom();
+  _renderMapSheet();
 }
 
 const _OUTDOOR_CATS = new Set(['beach', 'park', 'viewpoint']);
 // Today's sunset at a spot, as HH:MM South African time (standard sunrise equation, ±1 min).
 function _sunsetSAST(lat, lon) {
   const rad = Math.PI / 180, jd = Date.now() / 864e5 + 2440587.5;
-  const jStar = Math.round(jd - 2451545 + 0.0008) - lon / 360;
+  const jStar = Math.ceil(jd - 2451545 + 0.0008) - lon / 360;
   const M = (357.5291 + 0.98560028 * jStar) % 360;
   const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
   const L = (M + C + 282.9372) % 360;
