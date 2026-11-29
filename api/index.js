@@ -682,6 +682,29 @@ module.exports = async (req, res) => {
       return res.status(200).json({ posts: result, total: count || 0, page, limit, has_next: offset + limit < (count || 0) });
     }
 
+    /* ─── POST /visits/checkin — "I'm here" on the map (Explored mode) ───
+       Same 150 m check as photo posts; records the nearest listed place.
+       The user's own coordinates are only compared, never stored. */
+    if (url === '/visits/checkin' && req.method === 'POST') {
+      if (rateLimited(req, res, { key: 'checkin', limit: 10, windowMs: 600000 })) return;
+      const user = await verifyToken(tokenFrom(req));
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const loc = await checkPhotoLocation(req.body);
+      if (loc.reject) {
+        const body = loc.reject.body.error === 'NOT_AT_VENUE'
+          ? { error: 'NOT_AT_VENUE', message: "You're not at a place listed on Pulsefy yet. Check in when you're within 150 m of one." }
+          : loc.reject.body;
+        return res.status(loc.reject.status).json(body);
+      }
+      const ev = loc.places.events[0], biz = loc.places.businesses[0];
+      const useBiz = biz && (!ev || biz.dist_m <= ev.dist_m);
+      const { error } = await sb().rpc('record_place_visit', {
+        p_user: user.id, p_event_id: useBiz ? null : ev.id, p_business_id: useBiz ? biz.id : null, p_source: 'checkin',
+      });
+      if (error) return res.status(500).json({ error: error.message });
+      return res.status(200).json({ success: true, place: { name: useBiz ? biz.name : ev.name } });
+    }
+
     /* ─── POST /posts ─────────────────────────────────────── */
     if (url === '/posts' && req.method === 'POST') {
       const token = tokenFrom(req);
@@ -702,6 +725,7 @@ module.exports = async (req, res) => {
       }
 
       // Photo posts from regular users: must be at a listed venue / event right now
+      let visit = null;   // the verified place → Explored map (recorded once the post saves)
       if (image_url && !(await postsFromAnywhere(user.id, poster?.role))) {
         const loc = await checkPhotoLocation(req.body);
         if (loc.reject) return res.status(loc.reject.status).json(loc.reject.body);
@@ -709,6 +733,7 @@ module.exports = async (req, res) => {
           return res.status(403).json({ error: 'NOT_AT_VENUE', message: "You're not at that event's venue." });
         }
         ({ event_id, event_name } = placeTag(loc.places, event_id));
+        visit = { p_user: user.id, p_event_id: event_id || null, p_business_id: event_id ? null : (loc.places.businesses[0]?.id || null), p_source: 'photo' };
       }
 
       const { data: post, error } = await sb().from('posts').insert({
@@ -718,6 +743,11 @@ module.exports = async (req, res) => {
       }).select().single();
 
       if (error) return res.status(400).json({ error: error.message });
+
+      if (visit) {
+        const { error: vErr } = await sb().rpc('record_place_visit', visit);
+        if (vErr) console.warn('[posts] place visit not recorded:', vErr.message);
+      }
 
       // Notify followers about new business/organizer post
       if (['business_update', 'organizer'].includes(post_type)) {
