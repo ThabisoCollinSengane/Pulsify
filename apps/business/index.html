@@ -482,7 +482,11 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
       <input class="ff" type="text" id="ms-title" maxlength="80" placeholder="Mission name e.g. Shisa regular *"/>
       <input class="ff" type="text" id="ms-reward" maxlength="120" placeholder="Reward e.g. Free drink with your next plate *"/>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-        <label style="font-size:.66rem;color:var(--mu)">Visits needed<input class="ff" type="number" id="ms-target" min="1" max="10" value="3" style="margin:4px 0 0"/></label>
+        <button type="button" id="ms-kind-solo" class="ms-kind" onclick="setMissionKind('solo')" aria-pressed="true" style="min-height:44px;border-radius:12px;background:rgba(0,238,255,.1);border:1.5px solid rgba(0,238,255,.5);color:var(--tx);font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;cursor:pointer">🙋 One person<br><span style="font-weight:400;font-size:.64rem;color:var(--mu)">visits N times</span></button>
+        <button type="button" id="ms-kind-squad" class="ms-kind" onclick="setMissionKind('squad')" aria-pressed="false" style="min-height:44px;border-radius:12px;background:var(--surf);border:1.5px solid var(--border);color:var(--tx);font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;cursor:pointer">👥 A squad<br><span style="font-weight:400;font-size:.64rem;color:var(--mu)">N members check in</span></button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+        <label style="font-size:.66rem;color:var(--mu)"><span id="ms-target-lbl">Visits needed</span><input class="ff" type="number" id="ms-target" min="1" max="10" value="3" style="margin:4px 0 0"/></label>
         <label style="font-size:.66rem;color:var(--mu)">Ends (optional)<input class="ff" type="date" id="ms-ends" style="margin:4px 0 0"/></label>
       </div>
       <input class="ff" type="number" id="ms-max" min="1" placeholder="Max rewards to give (optional)"/>
@@ -3693,6 +3697,17 @@ async function submitDiscoveryOffer() {
 
 const OFFER_ICONS = { discount: '🏷', bundle: '🎁', perk: '⭐', happy_hour: '⏰' };
 // ── Map missions (missions / mission_claims, RLS: owner of BIZ only) ──
+let _msKind = 'solo';
+function setMissionKind(k) {
+  _msKind = k;
+  ['solo', 'squad'].forEach(id => {
+    const b = document.getElementById('ms-kind-' + id), on = id === k;
+    b.setAttribute('aria-pressed', String(on));
+    b.style.background = on ? 'rgba(0,238,255,.1)' : 'var(--surf)';
+    b.style.borderColor = on ? 'rgba(0,238,255,.5)' : 'var(--border)';
+  });
+  document.getElementById('ms-target-lbl').textContent = k === 'squad' ? 'Squad members needed' : 'Visits needed';
+}
 async function createMission() {
   const sb = getSB(), bizId = getBizId();
   if (!sb || !bizId) { toast('Set up your business profile first', 'err'); return; }
@@ -3702,7 +3717,7 @@ async function createMission() {
   if (title.length < 3 || reward.length < 3) { toast('Add a mission name and a reward', 'err'); return; }
   const btn = document.getElementById('ms-btn'); btn.disabled = true;
   const { error } = await sb.from('missions').insert({
-    business_id: bizId, title, reward, target_count: target,
+    business_id: bizId, title, reward, target_count: target, kind: _msKind,
     ends_at: ends ? new Date(ends + 'T23:59:59+02:00').toISOString() : null,
     max_claims: max > 0 ? max : null,
   });
@@ -3715,7 +3730,7 @@ async function createMission() {
 async function loadMyMissions() {
   const el = document.getElementById('my-missions-list'), sb = getSB(), bizId = getBizId();
   if (!el || !sb || !bizId) return;
-  const { data, error } = await sb.from('missions').select('id,title,reward,target_count,ends_at,max_claims,is_active,mission_claims(redeemed_at)')
+  const { data, error } = await sb.from('missions').select('id,kind,title,reward,target_count,ends_at,max_claims,is_active,mission_claims(redeemed_at)')
     .eq('business_id', bizId).order('created_at', { ascending: false });
   if (error) { el.innerHTML = ''; return; }
   if (!data?.length) { el.innerHTML = emptyState('🎯', 'No missions yet', 'Create one above'); return; }
@@ -3726,7 +3741,7 @@ async function loadMyMissions() {
     const status = !m.is_active ? '⏸ Paused' : ended ? '⌛ Ended' : '✅ Live';
     return `<div style="background:var(--surf2);border:1px solid var(--border);border-radius:12px;padding:11px 13px;margin-bottom:9px">
       <div style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-size:.82rem">${_esc(m.title)}</b><span style="font-size:.66rem;color:var(--mu)">${status}</span></div>
-      <div style="font-size:.72rem;color:var(--mu2);margin-top:3px">${m.target_count} ${m.target_count === 1 ? 'visit' : 'visits'} → ${_esc(m.reward)}</div>
+      <div style="font-size:.72rem;color:var(--mu2);margin-top:3px">${m.kind === 'squad' ? `👥 ${m.target_count} squad members check in` : `${m.target_count} ${m.target_count === 1 ? 'visit' : 'visits'}`} → ${_esc(m.reward)}</div>
       <div style="font-size:.7rem;color:var(--mu);margin-top:3px">${claims.length} claimed · ${redeemed} redeemed${m.max_claims ? ' · max ' + m.max_claims : ''}</div>
       <button data-mid="${_esc(m.id)}" onclick="toggleMission(this.dataset.mid, ${!m.is_active})" style="margin-top:8px;background:none;border:1px solid var(--border);border-radius:50px;color:var(--tx);font-size:.7rem;padding:6px 12px;cursor:pointer">${m.is_active ? 'Pause' : 'Resume'}</button>
     </div>`;

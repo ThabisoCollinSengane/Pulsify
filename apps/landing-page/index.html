@@ -5726,23 +5726,44 @@ function _updateExploreBar() {
 // place lists (progress = places visited since the mission started). Claims are checked
 // again in the database by claim_mission() and return a one-time code for the counter.
 let _missions = null, _myClaims = new Map(), _myVisitLog = [];
+let _msSquads = [], _squadProg = new Map(), _missionSquad = new Map();   // squad missions: progress per (mission, chosen squad)
 async function _loadMissions() {
   const sb = getSB(); if (!sb) { _missions = []; return; }
   const { data, error } = await sb.from('missions')
-    .select('id,business_id,title,description,reward,target_count,starts_at,ends_at,businesses(name,lat,lon,suburb,city),mission_places(place_type,place_id,name,lat,lon)')
+    .select('id,business_id,kind,title,description,reward,target_count,starts_at,ends_at,businesses(name,lat,lon,suburb,city),mission_places(place_type,place_id,name,lat,lon)')
     .eq('is_active', true).order('created_at', { ascending: false }).limit(100);
   if (error) console.warn('[Missions]', error.message);
   const now = Date.now();
   _missions = (data || []).filter(m => (!m.ends_at || new Date(m.ends_at).getTime() > now) && new Date(m.starts_at).getTime() <= now);
-  _myClaims = new Map(); _myVisitLog = [];
+  _myClaims = new Map(); _myVisitLog = []; _msSquads = []; _squadProg = new Map();
   if (currentUser) {
-    const [{ data: cl }, { data: log }] = await Promise.all([
-      sb.from('mission_claims').select('mission_id,code,redeemed_at'),
+    const [{ data: cl }, { data: log }, { data: sqs }] = await Promise.all([
+      sb.from('mission_claims').select('mission_id,code,redeemed_at,squad_id'),
       sb.from('place_visit_log').select('place_id,visited_at').eq('place_type', 'business').order('visited_at', { ascending: false }).limit(2000),
+      sb.from('squad_members').select('squad_id,squads(id,name)').eq('user_id', currentUser.id),
     ]);
-    (cl || []).forEach(c => _myClaims.set(c.mission_id, c));
     _myVisitLog = log || [];
+    _msSquads = (sqs || []).map(r => r.squads).filter(Boolean);
+    // Claims are mine or my squads' (RLS); a squad claim belongs to the squad shown for that mission
+    (cl || []).forEach(c => { if (!c.squad_id || !_myClaims.has(c.mission_id)) _myClaims.set(c.mission_id, c); });
+    await Promise.all(_missions.filter(m => m.kind === 'squad').map(m => _loadSquadProgress(m)));
   }
+}
+function _squadFor(m) {
+  const claim = _myClaims.get(m.id);
+  const pick = (claim?.squad_id) || _missionSquad.get(m.id) || _msSquads[0]?.id;
+  return _msSquads.find(s => s.id === pick) || null;
+}
+async function _loadSquadProgress(m) {
+  const sq = _squadFor(m), sb = getSB(); if (!sq || !sb) return;
+  const { data } = await sb.rpc('squad_mission_progress', { p_mission: m.id, p_squad: sq.id });
+  _squadProg.set(m.id, Number(data) || 0);
+}
+async function setMissionSquad(id, squadId) {
+  const m = (_missions || []).find(mm => mm.id === id); if (!m) return;
+  _missionSquad.set(id, squadId);
+  await _loadSquadProgress(m);
+  showMissionsPanel();
 }
 function _missionPlaces(m) {
   if (m.business_id) {
@@ -5753,6 +5774,7 @@ function _missionPlaces(m) {
     .filter(p => p.lat >= -35 && p.lat <= -22 && p.lon >= 16 && p.lon <= 33);
 }
 function _missionProgress(m) {
+  if (m.kind === 'squad') return _squadProg.get(m.id) || 0;   // squad_mission_progress() from the DB
   // Only visits since the mission started count (same rule as mission_progress() in the DB)
   const visits = _myVisits || [], start = new Date(m.starts_at).getTime();
   if (m.business_id) return _myVisitLog.filter(l => l.place_id === m.business_id && new Date(l.visited_at).getTime() >= start).length;
@@ -5764,7 +5786,7 @@ function _missionTargets() {
   (_missions || []).forEach(m => {
     if (_myClaims.has(m.id) || _missionProgress(m) >= m.target_count) return;
     const start = new Date(m.starts_at).getTime();
-    const been = p => !m.business_id && (_myVisits || []).some(v => v.place_type === p.place_type && v.place_id === p.place_id && new Date(v.last_visited_at).getTime() >= start);
+    const been = p => !m.business_id && m.kind !== 'squad' && (_myVisits || []).some(v => v.place_type === p.place_type && v.place_id === p.place_id && new Date(v.last_visited_at).getTime() >= start);
     _missionPlaces(m).forEach(p => { if (!been(p)) out.push(p); });
   });
   return out;
@@ -5778,7 +5800,13 @@ function showMissionsPanel() {
     const prog = Math.min(_missionProgress(m), m.target_count), done = prog >= m.target_count, claim = _myClaims.get(m.id);
     const where = m.business_id ? (m.businesses?.name || 'A Pulsefy venue') + (m.businesses?.suburb || m.businesses?.city ? ' · ' + (m.businesses.suburb || m.businesses.city) : '')
       : `${(m.mission_places || []).length} places`;
-    const unit = m.business_id ? (m.target_count === 1 ? 'visit' : 'visits') : 'places';
+    const squad = m.kind === 'squad' ? _squadFor(m) : null;
+    const unit = m.kind === 'squad' && m.business_id ? 'of your squad' : m.business_id ? (m.target_count === 1 ? 'visit' : 'visits') : 'places';
+    const squadLine = m.kind !== 'squad' ? '' : !currentUser ? '<div style="font-size:.7rem;color:var(--cy);margin-top:4px">👥 Squad mission — do it with friends</div>'
+      : !_msSquads.length ? `<div style="font-size:.7rem;color:var(--cy);margin-top:4px">👥 Squad mission — you need a squad</div>`
+      : _msSquads.length === 1 || _myClaims.get(m.id)?.squad_id ? `<div style="font-size:.7rem;color:var(--cy);margin-top:4px">👥 With ${x(squad?.name || 'your squad')}</div>`
+      : `<label style="display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--cy);margin-top:4px">👥 With <select onchange="setMissionSquad('${i}', this.value)" style="background:var(--surf);color:var(--tx);border:1px solid var(--border2);border-radius:8px;padding:4px 6px;font-size:.72rem">${_msSquads.map(s => `<option value="${x(s.id)}"${s.id === squad?.id ? ' selected' : ''}>${x(s.name)}</option>`).join('')}</select></label>`;
+    const needSquad = m.kind === 'squad' && currentUser && !_msSquads.length && !claim;
     const showBtn = `<button onclick="showMissionOnMap('${i}')" style="margin-top:10px;width:100%;min-height:44px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--tx);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer">Show on map</button>`;
     const action = claim
       ? `<div style="margin-top:10px;padding:10px;border-radius:12px;background:rgba(198,255,74,.08);border:1px dashed rgba(198,255,74,.5);text-align:center">${claim.redeemed_at ? '<span style="color:var(--li);font-weight:700">✓ Reward redeemed</span>' : `<div style="font-size:.68rem;color:var(--mu2)">Show this code at the counter</div><div style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;letter-spacing:.2em;color:var(--li)">${x(claim.code)}</div>`}</div>`
@@ -5787,11 +5815,12 @@ function showMissionsPanel() {
     return `<div style="padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,200,0,.22);margin-bottom:10px">
       <div style="font-family:'Syne',sans-serif;font-size:.86rem;font-weight:800;color:#fff">${x(m.title)}</div>
       <div style="font-size:.7rem;color:var(--mu2);margin-top:2px">${x(where)}</div>
+      ${squadLine}
       ${m.description ? `<div style="font-size:.74rem;color:var(--tx);margin-top:6px;line-height:1.45">${x(m.description)}</div>` : ''}
       <div style="font-size:.76rem;color:#FFC800;margin-top:6px">🎁 ${x(m.reward)}</div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:8px"><div style="flex:1;height:6px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden"><div style="height:100%;width:${Math.round(prog * 100 / m.target_count)}%;background:linear-gradient(90deg,#FFC800,var(--li))"></div></div><span style="font-size:.7rem;color:var(--mu2);font-variant-numeric:tabular-nums">${prog}/${m.target_count} ${unit}</span></div>
       ${m.ends_at ? `<div style="font-size:.64rem;color:var(--mu);margin-top:4px">Ends ${x(new Date(m.ends_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }))}</div>` : ''}
-      ${currentUser ? action : showBtn}
+      ${needSquad ? `<button onclick="closeMapPanel();openSocialSheet('squads')" style="margin-top:10px;width:100%;min-height:44px;border-radius:12px;background:rgba(0,238,255,.1);border:1px solid rgba(0,238,255,.4);color:var(--cy);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer">Start or join a squad</button>` : currentUser ? action : showBtn}
     </div>`;
   };
   mp.innerHTML = `
@@ -5819,14 +5848,17 @@ function showMissionOnMap(id) {
 async function claimMission(id, btn) {
   const m = (_missions || []).find(mm => mm.id === id), sb = getSB(); if (!m || !sb) return;
   btn.disabled = true; btn.textContent = 'Checking…';
-  const { data: code, error } = await sb.rpc('claim_mission', { p_mission: m.id });
+  const sq = m.kind === 'squad' ? _squadFor(m) : null;
+  const { data: code, error } = await sb.rpc('claim_mission', sq ? { p_mission: m.id, p_squad: sq.id } : { p_mission: m.id });
   if (error) {
     const msg = /NOT_DONE_YET/.test(error.message) ? "Not quite — a visit hasn't been confirmed yet."
       : /ALL_CLAIMED/.test(error.message) ? 'All rewards for this mission have been claimed.'
-      : /MISSION_CLOSED/.test(error.message) ? 'This mission has ended.' : "Couldn't claim — try again.";
+      : /MISSION_CLOSED/.test(error.message) ? 'This mission has ended.'
+      : /SQUAD_REQUIRED/.test(error.message) ? 'Join a squad to claim this one.'
+      : /ANOTHER_SQUAD/.test(error.message) ? "You've already claimed this with another squad." : "Couldn't claim — try again.";
     showToast(msg, 'err'); btn.disabled = false; btn.textContent = '🎁 Claim reward'; return;
   }
-  _myClaims.set(m.id, { mission_id: m.id, code, redeemed_at: null });
+  _myClaims.set(m.id, { mission_id: m.id, code, redeemed_at: null, squad_id: sq?.id || null });
   if (window.PulseMascot?.celebrate) PulseMascot.celebrate('Mission complete!');
   showMissionsPanel(); _queueFog();
 }
