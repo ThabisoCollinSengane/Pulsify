@@ -1050,6 +1050,8 @@ async function compressImage(file, maxDim = 1600, quality = 0.82) {
 let currentUser = null;
 let currentProfile = null;
 let _token = null;
+// Keep the token fresh: Supabase rotates it about hourly, and a stale one 401s the door scanner etc.
+sb.auth.onAuthStateChange((_e, session) => { if (session?.access_token) _token = session.access_token; });
 let _imgFiles = [];
 
 // ── Org sheet helpers ─────────────────────────────────────────
@@ -1344,11 +1346,12 @@ async function submitOrgVerification() {
       submitted_at: new Date().toISOString(),
     };
 
-    await fetch('/api/verify-request', {
+    const vr = await fetch('/api/verify-request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
       body: JSON.stringify(payload),
     });
+    if (!vr.ok) { const vj = await vr.json().catch(() => ({})); throw new Error(vj.error || 'Could not submit — try again'); }
     localStorage.setItem('org_verif', JSON.stringify({ status: 'pending', ...payload }));
     showOrgMsg('org-verif-msg', '✅ Submitted! We\'ll review within 1–3 business days.', 'ok');
     loadOrgSettingsStatus();
@@ -1577,7 +1580,7 @@ function saveSizaStep() {
 async function loadWaStatus() {
   const el = document.getElementById('siza-wa-status');
   if (!el) return;
-  const { data: prof } = await getSB().from('profiles').select('whatsapp_display_number,whatsapp_verified').eq('id', currentProfile.id).single();
+  const { data: prof } = await sb.from('profiles').select('whatsapp_display_number,whatsapp_verified').eq('id', currentProfile.id).single();
   if (prof?.whatsapp_verified) {
     el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between">
       <span style="font-size:.78rem;color:#22c55e">✔ Connected: ${x(prof.whatsapp_display_number)}</span>
@@ -1602,7 +1605,7 @@ async function registerWa() {
   const btn = document.querySelector('#siza-wa-reg-form button');
   btn.textContent = 'Sending OTP…'; btn.disabled = true;
   try {
-    const r = await fetch('/api/siza/whatsapp/register', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${(await getSB().auth.getSession()).data.session?.access_token}` }, body: JSON.stringify({ phone_number: phone }) });
+    const r = await fetch('/api/siza/whatsapp/register', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${(await sb.auth.getSession()).data.session?.access_token}` }, body: JSON.stringify({ phone_number: phone }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Failed');
     document.getElementById('siza-wa-reg-form').hidden = true;
@@ -1619,7 +1622,7 @@ async function verifyWa() {
   const btn = document.querySelector('#siza-wa-otp-form button');
   btn.textContent = 'Verifying…'; btn.disabled = true;
   try {
-    const r = await fetch('/api/siza/whatsapp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${(await getSB().auth.getSession()).data.session?.access_token}` }, body: JSON.stringify({ code }) });
+    const r = await fetch('/api/siza/whatsapp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${(await sb.auth.getSession()).data.session?.access_token}` }, body: JSON.stringify({ code }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Failed');
     toast('WhatsApp connected! Lumi will now respond on your number.');
@@ -1632,7 +1635,7 @@ async function verifyWa() {
 
 async function disconnectWa() {
   if (!confirm('Disconnect your WhatsApp number? Customers will no longer reach Lumi through it.')) return;
-  const r = await fetch('/api/siza/whatsapp/disconnect', { method: 'DELETE', headers: { Authorization: `Bearer ${(await getSB().auth.getSession()).data.session?.access_token}` } });
+  const r = await fetch('/api/siza/whatsapp/disconnect', { method: 'DELETE', headers: { Authorization: `Bearer ${(await sb.auth.getSession()).data.session?.access_token}` } });
   if (r.ok) { toast('WhatsApp disconnected.'); loadWaStatus(); }
   else toast('Failed to disconnect — try again.', 'err');
 }
@@ -2120,6 +2123,10 @@ async function submitPost() {
           urls.push(publicUrl);
         }
       }
+      if (urls.length < _imgFiles.length) {
+        if (!urls.length) throw new Error('Photo upload failed — use a JPG, PNG or WebP under 5 MB');
+        toast((_imgFiles.length - urls.length) + ' photo(s) could not be uploaded', 'err');
+      }
       imageUrl = urls.length === 1 ? urls[0] : urls.length > 1 ? JSON.stringify(urls) : null;
       btn.innerHTML = '<span class="spinner"></span>Publishing…';
     }
@@ -2324,11 +2331,13 @@ async function submitEvent() {
     const eventId = evData.id;
     const isPremiumApproved = evData.approved;
 
+    let mapAsked = false;
     if (showOnMap) {
-      await fetch('/api/events/' + eventId + '/request-map', {
+      const mr = await fetch('/api/events/' + eventId + '/request-map', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + freshToken },
-      }).catch(() => {});
+      }).catch(() => null);
+      mapAsked = !!mr?.ok;
     }
 
     // If Siza was enabled and organizer pasted knowledge text, ingest it now
@@ -2344,7 +2353,7 @@ async function submitEvent() {
     window._sizaKnowledgeText = '';
 
     const priceLabel = allFree ? 'FREE' : (minPrice === maxPrice ? 'R' + minPrice : 'From R' + minPrice);
-    await fetch('/api/posts', {
+    const pr = await fetch('/api/posts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + freshToken },
       body: JSON.stringify({
@@ -2354,9 +2363,14 @@ async function submitEvent() {
         image_url: imgUrl || null,
         post_type: 'organizer'
       })
-    }).catch(() => {});
+    }).catch(() => null);
+    if (!pr?.ok) {
+      const pj = pr ? await pr.json().catch(() => ({})) : {};
+      setTimeout(() => toast('Event saved, but the feed post didn\'t go out: ' + (pj.message || pj.error || 'network error'), 'err'), 2600);
+    }
+    if (showOnMap && !mapAsked) setTimeout(() => toast('Event saved, but the map pin request didn\'t go through', 'err'), 5200);
 
-    toast(showOnMap ? '🎉 Event submitted! Map pin request sent to admin.' : (isPremiumApproved ? '🎉 Event created and posted to feed!' : '🎉 Event submitted — pending admin approval before it goes live.'), 'ok');
+    toast(showOnMap && mapAsked ? '🎉 Event submitted! Map pin request sent to admin.' : (isPremiumApproved ? '🎉 Event created and posted to feed!' : '🎉 Event submitted — pending admin approval before it goes live.'), 'ok');
     document.getElementById('ev-name').value = '';
     document.getElementById('ev-date').value = '';
     document.getElementById('ev-venue').value = '';

@@ -272,6 +272,11 @@ A static `#vibe-chip-row` (5 pills: Party/Chill/Luxury/Social/Cultural) sits in 
 - 🎯 Missions tab: Pulsefy-wide missions via GET/POST/PATCH `/admin/missions` (places = listed businesses with SA-bounds pins, max 20).
 - Admin-added events get `location_confidence` 50 (typed coordinates). Seed button still calls the Supabase function with a secret that is visible in the page — owner to rotate it and move the call server-side.
 
+### Never `.catch()` a Supabase query — it throws (29 Nov 2026)
+postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server, 2.119 browser CDN). `sb().from(x).insert(...).catch(() => {})` throws `TypeError` right after the write succeeds, so the route 500s and the user sees "failed" (free tickets, pickup orders, event approval, claims, KYC, squad invites, Paystack webhook all did). For fire-and-forget writes use `.then(null, () => {})`, or `const { error } = await …` and check it. `.catch` on `fetch(...)`, `queueEmail(...)` and other real Promises is fine.
+- `POST /events/:id/request-map` lives in `api/events/index.js` (the `/api/events/*` rewrite); the copy in `api/index.js` was unreachable.
+- Business dashboard ids: `register-business` and `ensure-business-profile` both create `businesses.id = owner id` — the dashboard keys menu, orders, missions and the public order link on it.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
@@ -343,9 +348,7 @@ Tracked work from the security, architecture and map briefs. Tackle in order:
 - [x] **Auto-geocoding (#2)** — `geocodeSA()` (api/shared.js) is now **Mapbox primary,
       Nominatim fallback**, both SA-bounds validated. Events auto-geocode on
       create/edit (api/events) → `location_confidence` 80. Self-registered
-      businesses still don't geocode (their `businesses` upsert in
-      `/auth/register-business` is broken — writes `contact_email`/`contact_phone`
-      which aren't columns; fix that before adding a biz geocode hook).
+      businesses geocode their address on sign-up (`/auth/register-business`).
 - [x] **Coordinate validation (#3)** — SA-bounds DB trigger; client also validates before rendering — PR #23
 - [x] **`location_confidence` field (#4)** — 100 verified / 80 geocoded / 50 manual / 0 unknown — PR #23
 - [x] **Group events by venue (#5)** — one marker per venue; count badge; multi-event venue panel — PR #23

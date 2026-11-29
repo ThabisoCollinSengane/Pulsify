@@ -724,9 +724,16 @@ module.exports = async (req, res) => {
         if (count >= 5) return res.status(403).json({ error: 'POST_LIMIT_REACHED', limit: 5, used: count, message: "You've used all 5 free posts this month. Upgrade to Premium for unlimited posts." });
       }
 
+      // An organiser/business announcing their OWN event may post its flyer from anywhere
+      let ownEvent = null;
+      if (event_id) {
+        const { data: ev } = await sb().from('events').select('name,organiser_id').eq('id', event_id).maybeSingle();
+        if (ev && ev.organiser_id === user.id) { ownEvent = ev; event_name = ev.name; }
+      }
+
       // Photo posts from regular users: must be at a listed venue / event right now
       let visit = null;   // the verified place → Explored map (recorded once the post saves)
-      if (image_url && !(await postsFromAnywhere(user.id, poster?.role))) {
+      if (image_url && !ownEvent && !(await postsFromAnywhere(user.id, poster?.role))) {
         const loc = await checkPhotoLocation(req.body);
         if (loc.reject) return res.status(loc.reject.status).json(loc.reject.body);
         if (event_id && !loc.places.events.some(e => String(e.id) === String(event_id))) {
@@ -971,7 +978,7 @@ module.exports = async (req, res) => {
           entity_id: event_id, entity_type: 'events',
           message: `Your ticket for ${ev.name} is confirmed! Ref: ${booking_ref}${unit_price > 0 ? ` · R${total_paid.toFixed(2)}` : ' · FREE'}`,
           data: { booking_ref, tier_name: tier?.name || null },
-        }).catch(() => {});
+        }).then(null, () => {});
       }
 
       return res.status(200).json({
@@ -1148,7 +1155,7 @@ module.exports = async (req, res) => {
           entity_id: confirmed.event_id, entity_type: 'events',
           message: `Your ticket for ${confirmed.events?.name} is confirmed! Ref: ${confirmed.booking_ref} · R${confirmed.total_paid}`,
           data: { booking_ref: confirmed.booking_ref },
-        }).catch(() => {});
+        }).then(null, () => {});
       }
 
       return res.status(200).json({
@@ -1331,6 +1338,8 @@ module.exports = async (req, res) => {
       if (b.bank_name)       updates.paystack_bank_name      = b.bank_name;
       if (b.account_number)  updates.paystack_account_number = String(b.account_number);
       if (b.business_name)   updates.paystack_business_name  = b.business_name;
+      // New bank details: drop the cached Paystack transfer recipient so payouts use the new account
+      if (b.bank_name || b.account_number) updates.paystack_recipient_code = null;
 
       if (!Object.keys(updates).length) return res.status(400).json({ error: 'No fields to update' });
 
@@ -1415,6 +1424,7 @@ module.exports = async (req, res) => {
       // is NOT NULL — a missing one breaks the row, so default it.
       if (role === 'business') {
         const { error: bizErr } = await sb().from('businesses').insert({
+          id:        uid, // the dashboard keys menu, orders and missions on the owner's id
           owner_id:  uid,
           name,
           category:  b.category || b.type || 'other',
@@ -1452,32 +1462,6 @@ module.exports = async (req, res) => {
       await syncBusinessRegistration({ name, email, phone: b.phone || null, city: b.city || null, province: b.province || null, category: b.category || b.type || null, role });
 
       return res.status(200).json({ ok: true, user_id: uid, paystack_subaccount_code: subCode });
-    }
-
-    /* ─── POST /events/:id/request-map ──────────────────── */
-    const reqMapMatch = url.match(/^\/events\/([^/]+)\/request-map$/);
-    if (reqMapMatch && req.method === 'POST') {
-      const token = tokenFrom(req);
-      const user  = await verifyToken(token);
-      if (!user) return res.status(401).json({ error: 'Unauthorized' });
-
-      const eventId = reqMapMatch[1];
-      const { data: ev } = await sb().from('events').select('id,name,venue_city,organiser_id').eq('id', eventId).single();
-      if (!ev || ev.organiser_id !== user.id) return res.status(403).json({ error: 'Forbidden' });
-
-      const { data: admins } = await sb().from('profiles').select('id').eq('role', 'admin');
-      if (admins?.length) {
-        await sb().from('notifications').insert(admins.map(a => ({
-          user_id: a.id,
-          type: 'map_request',
-          title: '📍 Map Pin Request',
-          body: `${ev.name}${ev.venue_city ? ' in ' + ev.venue_city : ''} is requesting a map pin.`,
-          message: `${ev.name}${ev.venue_city ? ' in ' + ev.venue_city : ''} is requesting a map pin.`,
-          data: { event_id: eventId, url: '/admin' },
-          from_display_name: 'Business Request',
-        })));
-      }
-      return res.status(200).json({ ok: true });
     }
 
     /* ─── GET /health ─────────────────────────────────────── */
@@ -2052,7 +2036,7 @@ module.exports = async (req, res) => {
             entity_id: eventId, entity_type: 'event',
             from_display_name: 'Pulsefy Admin',
             message: `Your event "${evtRow.name}" was not approved. Please review and resubmit, or contact support.`,
-          }).catch(() => {});
+          }).then(null, () => {});
         }
         return res.status(200).json({ success: true, deleted: true });
       }
@@ -2065,7 +2049,7 @@ module.exports = async (req, res) => {
           entity_id: eventId, entity_type: 'event',
           from_display_name: 'Pulsefy Admin',
           message: `🎉 Your event "${evtRow.name}" has been approved and is now live on the map!`,
-        }).catch(() => {});
+        }).then(null, () => {});
       }
       return res.status(200).json({ success: true, event: data });
     }
@@ -2872,7 +2856,7 @@ module.exports = async (req, res) => {
         sb().from('profiles').select('display_name').eq('id', auth.user.id).single()
       ]);
       await sb().from('notifications').insert({ user_id: inviteeId, type: 'squad_invite', from_user_id: auth.user.id, from_display_name: inviter?.display_name || 'Someone', entity_id: squadId, entity_type: 'squad', message: `${inviter?.display_name || 'Someone'} invited you to join ${squad?.name || 'a squad'}`, data: { squad_id: squadId } });
-      await sbAs(token).from('squad_points').insert({ squad_id: squadId, user_id: auth.user.id, activity_type: 'invite', points: 5 }).catch(() => {});
+      await sbAs(token).from('squad_points').insert({ squad_id: squadId, user_id: auth.user.id, activity_type: 'invite', points: 5 }).then(null, () => {});
       return res.status(200).json({ ok: true });
     }
 
@@ -3240,7 +3224,7 @@ module.exports = async (req, res) => {
           from_display_name: customer_name,
           entity_id: order.id, entity_type: 'pickup_order',
           message: `${customer_name} placed a pickup order — R${(+total || 0).toFixed(2)} · Ref: ${order_ref}`,
-        }).catch(() => {});
+        }).then(null, () => {});
       }
       // Customer confirmation — emailed address takes priority, else the
       // signed-in user's account email. Fire-and-forget; never blocks the order.
@@ -3391,7 +3375,7 @@ module.exports = async (req, res) => {
           body: `New profile claim submitted for "${business_name}" by ${claimant_name} (${claimant_email}).`,
           data: { claim_id: data.id, entity_type: 'claim' },
           read: false,
-        }).catch(() => {});
+        }).then(null, () => {});
       }
       return res.status(201).json({ success: true, claim_id: data.id });
     }

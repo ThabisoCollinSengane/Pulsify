@@ -3854,13 +3854,6 @@ async function initPay(evId) {
   try {
     const data = await Api.post('/ticket/purchase', { event_id: evId, tier_id: selTier?.id || null, quantity: selQty, buyer_name: name, buyer_email: email }, { auth: 'optional' });
     showTicketConfirm({ ...data, quantity: selQty });
-    if (currentUser) {
-      const sb = getSB();
-      if (sb) sb.from('notifications').insert({
-        user_id: currentUser.id, type: 'ticket', entity_id: data.booking_ref, entity_type: 'booking',
-        message: `Your ticket for ${data.event_name} is confirmed! Ref: ${data.booking_ref}`,
-      }).catch(() => {});
-    }
     renderBookings();
   } catch(err) { showToast('Booking failed: ' + err.message, 'err'); }
 }

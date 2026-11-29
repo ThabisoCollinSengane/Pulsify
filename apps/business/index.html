@@ -786,7 +786,6 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
       </div>
       <div class="ff-row">
         <div><label class="ff-label">Ticket Price (R)</label><input class="ff" type="number" id="ev-price" placeholder="0 = Free" min="0"/></div>
-        <div><label class="ff-label">Hype Score (1–100)</label><input class="ff" type="number" id="ev-hype" placeholder="75" min="1" max="100"/></div>
       </div>
       <label class="ff-label">Description</label>
       <textarea class="ff" id="ev-desc" placeholder="Describe the event…" rows="3"></textarea>
@@ -1737,11 +1736,12 @@ async function loadBizLocationStatus() {
   const bizId = getBizId(); if (!bizId) return;
   const statusEl = document.getElementById('biz-loc-status');
   const coordsEl = document.getElementById('biz-loc-current-coords');
-  // Show current coords
-  if (BIZ?.lat && BIZ?.lon) {
-    const txt = `Current: ${parseFloat(BIZ.lat).toFixed(5)}, ${parseFloat(BIZ.lon).toFixed(5)}`;
+  // Show current coords (from the listing row — the login session doesn't carry them)
+  const row = await _bizRow();
+  if (row?.lat && row?.lon) {
+    const txt = `Current: ${parseFloat(row.lat).toFixed(5)}, ${parseFloat(row.lon).toFixed(5)}`;
     if (statusEl) statusEl.textContent = txt;
-    if (coordsEl) coordsEl.textContent = txt + ' · View on map: maps.google.com/?q=' + BIZ.lat + ',' + BIZ.lon;
+    if (coordsEl) coordsEl.textContent = txt + ' · View on map: maps.google.com/?q=' + row.lat + ',' + row.lon;
   } else {
     if (statusEl) statusEl.textContent = 'No location set';
     if (coordsEl) coordsEl.textContent = 'No location set yet';
@@ -2177,6 +2177,10 @@ async function submitPost() {
           urls.push(publicUrl);
         }
       }
+      if (urls.length < _bizImgFiles.length) {
+        if (!urls.length) throw new Error('Photo upload failed — use a JPG, PNG or WebP under 5 MB');
+        toast((_bizImgFiles.length - urls.length) + ' photo(s) could not be uploaded', 'err');
+      }
       imageUrl = urls.length === 1 ? urls[0] : urls.length > 1 ? JSON.stringify(urls) : null;
       if (btn) btn.textContent = 'Publishing…';
     }
@@ -2390,6 +2394,7 @@ async function submitEvent() {
     const eventId = id || 'biz_' + session.user.id.slice(0,8) + '_' + Date.now();
     const lineup  = lineupRaw ? lineupRaw.split(',').map(s => s.trim()) : [];
     const showOnMap = !id && (document.getElementById('ev-show-on-map')?.checked || false);
+    let postRes = null, mapAsked = false;
 
     // Auto-geocode from venue + city when no coords were entered, so the event
     // can land on the map without manual lat/lon. /api/geocode validates SA
@@ -2443,26 +2448,32 @@ async function submitEvent() {
         });
         if (tierErr) toast('Event saved, but ticket setup failed: ' + tierErr.message, 'err');
       }
-      await fetch('/api/posts', {
+      postRes = await fetch('/api/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
         body: JSON.stringify({
           caption: '🎉 ' + name + ' — ' + venue + (city ? ', ' + city : '') + (date ? ' · ' + date : '') + (price > 0 ? ' · R' + price : ' · FREE') + (desc ? '\n' + desc : ''),
           event_id: eventId, event_name: name, post_type: 'business_event',
         }),
-      }).catch(() => {});
+      }).catch(() => null);
+      if (!postRes?.ok) {
+        const pj = postRes ? await postRes.json().catch(() => ({})) : {};
+        setTimeout(() => toast('Event saved, but the feed post didn\'t go out: ' + (pj.message || pj.error || 'network error'), 'err'), 2600);
+      }
 
       if (showOnMap) {
-        await fetch('/api/events/' + eventId + '/request-map', {
+        const mr = await fetch('/api/events/' + eventId + '/request-map', {
           method: 'POST',
           headers: { Authorization: 'Bearer ' + session.access_token },
-        }).catch(() => {});
+        }).catch(() => null);
+        mapAsked = !!mr?.ok;
+        if (!mapAsked) setTimeout(() => toast('Event saved, but the map pin request didn\'t go through', 'err'), 5200);
       }
     }
 
     closeSheet('event-sheet');
     resetEventForm();
-    toast(showOnMap ? '🎉 Event live! Map pin submitted for admin approval.' : (id ? 'Event updated ✅' : '🎉 Event published to feed!'), 'ok');
+    toast(showOnMap && mapAsked ? '🎉 Event live! Map pin submitted for admin approval.' : (id ? 'Event updated ✅' : '🎉 Event saved!'), 'ok');
     renderEvents(); renderStats();
   } catch(e) {
     toast('Error: ' + e.message, 'err');
@@ -2586,7 +2597,7 @@ populateBizTimePickers();
 function resetEventForm() {
   document.getElementById('ev-edit-id').value = '';
   document.getElementById('ev-sheet-title').textContent = 'New Event';
-  ['name','date','venue','city','genre','price','hype','desc','img','lineup','lat','lon'].forEach(f => { const el = document.getElementById('ev-' + f); if (el) el.value = ''; });
+  ['name','date','venue','city','genre','price','desc','img','lineup','lat','lon'].forEach(f => { const el = document.getElementById('ev-' + f); if (el) el.value = ''; });
   setBizEvTime('');
   _bizEvPinSource = null;
   document.getElementById('ev-pin-box').innerHTML = '<button type="button" class="btn-sec" style="width:100%;min-height:44px;font-size:.76rem" onclick="openBizEvPin()">📍 Place the pin on the venue</button>';
@@ -2622,7 +2633,7 @@ async function tryAddMenuItem() {
   const bizId = getBizId();
   if (!sb || !bizId) { openSheet('menu-sheet'); return; }
   const { count } = await sb.from('menu_items').select('id', { count: 'exact', head: true }).eq('business_id', bizId);
-  if ((count || 0) >= 10) {
+  if ((count || 0) >= 10 && !(await _bizUnlimited())) {
     showTab('menu-mgr');
     await renderMenu(); // ensure banner is visible
     return;
@@ -2649,9 +2660,10 @@ async function renderMenu() {
   if (!items?.length) { el.innerHTML = emptyState('🍽️', 'No menu items', 'Add items to your menu. Customers can order them for pickup via your public order page.'); return; }
   const cats = [...new Set(items.map(i => i.category || 'General'))];
   // Update Add button state based on item count
+  const capped = items.length >= 10 && !(await _bizUnlimited());
   const addBtn = document.querySelector('#tab-menu-mgr .sec-head .btn-primary');
   if (addBtn) {
-    if (items.length >= 10) {
+    if (capped) {
       addBtn.textContent = '⭐ Upgrade';
       addBtn.setAttribute('onclick', "showTab('profile')");
     } else {
@@ -2660,7 +2672,7 @@ async function renderMenu() {
     }
   }
   // Free account cap warning
-  const capHtml = items.length >= 10 ? `<div style="margin:10px 14px;padding:14px 16px;background:linear-gradient(135deg,rgba(255,92,0,.12),rgba(176,38,255,.08));border:1px solid rgba(255,92,0,.4);border-radius:14px"><div style="font-size:.85rem;font-weight:700;color:var(--or);margin-bottom:4px">⭐ Menu item limit reached</div><div style="font-size:.74rem;color:var(--mu);margin-bottom:10px">Free plan: max 10 menu items. Upgrade to Premium for unlimited.</div><button class="btn-primary" style="width:100%" onclick="showTab('profile')">Upgrade to Premium →</button></div>` : '';
+  const capHtml = capped ? `<div style="margin:10px 14px;padding:14px 16px;background:linear-gradient(135deg,rgba(255,92,0,.12),rgba(176,38,255,.08));border:1px solid rgba(255,92,0,.4);border-radius:14px"><div style="font-size:.85rem;font-weight:700;color:var(--or);margin-bottom:4px">⭐ Menu item limit reached</div><div style="font-size:.74rem;color:var(--mu);margin-bottom:10px">Free plan: max 10 menu items. Upgrade to Premium for unlimited.</div><button class="btn-primary" style="width:100%" onclick="showTab('profile')">Upgrade to Premium →</button></div>` : '';
   let cardIdx = 0;
   el.innerHTML = capHtml + cats.map(cat =>
     `<div style="padding:10px 14px 0"><div class="section-label">${xe(cat)}</div></div>` +
@@ -2712,6 +2724,7 @@ async function submitMenuItem() {
           }
         }
       } catch(e) { console.warn('[menu upload]', e); }
+      if (photos.length < _menuImgFiles.length) toast('Menu photo could not be uploaded — use a JPG, PNG or WebP under 5 MB', 'err');
     }
   }
 
@@ -2818,6 +2831,26 @@ async function deleteMenuItem(id, btn) {
 // ════════════════════════════════════════════════════════════
 // The listing's id in `businesses` (getBizId() is the owner's user id, which only
 // matches for some listings). PATCH/GET /api/businesses/:id need the real id.
+// Premium or trial: no 10-item menu cap (same rule as the server's menu-items route)
+let _bizPlanUnlimited = null;
+async function _bizUnlimited() {
+  if (_bizPlanUnlimited !== null) return _bizPlanUnlimited;
+  try {
+    const sb = getSB(); const { data: { session } } = await sb.auth.getSession();
+    const { data: p } = await sb.from('profiles').select('subscription_type').eq('id', session.user.id).single();
+    _bizPlanUnlimited = p?.subscription_type === 'premium' || p?.subscription_type === 'trial';
+  } catch (_) { return false; }
+  return _bizPlanUnlimited;
+}
+// The owner's listing row (cached by the Profile tab)
+async function _bizRow() {
+  if (_pfBiz) return _pfBiz;
+  try {
+    const sb = getSB(); const { data: { session } } = await sb.auth.getSession();
+    const { data } = await sb.from('businesses').select('*').eq('owner_id', session.user.id).order('created_at').limit(1).maybeSingle();
+    return data || null;
+  } catch (_) { return null; }
+}
 async function _ownBizId() {
   if (_pfBiz?.id) return _pfBiz.id;
   try {
@@ -2937,7 +2970,9 @@ function filterOrders(btn, f) {
 
 async function updateOrderStatus(id, status) {
   const sb = getSB();
-  if (sb) await sb.from('pickup_orders').update({ status, updated_at: new Date().toISOString() }).eq('id', id);
+  if (!sb) return toast('Not connected', 'err');
+  const { data: changed, error: oErr } = await sb.from('pickup_orders').update({ status, updated_at: new Date().toISOString() }).eq('id', id).select('id');
+  if (oErr || !changed?.length) return toast('Could not update the order: ' + (oErr?.message || 'not allowed'), 'err');
   const i = ORDERS.findIndex(o => o.id === id);
   if (i >= 0) ORDERS[i].status = status;
   renderOrders(); renderStats(); renderHomeOrdersPreview();
@@ -2953,7 +2988,7 @@ async function updateOrderStatus(id, status) {
         entity_id: id,
         entity_type: 'pickup_order',
         message: `Your order (Ref: ${order.order_ref}) is ready for collection at ${BIZ?.name || 'the venue'}! 🔔`,
-      }).catch(() => {});
+      }).then(null, () => {});
     }
   }
 }
@@ -3419,7 +3454,7 @@ async function submitBizPromo() {
       body: JSON.stringify({
         title, organiser_name: BIZ.name,
         venue_city: city, venue_name: BIZ.name,
-        is_free: false, image_url: BIZ.cover_image_url || null,
+        is_free: false, image_url: (await _bizRow())?.cover_image_url || null,
         external_url: extUrl || menuLink,
         placement, duration_days: parseInt(duration),
         city_targets: cityTargets, genre_targets: [],

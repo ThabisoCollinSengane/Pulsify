@@ -202,6 +202,7 @@ module.exports = async (req, res) => {
         venue_lat, venue_lon,
         location_confidence,
         approved,
+        siza_enabled: !!b.siza_enabled,
       });
       if (error) return res.status(400).json({ error: error.message });
 
@@ -224,7 +225,12 @@ module.exports = async (req, res) => {
       const b = req.body || {};
       const patch = {};
       const allowed = ['name', 'date_local', 'time_local', 'venue_name', 'venue_city', 'venue_province', 'image_url', 'genre', 'description'];
-      for (const k of allowed) if (b[k] !== undefined) patch[k] = b[k] || null;
+      for (const k of allowed) {
+        if (b[k] === undefined) continue;
+        if (k === 'genre' && !b[k]) continue; // an empty genre picker must not wipe a multi-genre event
+        patch[k] = b[k] || null;
+      }
+      if (typeof b.siza_enabled === 'boolean') patch.siza_enabled = b.siza_enabled;
       if (b.venue_lat != null && b.venue_lon != null) {
         const lat = parseFloat(b.venue_lat), lon = parseFloat(b.venue_lon);
         if (lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33) {
@@ -236,7 +242,8 @@ module.exports = async (req, res) => {
       // A plain edit never touches an organiser-placed (90) or admin-verified (100) pin.
       const venueChanged = (b.venue_name !== undefined && (b.venue_name || null) !== (existing.venue_name || null))
         || (b.venue_city !== undefined && (b.venue_city || null) !== (existing.venue_city || null));
-      if (patch.venue_lat === undefined && b.venue_name && b.venue_city && (venueChanged || existing.venue_lat == null)) {
+      if (patch.venue_lat === undefined && b.venue_name && b.venue_city && (venueChanged || existing.venue_lat == null)
+          && !(existing.venue_lat != null && existing.location_confidence >= 90)) {
         const geo = await geocodeSA([b.venue_address, b.venue_name, b.venue_city, b.venue_province].filter(Boolean).join(', '));
         if (geo) { patch.venue_lat = geo.lat; patch.venue_lon = geo.lon; patch.location_confidence = 80; }
       }
@@ -245,6 +252,25 @@ module.exports = async (req, res) => {
       const { error } = await sb().from('events').update(patch).eq('id', editEvId);
       if (error) return res.status(400).json({ error: error.message });
       return res.status(200).json({ success: true });
+    }
+
+    /* ─── POST /events/:id/request-map — ask admins to put the event on the map ── */
+    const reqMapId = url.match(/^\/events\/([^/]+)\/request-map$/)?.[1];
+    if (reqMapId && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth) return res.status(401).json({ error: 'Unauthorized' });
+      const { data: ev } = await sb().from('events').select('id,name,venue_city,organiser_id').eq('id', reqMapId).single();
+      if (!ev || ev.organiser_id !== auth.user.id) return res.status(403).json({ error: 'Not your event' });
+      const { data: admins } = await sb().from('profiles').select('id').eq('role', 'admin');
+      if (admins?.length) {
+        const msg = `${ev.name}${ev.venue_city ? ' in ' + ev.venue_city : ''} is requesting a map pin.`;
+        const { error } = await sb().from('notifications').insert(admins.map(a => ({
+          user_id: a.id, type: 'map_request', title: '📍 Map Pin Request', body: msg, message: msg,
+          data: { event_id: reqMapId, url: '/admin' }, from_display_name: 'Map pin request',
+        })));
+        if (error) return res.status(400).json({ error: error.message });
+      }
+      return res.status(200).json({ ok: true });
     }
 
     /* ─── DELETE /events/:id (organizer deletes own event) ── */

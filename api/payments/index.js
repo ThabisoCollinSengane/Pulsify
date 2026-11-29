@@ -90,7 +90,7 @@ module.exports = async (req, res) => {
               entity_id: confirmedBooking.event_id, entity_type: 'events',
               message: `Your ticket for ${confirmedBooking.events?.name} is confirmed! Ref: ${confirmedBooking.booking_ref}`,
               data: { booking_ref: confirmedBooking.booking_ref },
-            }).catch(() => {});
+            }).then(null, () => {});
           }
         }
 
@@ -101,7 +101,7 @@ module.exports = async (req, res) => {
             amount: pdata.amount || 0, status: 'success',
             completed_at: new Date().toISOString(),
             metadata: { paystack: pdata },
-          }, { onConflict: 'reference' }).catch(() => {});
+          }, { onConflict: 'reference' }).then(null, () => {});
         }
 
         // Handle Siza-originated orders
@@ -159,7 +159,7 @@ module.exports = async (req, res) => {
       const extractPath = (u) => { try { return u.split('/verification-docs/')[1].split('?')[0]; } catch { return u; } };
       if (face_scan_url) kycRows.push({ user_id: user.id, file_type: 'face_scan', storage_path: extractPath(face_scan_url), mime_type: 'image/jpeg' });
       if (id_doc_url)    kycRows.push({ user_id: user.id, file_type: 'id_doc',    storage_path: extractPath(id_doc_url)    });
-      if (kycRows.length) await sb().from('kyc_documents').upsert(kycRows, { onConflict: 'user_id,file_type,storage_path' }).catch(() => {});
+      if (kycRows.length) await sb().from('kyc_documents').upsert(kycRows, { onConflict: 'user_id,file_type,storage_path' }).then(null, () => {});
 
       // Notify admin about new verification request
       const { data: admins } = await sb().from('profiles').select('id').eq('role', 'admin');
