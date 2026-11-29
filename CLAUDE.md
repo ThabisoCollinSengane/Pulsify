@@ -277,6 +277,13 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 - `POST /events/:id/request-map` lives in `api/events/index.js` (the `/api/events/*` rewrite); the copy in `api/index.js` was unreachable.
 - Business dashboard ids: `register-business` and `ensure-business-profile` both create `businesses.id = owner id` — the dashboard keys menu, orders, missions and the public order link on it.
 
+### Premium = 30 days per payment; tiers editable via API only (29 Nov 2026)
+- No auto-debit. Each confirmed subscription payment calls `apply_premium_payment(payment_id)` (service_role only, idempotent via `payments.premium_applied_at`): premium + `profiles.premium_expires_at` = max(now, current) + 30 days. The 4am event-cleanup cron sets expired premium back to `free`. `premium_expires_at` is protected by `guard_profile_write`. `db/premium_30_days.sql`.
+- Payout banks = `SA_BANK_CODES` (lib/payouts.js) only; `/auth/profile` and the register routes reject or drop any other bank. No "Other"/"Bidvest" options.
+- Ticket tiers are edited through `PATCH /events/:id` with `tiers: [{id?, name, price, capacity}]`: price locked once `sold > 0`, capacity ≥ sold, tiers with sales/bookings can't be removed. Clients can only INSERT tiers (update/delete policies dropped — a client could reset `sold`). `db/ticket_tiers_edit_via_api_only.sql`.
+- Organisers get the full ticket price; the 8% commission is added on top for the buyer. Pickup orders are pay-on-collection.
+- Client notification inserts: only to yourself, or `order_ready` from the business that owns that pickup order (`db/notifications_insert_scoped.sql`).
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 

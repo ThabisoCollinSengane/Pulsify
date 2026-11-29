@@ -247,8 +247,65 @@ module.exports = async (req, res) => {
         const geo = await geocodeSA([b.venue_address, b.venue_name, b.venue_city, b.venue_province].filter(Boolean).join(', '));
         if (geo) { patch.venue_lat = geo.lat; patch.venue_lon = geo.lon; patch.location_confidence = 80; }
       }
+      // Ticket tiers: [{ id?, name, price, capacity }]. Price is locked once a tier has sales,
+      // capacity can't drop below what's sold, and a tier with sales can't be removed.
+      let tierOps = null;
+      if (Array.isArray(b.tiers)) {
+        if (!b.tiers.length || b.tiers.length > 10) return res.status(400).json({ error: 'Add between 1 and 10 ticket types' });
+        const { data: cur, error: curErr } = await sb().from('ticket_tiers').select('id,price,sold').eq('event_id', editEvId);
+        if (curErr) return res.status(400).json({ error: curErr.message });
+        const byId = new Map((cur || []).map(t => [t.id, t]));
+        const keep = new Set();
+        tierOps = { update: [], insert: [], remove: [] };
+        for (const [i, t] of b.tiers.entries()) {
+          if (!t || typeof t !== 'object') return res.status(400).json({ error: 'Invalid ticket type' });
+          const name = String(t.name || '').trim().slice(0, 80) || 'General Admission';
+          const price = Math.min(100000, Math.max(0, parseFloat(t.price) || 0));
+          const capN = parseInt(t.capacity, 10);
+          const capacity = Number.isFinite(capN) && capN > 0 ? Math.min(capN, 100000) : null;
+          const old = t.id ? byId.get(t.id) : null;
+          if (t.id && !old) return res.status(400).json({ error: 'Unknown ticket type' });
+          if (old) {
+            keep.add(old.id);
+            if ((old.sold || 0) > 0 && Number(old.price) !== price) return res.status(400).json({ error: `"${name}" already has sales — its price can't change. Add a new ticket type instead.` });
+            if (capacity != null && capacity < (old.sold || 0)) return res.status(400).json({ error: `"${name}" has ${old.sold} sold — capacity can't be lower than that.` });
+            tierOps.update.push({ id: old.id, sold: old.sold || 0, row: { name, price, capacity, sort_order: i } });
+          } else {
+            tierOps.insert.push({ event_id: editEvId, name, price, capacity, sort_order: i });
+          }
+        }
+        for (const t of cur || []) {
+          if (keep.has(t.id)) continue;
+          if ((t.sold || 0) > 0) return res.status(400).json({ error: 'A ticket type with sales can\'t be removed' });
+          tierOps.remove.push(t.id);
+        }
+        if (tierOps.remove.length) {
+          const { count } = await sb().from('bookings').select('id', { count: 'exact', head: true }).in('tier_id', tierOps.remove);
+          if (count) return res.status(400).json({ error: 'A ticket type with bookings can\'t be removed' });
+        }
+        const prices = [...tierOps.update.map(u => u.row.price), ...tierOps.insert.map(t => t.price)];
+        patch.price_min = Math.min(...prices); patch.price_max = Math.max(...prices);
+        patch.is_free = prices.every(p => p === 0);
+      }
       if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to update' });
 
+      // Tiers first, so a failed tier write never leaves the event showing prices the tiers don't have.
+      if (tierOps) {
+        for (const u of tierOps.update) {
+          // .eq('sold') — if a ticket sold since we checked, nothing matches and we stop (price lock holds).
+          const { data: hit, error: e } = await sb().from('ticket_tiers').update(u.row).eq('id', u.id).eq('sold', u.sold).select('id');
+          if (e) return res.status(400).json({ error: 'Ticket update failed: ' + e.message });
+          if (!hit?.length) return res.status(409).json({ error: 'Tickets just sold for "' + u.row.name + '" — reload and try again.' });
+        }
+        if (tierOps.insert.length) {
+          const { error: e } = await sb().from('ticket_tiers').insert(tierOps.insert);
+          if (e) return res.status(400).json({ error: 'Ticket update failed: ' + e.message });
+        }
+        if (tierOps.remove.length) {
+          const { error: e } = await sb().from('ticket_tiers').delete().in('id', tierOps.remove).eq('sold', 0);
+          if (e) return res.status(400).json({ error: 'Ticket update failed: ' + e.message });
+        }
+      }
       const { error } = await sb().from('events').update(patch).eq('id', editEvId);
       if (error) return res.status(400).json({ error: error.message });
       return res.status(200).json({ success: true });

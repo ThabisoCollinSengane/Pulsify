@@ -56,6 +56,8 @@ select.inp option{background:#1C1140}
 /* Ticket-tier rows (static + addEvTierRow): give the name column more room so placeholders don't clip */
 .ev-tier-row{grid-template-columns:1.4fr .9fr .8fr auto!important}
 .ev-tier-row .inp{padding:11px 10px}
+.edit-tier-row .inp{padding:11px 10px}
+.edit-tier-row .inp:disabled{opacity:.5;cursor:not-allowed}
 .img-drop{height:130px;background:rgba(168,108,255,.06);border:1.5px dashed rgba(168,108,255,.35);border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-bottom:10px;overflow:hidden;flex-direction:column;gap:6px}
 .img-drop img{width:100%;height:100%;object-fit:cover;border-radius:10px}
 .btn-primary{width:100%;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;border:none;padding:13px 22px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700;cursor:pointer;box-shadow:0 4px 18px rgba(255,92,0,.28);transition:transform .15s,opacity .2s;-webkit-tap-highlight-color:transparent}
@@ -760,15 +762,16 @@ select.inp option{background:#1C1140}
     <div class="sn-head"><div class="sn-title">Payment Method</div><button class="sn-close" aria-label="Close" onclick="closeOrgSheet('org-payment-sheet')">✕</button></div>
     <div class="sn-body" style="padding-bottom:32px">
       <div style="background:rgba(0,229,255,.08);border:1px solid rgba(0,229,255,.2);border-radius:10px;padding:10px 14px;font-size:.76rem;color:var(--mu);margin:14px 0">💳 Banking details stored securely for ticket payout processing. We use them to create your Paystack payout account.</div>
-      <div style="background:rgba(0,229,255,.08);border:1px solid rgba(0,229,255,.2);border-radius:10px;padding:10px 14px;font-size:.76rem;color:var(--mu);margin:0 0 14px">⏱ <b>When you get paid:</b> You receive your share (92% — after Pulsefy's 8% platform fee). Ticket money is held until your event has taken place, then paid out to this bank account <b>2 business days after the event</b>.</div>
+      <div style="background:rgba(0,229,255,.08);border:1px solid rgba(0,229,255,.2);border-radius:10px;padding:10px 14px;font-size:.76rem;color:var(--mu);margin:0 0 14px">⏱ <b>When you get paid:</b> You receive the full ticket price — buyers pay Pulsefy's 8% booking fee on top. Ticket money is held until your event has taken place, then paid out to this bank account <b>2 business days after the event</b>.</div>
       <div id="org-payment-msg" class="msg"></div>
       <div style="font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:6px">Bank Name *</div>
       <select class="inp" id="opm-bank" style="width:100%;background:var(--bg2);color:var(--tx);margin-bottom:10px">
         <option value="">Select bank…</option>
         <option>Absa</option><option>Capitec</option><option>FNB</option>
         <option>Nedbank</option><option>Standard Bank</option><option>Investec</option>
-        <option>TymeBank</option><option>African Bank</option><option>Other</option>
+        <option>TymeBank</option><option>African Bank</option>
       </select>
+      <div style="font-size:.7rem;color:var(--mu);margin:-4px 0 10px">Bank not listed? Email <a href="mailto:hello@pulsefy.co.za" style="color:var(--or)">hello@pulsefy.co.za</a> — payouts can only go to these banks for now.</div>
       <div style="font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:6px">Account Holder Name *</div>
       <input class="inp" id="opm-name" style="width:100%;margin-bottom:10px" placeholder="Name as on bank account"/>
       <div style="font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:6px">Account Number *</div>
@@ -888,6 +891,7 @@ select.inp option{background:#1C1140}
         <div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;letter-spacing:.06em">ORGANIZER PREMIUM</div>
         <div style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;color:var(--or)">R220<span style="font-size:.8rem;font-weight:400;color:var(--mu)">/month</span></div>
         <div style="font-size:.74rem;color:#00e564;font-weight:700;margin-top:4px">🎁 First 3 months free on new accounts</div>
+        <div style="font-size:.7rem;color:var(--mu);margin-top:4px">Each payment gives 30 days of Premium. No automatic debit — renew each month to keep it.</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:22px">
         <div style="display:flex;gap:10px;align-items:flex-start"><span style="color:#00e564;flex-shrink:0">✅</span><div><div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Instant event publishing</div><div style="font-size:.71rem;color:var(--mu)">Events go live immediately — no admin approval wait</div></div></div>
@@ -957,6 +961,12 @@ select.inp option{background:#1C1140}
         <option value="other">Other</option>
       </select>
       <textarea class="inp" id="edit-ev-desc" placeholder="Description (optional)" maxlength="500" style="min-height:80px;resize:none"></textarea>
+      <div style="margin-bottom:10px">
+        <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Tickets</div>
+        <div id="edit-ev-tiers"></div>
+        <button type="button" class="btn-sec" style="padding:8px 14px;font-size:.78rem;min-height:40px" onclick="addEditTierRow()">+ Add ticket type</button>
+        <div style="font-size:.68rem;color:var(--mu2);margin-top:6px">Name · price (R, 0 = free) · how many. Once a ticket type has sales its price is locked — add a new type instead.</div>
+      </div>
       <!-- Banner image edit -->
       <div style="margin-bottom:10px">
         <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Banner Image</div>
@@ -1060,18 +1070,18 @@ function closeOrgSheet(id) { const el = document.getElementById(id); if (el) el.
 
 // ── Org FAQ ───────────────────────────────────────────────────
 const ORG_FAQ = [
-  { q: 'How do I post an event?', a: 'Tap <b>🎟 Event</b> in the bottom nav → fill in the event name, date, time, venue, city, genre, and description → add your ticket tiers (General, VIP, Early Bird — as many as you like with custom pricing and limits) → optionally add a GPS location and banner image → tap <b>👁 Preview</b> to see how it\'ll look, then <b>Publish</b>. Free accounts go into admin review first; premium accounts go live instantly. 🎉' },
-  { q: 'How do I edit or delete an event?', a: 'Go to <b>📋 My Posts → My Events</b> (swipe to the Events sub-tab), find your event card, and tap <b>Edit</b>. You can update the name, description, lineup, venue, cover image, and coordinates at any time. To delete, tap <b>Delete</b> (requires a second tap to confirm). Note: ticket prices can\'t be changed after the first ticket is sold. ✏️' },
+  { q: 'How do I post an event?', a: 'Open the <b>🎟 Event</b> tab at the top → fill in the event name, date, time, venue, city, genre and description → add your ticket types (General, VIP, Early Bird — each with its own price and quantity) → tap <b>📍 Place the pin on the venue</b> and add a banner image → tap <b>👁 Preview</b> to check it, then <b>Publish</b>. Free accounts go into admin review first; Premium and trial accounts go live straight away. 🎉' },
+  { q: 'How do I edit or delete an event?', a: 'Open the <b>📋 Posts</b> tab, find your event card and tap <b>Edit</b>. You can change the name, date, time, venue, genre, description, banner image, map pin and ticket types. A ticket type\'s price is locked once it has sales — add a new ticket type instead — and its quantity can\'t go below what\'s already sold. To delete, tap <b>Delete</b> (tap twice to confirm). ✏️' },
   { q: 'How does ticket scanning work at the door?', a: 'Tap the <b>📷 Scan</b> tab in the bottom nav, select your event from the list, and tap <b>Scan Ticket at Door</b>. Allow camera access, then point at the attendee\'s QR code. It validates instantly and marks them as checked in — you\'ll see a green confirmation. Requires an active data connection at the venue. 📲' },
-  { q: 'How do I post to the social feed?', a: 'Tap <b>📸 Post</b> in the bottom nav. Add up to 5 photos from your gallery or camera, write your caption, optionally tag an event, then tap <b>👁 Preview</b> to review before publishing. Your post goes out to all your followers instantly. Free accounts get 5 posts per month — the counter shows how many you\'ve used. 🔥' },
-  { q: 'How do I run a promotion?', a: 'Tap <b>🚀 Promote</b> in the bottom nav. Pick a template (Event Boost, Weekend Special, New Event, or Custom), fill in the details and upload a cover image, then submit. After admin approval (usually within a few hours) your promo appears in discovery feeds and the featured carousel. You can view and delete your active promos from the same screen. 📣' },
-  { q: 'How do Squad Deals work?', a: 'Tap <b>🎁 Deals</b> in the bottom nav. Create a group discount offer — e.g. "4 tickets for the price of 3" or "VIP upgrade for squads of 6+". It appears directly in the planning feeds of squads who are deciding where to go. Groups that find your deal tend to book immediately and buy higher-tier tickets. Fill in the deal name, description, discount type, and validity period. 🎯' },
-  { q: 'How do I check my stats and follower count?', a: 'Your stats (posts, events, followers) are on the <b>🏠 Home</b> screen. Tap <b>Followers</b> to see who follows you. For per-event stats (tickets sold, check-ins), tap any event card in My Events and look for the stats row. 📊' },
-  { q: 'How do I update my profile and settings?', a: 'Tap <b>⚙ Settings</b> in the bottom nav. From there you can update your display name, bio, city, genres, profile photo, social links, bank account details for payouts, and submit a verification request (KYC — upload selfie + ID). Verified organizers get a badge and boosted placement. ⚙️' },
-  { q: 'How do I set the map location for my event?', a: 'In the event creation form, scroll to <b>Venue Coordinates</b>. Tap <b>📍 Use My Current Location</b> to auto-fill with GPS (stand at or near the venue), or type in the latitude and longitude manually. Once set, your event marker appears on the Pulsefy live map for all users to discover. 🗺️' },
-  { q: 'What happens if I hit the post limit?', a: 'Free accounts get 5 posts per calendar month. When you reach the limit you\'ll see a prompt — tap Upgrade to switch to Premium for unlimited posts, events, and instant publishing without admin approval. Your counter resets on the 1st of each month. 💎' },
-  { q: 'How much does an Event Organiser subscription cost?', a: 'The Event Organiser plan is <b>R220/month</b>, and <b>new organiser accounts get it free for the first 3 months</b> — nothing is charged automatically when the free period ends. It gives you instant event publishing (no admin approval wait), unlimited posts and events, ticket sales with QR scanning at the door, and promotion tools. You can cancel anytime — billing is monthly via Paystack. 💎' },
-  { q: 'When do I get paid for ticket sales?', a: 'Add your bank account under <b>⚙ Settings → Payment Method</b> to create your Paystack payout account. You receive <b>92%</b> of each sale (Pulsefy keeps an 8% platform fee). Ticket money is held until your event has taken place, then released to your bank account <b>2 business days after the event</b>. 💳' },
+  { q: 'How do I post to the social feed?', a: 'Open the <b>📢 Post</b> tab. Add up to 5 photos, write your caption, optionally tag one of your events, then tap <b>👁 Preview</b> to check it before publishing. Your post goes to your followers straight away. Free accounts get 5 posts per month — the counter shows how many you\'ve used. 🔥' },
+  { q: 'How do I run a promotion?', a: 'Open the <b>🚀 Promote</b> tab. Pick a template (Event Boost, Weekend Special, New Event Launch or Custom), choose the event, placement, duration and target cities, then tap <b>Submit for Review</b>. An admin reviews it before it shows in discovery. 📣' },
+  { q: 'How do Squad Deals work?', a: 'Open the <b>🎁 Deals</b> tab. Pick a template (VIP Bundle, Group Entry, Early Bird Squad, Table Package) or a deal type, fill in the name, description, discount and dates, and submit. Approved deals show to squads planning where to go. 🎯' },
+  { q: 'How do I check my stats and follower count?', a: 'Your totals (posts, events, followers) sit at the top of the dashboard — tap <b>Followers</b> to see who follows you. For one event, open the <b>📊 Analytics</b> tab and pick it; the <b>📷 Scan</b> tab shows tickets sold and check-ins for the event you select. 📊' },
+  { q: 'How do I update my profile and settings?', a: 'Open the <b>⚙️ Settings</b> tab. There you can apply for verification (selfie + ID), see your plan and upgrade to Premium, add your payout bank account, and save your social links. Verified organisers get a ✅ badge. ⚙️' },
+  { q: 'How do I set the map location for my event?', a: 'In the event form, tap <b>📍 Place the pin on the venue</b> and drag the pin onto the exact spot. If you skip it, Pulsefy tries to look the venue up; when it can\'t find the exact place, your event won\'t show on the map until you place the pin. You can move the pin later from <b>Edit</b>. 🗺️' },
+  { q: 'What happens if I hit the post limit?', a: 'Free accounts get 5 posts per calendar month. When you reach it you\'ll see a prompt — tap Upgrade for Premium: unlimited posts and events that go live without admin review. Each Premium payment covers 30 days (no automatic debit). Your counter resets on the 1st of each month. 💎' },
+  { q: 'How much does an Event Organiser subscription cost?', a: 'The Event Organiser plan is <b>R220/month</b>, and <b>new organiser accounts get it free for the first 3 months</b> — nothing is charged automatically when the free period ends. It gives you instant event publishing (no admin approval wait), unlimited posts and events, ticket sales with QR scanning at the door, and promotion tools. Each payment covers <b>30 days</b> and nothing is debited automatically — pay again to renew. 💎' },
+  { q: 'When do I get paid for ticket sales?', a: 'Add your bank account under <b>⚙️ Settings → Payout Account</b>. You receive the <b>full ticket price</b> — buyers pay Pulsefy\'s 8% booking fee on top. Ticket money is held until your event has taken place, then released to your bank account <b>2 business days after the event</b>. 💳' },
 ];
 function renderOrgFAQ() {
   const el = document.getElementById('faq-org');
@@ -2203,6 +2213,22 @@ function previewEditEvImg(input) {
   reader.readAsDataURL(file);
 }
 
+// Edit sheet tiers use their own class so the create form's .ev-tier-row query never sees them.
+function addEditTierRow(t) {
+  t = t || {};
+  const row = document.createElement('div');
+  row.className = 'edit-tier-row';
+  if (t.id) row.dataset.id = t.id;
+  row.style.cssText = 'display:grid;grid-template-columns:1.3fr 1fr 1fr auto;gap:6px;margin-bottom:6px;align-items:center';
+  const sold = t.sold || 0;
+  row.innerHTML = `<input class="inp" style="margin-bottom:0" placeholder="Tier name" maxlength="80"/><input class="inp" style="margin-bottom:0" type="number" placeholder="Price (R)" min="0"${sold ? ' disabled title="Has sales — price locked"' : ''}/><input class="inp" style="margin-bottom:0" type="number" placeholder="Qty" min="${sold || 1}"/>` +
+    (sold ? `<span style="font-size:.6rem;color:var(--mu2);width:28px;text-align:center;line-height:1.1" title="Tickets sold">${sold}<br>sold</span>`
+          : `<button type="button" aria-label="Remove ticket tier" onclick="this.closest('.edit-tier-row').remove()" style="width:28px;height:28px;border-radius:8px;background:rgba(255,45,120,.1);border:1px solid rgba(255,45,120,.3);color:#FF2D78;cursor:pointer;font-size:.9rem;flex-shrink:0">✕</button>`);
+  const [n, p, q] = row.querySelectorAll('input');
+  n.value = t.name || ''; p.value = t.price != null ? t.price : ''; q.value = t.capacity || '';
+  document.getElementById('edit-ev-tiers').appendChild(row);
+}
+
 function addEvTierRow(prefillName) {
   const list = document.getElementById('ev-tiers-list');
   const row = document.createElement('div');
@@ -2405,7 +2431,7 @@ async function loadMyEvents(filter = 'upcoming') {
   const el = document.getElementById('my-events-list');
   if (!el || !currentUser) return;
   try {
-    const { data: evs } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon').eq('organiser_id', currentUser.id).order('created_at', { ascending: false }).limit(50);
+    const { data: evs } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min').eq('organiser_id', currentUser.id).order('created_at', { ascending: false }).limit(50);
     const today = new Date().toISOString().split('T')[0];
     const filtered = !evs ? [] : evs.filter(e => {
       if (filter === 'upcoming') return (e.date_local || '') >= today;
@@ -2556,9 +2582,21 @@ function openEditEventSheet(evId) {
       sizaSec.style.display = 'none';
     }
   }
+  const tierBox = document.getElementById('edit-ev-tiers');
+  tierBox.innerHTML = '<div style="font-size:.72rem;color:var(--mu)">Loading tickets…</div>';
+  _editTiersLoaded = false;
+  sb.from('ticket_tiers').select('id,name,price,capacity,sold').eq('event_id', evId).order('sort_order', { ascending: true })
+    .then(({ data, error }) => {
+      if (_editEvId !== evId) return;
+      tierBox.innerHTML = '';
+      if (error) { tierBox.innerHTML = '<div style="font-size:.72rem;color:#FF2D78">Couldn\'t load tickets — ticket changes won\'t be saved this time.</div>'; return; }
+      (data && data.length ? data : [{ name: 'General Admission', price: _evMap[evId]?.price_min || 0 }]).forEach(addEditTierRow);
+      _editTiersLoaded = true;
+    });
   openOrgSheet('org-edit-event-sheet');
 }
 
+let _editTiersLoaded = false;
 async function saveEventEdit() {
   if (!_editEvId) return;
   const name  = document.getElementById('edit-ev-name').value.trim();
@@ -2588,6 +2626,13 @@ async function saveEventEdit() {
   const sizaToggle = document.getElementById('edit-siza-toggle');
   const upd = { name, date_local: date, time_local: time||null, venue_name: venue, venue_city: city, genre: genre||null, description: desc||null, siza_enabled: sizaToggle ? sizaToggle.checked : false };
   if (newImgUrl) upd.image_url = newImgUrl;
+  if (_editTiersLoaded) {
+    upd.tiers = [...document.querySelectorAll('#edit-ev-tiers .edit-tier-row')].map(r => {
+      const [n, p, q] = r.querySelectorAll('input');
+      return { id: r.dataset.id || undefined, name: n.value.trim(), price: parseFloat(p.value) || 0, capacity: parseInt(q.value, 10) || null };
+    });
+    if (!upd.tiers.length) { btn.disabled = false; btn.textContent = 'Save Event ✅'; return toast('Keep at least one ticket type', 'err'); }
+  }
 
   // Auto-geocode if the current edit clears or changes the venue and there are no existing coords
   const existingEv = _evMap[_editEvId];
@@ -2610,7 +2655,7 @@ async function saveEventEdit() {
   const editData = await editRes.json();
   btn.disabled = false; btn.textContent = 'Save Event ✅';
   if (!editRes.ok) { toast('Could not save event: ' + (editData.error || 'unknown error'), 'err'); return; }
-  if (_evMap[_editEvId]) Object.assign(_evMap[_editEvId], upd);
+  if (_evMap[_editEvId]) { const { tiers: _t, ...evUpd } = upd; Object.assign(_evMap[_editEvId], evUpd); }
   closeOrgSheet('org-edit-event-sheet');
   toast('Event updated ✅', 'ok');
   const editSizaText = (document.getElementById('edit-siza-knowledge-text')?.value || '').trim();
@@ -3725,10 +3770,10 @@ const _obIll = {
 };
 const OB_STEPS = [
   { ill:'welcome', title:'Welcome, Organizer', body:"Your dashboard manages events, posts, ticket sales and promotions. Quick 60-second tour." },
-  { ill:'event',   title:'Create Events',      body:"Tap '+ New Event' to publish. Free accounts go to admin review first; premium organizers go live instantly." },
+  { ill:'event',   title:'Create Events',      body:"Open the 🎟 Event tab to publish. Free accounts go to admin review first; Premium organisers go live instantly." },
   { ill:'post',    title:'Post Updates',       body:"Share announcements with your followers. Free accounts get 5 posts/month, premium is unlimited." },
-  { ill:'promote', title:'Boost Reach',        body:"Pay-to-promote puts your event at the top of the home feed, map and homepage carousel." },
-  { ill:'verify',  title:'Get Verified',       body:"Submit ID + business docs in Settings → Verification to earn the orange VERIFIED badge that builds trust." },
+  { ill:'promote', title:'Boost Reach',        body:"Submit a promotion from the 🚀 Promote tab. Once an admin approves it, your event gets extra placement in discovery." },
+  { ill:'verify',  title:'Get Verified',       body:"Submit a selfie + ID in Settings → Verify Profile to earn the ✅ verified badge that builds trust." },
 ];
 let _obIdx = 0;
 function startOnboardingOrg() {
