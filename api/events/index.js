@@ -45,7 +45,7 @@ module.exports = async (req, res) => {
       // exposed on the view).
       let query = sb().from('events_ranked')
         .select(`id,name,date_local,time_local,venue_name,venue_city,venue_address,
-          venue_lat,venue_lon,price_min,is_free,image_url,genre,hype_score,
+          venue_lat,venue_lon,location_confidence,price_min,is_free,image_url,genre,hype_score,
           like_count,comment_count,is_frontline,frontline_rank,external_url,
           source,status,description,lineup,dress_code,age_restriction,
           attendance_count,organiser_name,capacity,tickets_sold,rank_score`, { count: 'exact' })
@@ -154,12 +154,15 @@ module.exports = async (req, res) => {
       if (venue_lat != null && (isNaN(venue_lat) || venue_lat < -35 || venue_lat > -22)) venue_lat = null;
       if (venue_lon != null && (isNaN(venue_lon) || venue_lon < 16 || venue_lon > 33)) venue_lon = null;
       if (venue_lat == null || venue_lon == null) { venue_lat = null; venue_lon = null; }
+      // Client may only claim 50 (typed/GPS), 80 (looked up) or 90 (organiser placed the pin on a map).
+      // 100 (verified) is set only when an admin approves a location request.
+      let location_confidence = venue_lat == null ? 0 : ([50, 80, 90].includes(Number(b.location_confidence)) ? Number(b.location_confidence) : 50);
 
       // Auto-geocode when no valid coords were supplied — turns a name/address
       // into a validated SA coordinate so the event still lands on the map.
       if (venue_lat == null || venue_lon == null) {
         const geo = await geocodeSA([b.venue_address, venue_name, venue_city, b.venue_province].filter(Boolean).join(', '));
-        if (geo) { venue_lat = geo.lat; venue_lon = geo.lon; }
+        if (geo) { venue_lat = geo.lat; venue_lon = geo.lon; location_confidence = 80; }
       }
 
       const tiers = Array.isArray(b.tiers) && b.tiers.length
@@ -197,7 +200,7 @@ module.exports = async (req, res) => {
         is_active: true,
         source: 'organizer',
         venue_lat, venue_lon,
-        location_confidence: b.location_confidence || (venue_lat ? 80 : 0),
+        location_confidence,
         approved,
       });
       if (error) return res.status(400).json({ error: error.message });
@@ -214,7 +217,7 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
 
-      const { data: existing } = await sb().from('events').select('organiser_id').eq('id', editEvId).single();
+      const { data: existing } = await sb().from('events').select('organiser_id,venue_name,venue_city,venue_lat,location_confidence').eq('id', editEvId).single();
       if (!existing) return res.status(404).json({ error: 'Event not found' });
       if (existing.organiser_id !== auth.user.id) return res.status(403).json({ error: 'Not your event' });
 
@@ -224,10 +227,16 @@ module.exports = async (req, res) => {
       for (const k of allowed) if (b[k] !== undefined) patch[k] = b[k] || null;
       if (b.venue_lat != null && b.venue_lon != null) {
         const lat = parseFloat(b.venue_lat), lon = parseFloat(b.venue_lon);
-        if (lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33) { patch.venue_lat = lat; patch.venue_lon = lon; }
+        if (lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33) {
+          patch.venue_lat = lat; patch.venue_lon = lon;
+          patch.location_confidence = [50, 80, 90].includes(Number(b.location_confidence)) ? Number(b.location_confidence) : 50;
+        }
       }
-      // Venue changed without explicit coords — re-geocode from the new venue.
-      if (patch.venue_lat === undefined && b.venue_name && b.venue_city) {
+      // Venue actually changed (or has no pin yet) and no coords were sent — re-geocode.
+      // A plain edit never touches an organiser-placed (90) or admin-verified (100) pin.
+      const venueChanged = (b.venue_name !== undefined && (b.venue_name || null) !== (existing.venue_name || null))
+        || (b.venue_city !== undefined && (b.venue_city || null) !== (existing.venue_city || null));
+      if (patch.venue_lat === undefined && b.venue_name && b.venue_city && (venueChanged || existing.venue_lat == null)) {
         const geo = await geocodeSA([b.venue_address, b.venue_name, b.venue_city, b.venue_province].filter(Boolean).join(', '));
         if (geo) { patch.venue_lat = geo.lat; patch.venue_lon = geo.lon; patch.location_confidence = 80; }
       }

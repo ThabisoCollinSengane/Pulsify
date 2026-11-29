@@ -243,6 +243,13 @@ A static `#vibe-chip-row` (5 pills: Party/Chill/Luxury/Social/Cultural) sits in 
 - `service_role` had lost all privileges on 19 tables (feature_flags, payments, pending_emails, …) → `flagEnabled()` read every flag as OFF and those API routes errored. Restored in `db/restore_service_role_grants.sql`. If API calls fail with `permission denied for table X`, check grants first: `has_table_privilege('service_role','public.X','SELECT')`.
 - `follows` has no `id` column — count with `select('follower_id', { count:'exact', head:true })`.
 
+### Map accuracy: one confirmed spot per place (29 Nov 2026)
+- `location_confidence`: 100 admin-verified (only via approved `location_requests` / service role) · 90 organiser placed the pin on a map · 80 venue-level lookup · 50 typed/GPS/legacy · 0 none. `guard_event_write` clamps client writes to ≤ 90 (and drops a client-moved verified pin to 90). `db/clamp_location_confidence.sql`.
+- `geocodeSA` (lib/shared.js): Nominatim first, Mapbox fallback, and **never accepts a suburb/city-centre result** — a miss returns null so the organiser places the pin. `/api/geocode` uses the same function.
+- Organiser/business forms use `apps/shared/pin-picker.js` (drag-the-pin map, loaded on demand) instead of typed lat/lon boxes.
+- Public map: events with confidence < 80 draw dashed + "Approximate location"; an event whose venue name matches a listed business (≥ 6 chars, < 25 km) is drawn at the business pin.
+- Future map features (visits, missions, friends) should hang off one place identity (venue/business), not raw event coordinates.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 

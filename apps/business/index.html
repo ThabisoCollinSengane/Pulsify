@@ -657,7 +657,7 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
             <div id="biz-loc-status" style="font-size:.68rem;color:var(--mu)">Loading…</div>
           </div>
         </div>
-        <button class="btn-sec" style="padding:6px 12px;font-size:.72rem" onclick="openSheet('biz-location-sheet')">Set →</button>
+        <button class="btn-sec" style="padding:6px 12px;font-size:.72rem" onclick="openBizLocationSheet()">Set →</button>
       </div>
       <div style="margin-top:8px;font-size:.71rem;color:var(--mu);line-height:1.5">Your pin on the map. Admin approves changes before they go live.</div>
     </div>
@@ -774,15 +774,10 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
       </div>
       <input type="file" id="ev-img-file" accept="image/*" style="display:none" onchange="previewEvImg(this)"/>
       <input type="hidden" id="ev-img"/>
-      <label class="ff-label" style="margin-top:6px">Venue Coordinates (optional)</label>
-      <div class="ff-row">
-        <div><label class="ff-label" style="font-size:.62rem">Latitude</label><input class="ff" type="number" id="ev-lat" placeholder="-29.8587" step="any"/></div>
-        <div><label class="ff-label" style="font-size:.62rem">Longitude</label><input class="ff" type="number" id="ev-lon" placeholder="31.0218" step="any"/></div>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-        <button type="button" class="btn-sec" style="flex:1;padding:9px;font-size:.75rem" onclick="useBizEvGPS()">📍 Use My Location</button>
-        <span id="ev-loc-msg" style="font-size:.68rem;color:var(--mu);flex:2"></span>
-      </div>
+      <label class="ff-label" style="margin-top:6px">Exact location on the map</label>
+      <div id="ev-pin-box" style="margin-bottom:6px"><button type="button" class="btn-sec" style="width:100%;min-height:44px;font-size:.76rem" onclick="openBizEvPin()">📍 Place the pin on the venue</button></div>
+      <div id="ev-loc-msg" style="font-size:.68rem;color:var(--mu);margin-bottom:10px">Fans use this pin to find you — drag it onto the exact building.</div>
+      <input type="hidden" id="ev-lat"/><input type="hidden" id="ev-lon"/>
       <label style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin-bottom:12px;cursor:pointer">
         <div>
           <div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">📍 Request Map Pin</div>
@@ -1038,13 +1033,8 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
     <div class="sheet-body" style="padding-bottom:32px">
       <div style="font-size:.78rem;color:var(--mu2);margin-bottom:12px;line-height:1.5">Pin your business exactly where customers find you on the map. Admin reviews and approves the change before it goes live.</div>
       <div id="biz-loc-current-coords" style="font-size:.72rem;color:var(--mu);background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-bottom:12px"></div>
-      <button class="btn-sec" style="width:100%;margin-bottom:10px" onclick="useBizGPS()">📍 Use My Current Location</button>
-      <div id="biz-gps-status" style="font-size:.72rem;color:var(--mu2);margin-bottom:10px;min-height:16px"></div>
-      <div style="font-family:'Syne',sans-serif;font-size:.62rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:6px">Or enter coordinates manually</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
-        <div><label class="ff-label" style="font-size:.62rem">Latitude (−35 to −22)</label><input class="ff" id="biz-loc-lat" type="number" step="any" placeholder="-29.8587"/></div>
-        <div><label class="ff-label" style="font-size:.62rem">Longitude (16 to 33)</label><input class="ff" id="biz-loc-lon" type="number" step="any" placeholder="31.0218"/></div>
-      </div>
+      <div id="biz-pin-box" style="margin-bottom:14px"></div>
+      <input type="hidden" id="biz-loc-lat"/><input type="hidden" id="biz-loc-lon"/>
       <div id="biz-loc-sheet-msg" style="font-size:.78rem;margin-bottom:10px;min-height:18px"></div>
       <button class="btn-primary" style="width:100%" onclick="submitBizLocation()">Submit for Approval ✓</button>
     </div>
@@ -1425,24 +1415,28 @@ function previewBizEvent() {
   openSheet('biz-ev-preview-sheet');
 }
 
-// ── Event GPS location ────────────────────────────────────────
-function useBizEvGPS() {
-  const msg = document.getElementById('ev-loc-msg');
-  if (!navigator.geolocation) { if (msg) msg.textContent = 'Geolocation not supported'; return; }
-  if (msg) msg.textContent = '📡 Getting location…';
-  navigator.geolocation.getCurrentPosition(pos => {
-    const lat = pos.coords.latitude.toFixed(6);
-    const lon = pos.coords.longitude.toFixed(6);
-    if (lat < -35 || lat > -22 || lon < 16 || lon > 33) {
-      if (msg) msg.textContent = '⚠️ Must be within South Africa';
-      return;
-    }
-    document.getElementById('ev-lat').value = lat;
-    document.getElementById('ev-lon').value = lon;
-    if (msg) msg.textContent = `✅ ${lat}, ${lon}`;
-  }, err => {
-    if (msg) msg.textContent = err.code === 1 ? '❌ Location denied' : '❌ Could not get location';
-  }, { enableHighAccuracy: true, timeout: 12000 });
+// ── Pin picker (apps/shared/pin-picker.js): drag a pin instead of typing coordinates ──
+let _bizEvPinSource = null;   // 'pin' | 'gps' | 'lookup' — sets location_confidence
+function openBizEvPin() {
+  if (!window.PinPicker) { toast('Map is still loading — try again in a second', 'err'); return; }
+  _bizEvPinSource = null;
+  PinPicker.mount(document.getElementById('ev-pin-box'), {
+    lat: document.getElementById('ev-lat').value, lon: document.getElementById('ev-lon').value,
+    query: () => [document.getElementById('ev-venue').value.trim(), document.getElementById('ev-city').value.trim()].filter(Boolean).join(', '),
+    onChange: (la, lo, src) => { document.getElementById('ev-lat').value = la; document.getElementById('ev-lon').value = lo; _bizEvPinSource = src; },
+  });
+}
+function openBizLocationSheet() {
+  openSheet('biz-location-sheet');
+  document.getElementById('biz-loc-lat').value = BIZ?.lat || '';
+  document.getElementById('biz-loc-lon').value = BIZ?.lon || '';
+  if (!window.PinPicker) { document.getElementById('biz-pin-box').textContent = 'Map is still loading — close and reopen in a second.'; return; }
+  const picker = PinPicker.mount(document.getElementById('biz-pin-box'), {
+    lat: BIZ?.lat, lon: BIZ?.lon,
+    query: () => [BIZ?.name, BIZ?.address, BIZ?.suburb, BIZ?.city].filter(Boolean).join(', '),
+    onChange: (la, lo) => { document.getElementById('biz-loc-lat').value = la; document.getElementById('biz-loc-lon').value = lo; },
+  });
+  setTimeout(() => picker.resize(), 350);   // sheet slide-in animation
 }
 
 // ── Boot ─────────────────────────────────────────────────────
@@ -1733,30 +1727,12 @@ async function loadBizLocationStatus() {
   }
 }
 
-function useBizGPS() {
-  const statusEl = document.getElementById('biz-gps-status');
-  if (!navigator.geolocation) { if (statusEl) statusEl.textContent = 'GPS not available on this device'; return; }
-  if (statusEl) statusEl.textContent = '📡 Getting your location…';
-  navigator.geolocation.getCurrentPosition(
-    pos => {
-      const lat = pos.coords.latitude, lon = pos.coords.longitude;
-      document.getElementById('biz-loc-lat').value = lat.toFixed(6);
-      document.getElementById('biz-loc-lon').value = lon.toFixed(6);
-      if (statusEl) statusEl.textContent = `✅ Got location: ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-    },
-    err => {
-      if (statusEl) statusEl.textContent = '⚠️ Could not get location — try closing floating app overlays (Messenger bubbles etc.) then retry, or enter coordinates manually.';
-    },
-    { enableHighAccuracy: true, timeout: 12000 }
-  );
-}
-
 async function submitBizLocation() {
   const lat = parseFloat(document.getElementById('biz-loc-lat').value);
   const lon = parseFloat(document.getElementById('biz-loc-lon').value);
   const msgEl = document.getElementById('biz-loc-sheet-msg');
   const setMsg = (m, ok) => { if (msgEl) { msgEl.textContent = m; msgEl.style.color = ok ? 'var(--li)' : 'var(--pk)'; } };
-  if (isNaN(lat) || isNaN(lon)) { setMsg('Enter both latitude and longitude', false); return; }
+  if (isNaN(lat) || isNaN(lon)) { setMsg('Drag the pin onto your entrance first', false); return; }
   if (lat < -35 || lat > -22 || lon < 16 || lon > 33) { setMsg('Coordinates must be in South Africa (lat −35 to −22, lon 16 to 33)', false); return; }
   const sb = getSB(); if (!sb) return;
   const { data: { session } } = await sb.auth.getSession(); if (!session) return;
@@ -2365,7 +2341,7 @@ async function submitEvent() {
   const desc  = document.getElementById('ev-desc').value.trim();
   let imgUrl = document.getElementById('ev-img').value.trim();
   const evImgFile = document.getElementById('ev-img-file')?.files[0];
-  const evLat = parseFloat(document.getElementById('ev-lat')?.value) || null;
+  const evLat = parseFloat(document.getElementById('ev-lat')?.value) || null;   // set by the pin picker
   const evLon = parseFloat(document.getElementById('ev-lon')?.value) || null;
   if ((evLat !== null || evLon !== null) && (evLat < -35 || evLat > -22 || evLon < 16 || evLon > 33)) {
     toast('Coordinates must be within South Africa', 'err'); return;
@@ -2409,7 +2385,9 @@ async function submitEvent() {
         description: desc || null, price_min: price, price_max: price,
         is_free: price === 0, image_url: imgUrl || null,
         lineup: lineup.length ? lineup : null,
-        ...(venueLat !== null && venueLon !== null ? { venue_lat: venueLat, venue_lon: venueLon } : {}),
+        // Write the pin only when it was placed/moved now, or the event had none and a lookup found it.
+        ...((_bizEvPinSource || evLat === null) && venueLat !== null && venueLon !== null
+          ? { venue_lat: venueLat, venue_lon: venueLon, location_confidence: _bizEvPinSource && _bizEvPinSource !== 'lookup' ? 90 : 80 } : {}),
       }).eq('id', id).eq('organiser_id', session.user.id);
       if (upErr) throw new Error(upErr.message);
     } else {
@@ -2425,7 +2403,8 @@ async function submitEvent() {
         organiser_id: session.user.id,
         is_active: true, approved: false, source: 'business',
         lineup: lineup.length ? lineup : null,
-        location_confidence: (venueLat !== null && venueLon !== null) ? (evLat !== null ? 100 : 80) : 0,
+        // 90 = business placed/confirmed the pin on the map; 100 (verified) is admin-only
+        location_confidence: (venueLat !== null && venueLon !== null) ? (evLat !== null && _bizEvPinSource !== 'lookup' ? 90 : 80) : 0,
         ...(venueLat !== null && venueLon !== null ? { venue_lat: venueLat, venue_lon: venueLon } : {}),
       });
       if (insErr) throw new Error(insErr.message);
@@ -2468,7 +2447,7 @@ async function submitEvent() {
 async function editEvent(id) {
   const sb2 = getSB(); if (!sb2) return;
   const { data: ev, error } = await sb2.from('events')
-    .select('id,name,date_local,time_local,venue_name,venue_city,genre,price_min,description,image_url,lineup')
+    .select('id,name,date_local,time_local,venue_name,venue_city,venue_lat,venue_lon,genre,price_min,description,image_url,lineup')
     .eq('id', id).maybeSingle();
   if (error || !ev) { toast('Could not load event', 'err'); return; }
   document.getElementById('ev-edit-id').value = ev.id;
@@ -2483,6 +2462,8 @@ async function editEvent(id) {
   document.getElementById('ev-desc').value  = ev.description || '';
   document.getElementById('ev-img').value   = ev.image_url || '';
   document.getElementById('ev-lineup').value = Array.isArray(ev.lineup) ? ev.lineup.join(', ') : (ev.lineup || '');
+  document.getElementById('ev-lat').value = ev.venue_lat || ''; document.getElementById('ev-lon').value = ev.venue_lon || ''; _bizEvPinSource = null;
+  document.getElementById('ev-pin-box').innerHTML = '<button type="button" class="btn-sec" style="width:100%;min-height:44px;font-size:.76rem" onclick="openBizEvPin()">📍 Check / move the pin</button>';
   if (ev.image_url) {
     document.getElementById('ev-img-thumb').src = ev.image_url;
     document.getElementById('ev-img-preview').style.display = 'block';
@@ -2581,7 +2562,8 @@ function resetEventForm() {
   document.getElementById('ev-sheet-title').textContent = 'New Event';
   ['name','date','venue','city','genre','price','hype','desc','img','lineup','lat','lon'].forEach(f => { const el = document.getElementById('ev-' + f); if (el) el.value = ''; });
   setBizEvTime('');
-  const locMsg = document.getElementById('ev-loc-msg'); if (locMsg) locMsg.textContent = '';
+  _bizEvPinSource = null;
+  document.getElementById('ev-pin-box').innerHTML = '<button type="button" class="btn-sec" style="width:100%;min-height:44px;font-size:.76rem" onclick="openBizEvPin()">📍 Place the pin on the venue</button>';
   const mapToggle = document.getElementById('ev-show-on-map'); if (mapToggle) mapToggle.checked = false;
 }
 
@@ -3871,6 +3853,7 @@ setTimeout(startOnboardingBiz, 1500);
 </div>
 
 <script src="/apps/shared/lumi-partner.js" defer></script>
+<script src="/apps/shared/pin-picker.js" defer></script>
 <script>
 // Lumi for partners — floating assistant (apps/shared/lumi-partner.js)
 window.addEventListener('load', async () => {
