@@ -5725,7 +5725,7 @@ function _updateExploreBar() {
 // ── Missions: business "visit us N times" (progress = your visits there) and Pulsefy
 // place lists (progress = places visited since the mission started). Claims are checked
 // again in the database by claim_mission() and return a one-time code for the counter.
-let _missions = null, _myClaims = new Map();
+let _missions = null, _myClaims = new Map(), _myVisitLog = [];
 async function _loadMissions() {
   const sb = getSB(); if (!sb) { _missions = []; return; }
   const { data, error } = await sb.from('missions')
@@ -5734,23 +5734,28 @@ async function _loadMissions() {
   if (error) console.warn('[Missions]', error.message);
   const now = Date.now();
   _missions = (data || []).filter(m => (!m.ends_at || new Date(m.ends_at).getTime() > now) && new Date(m.starts_at).getTime() <= now);
-  _myClaims = new Map();
+  _myClaims = new Map(); _myVisitLog = [];
   if (currentUser) {
-    const { data: cl } = await sb.from('mission_claims').select('mission_id,code,redeemed_at');
+    const [{ data: cl }, { data: log }] = await Promise.all([
+      sb.from('mission_claims').select('mission_id,code,redeemed_at'),
+      sb.from('place_visit_log').select('place_id,visited_at').eq('place_type', 'business').order('visited_at', { ascending: false }).limit(2000),
+    ]);
     (cl || []).forEach(c => _myClaims.set(c.mission_id, c));
+    _myVisitLog = log || [];
   }
 }
 function _missionPlaces(m) {
   if (m.business_id) {
     const b = m.businesses; const la = parseFloat(b?.lat), lo = parseFloat(b?.lon);
-    return isFinite(la) && isFinite(lo) ? [{ place_type: 'business', place_id: m.business_id, name: b.name, lat: la, lon: lo }] : [];
+    return la >= -35 && la <= -22 && lo >= 16 && lo <= 33 ? [{ place_type: 'business', place_id: m.business_id, name: b.name, lat: la, lon: lo }] : [];
   }
-  return (m.mission_places || []).map(p => ({ ...p, lat: Number(p.lat), lon: Number(p.lon) }));
+  return (m.mission_places || []).map(p => ({ ...p, lat: Number(p.lat), lon: Number(p.lon) }))
+    .filter(p => p.lat >= -35 && p.lat <= -22 && p.lon >= 16 && p.lon <= 33);
 }
 function _missionProgress(m) {
-  const visits = _myVisits || [];
-  if (m.business_id) return Math.max(0, ...visits.filter(v => v.place_type === 'business' && v.place_id === m.business_id).map(v => v.visits || 1));
-  const start = new Date(m.starts_at).getTime();
+  // Only visits since the mission started count (same rule as mission_progress() in the DB)
+  const visits = _myVisits || [], start = new Date(m.starts_at).getTime();
+  if (m.business_id) return _myVisitLog.filter(l => l.place_id === m.business_id && new Date(l.visited_at).getTime() >= start).length;
   return (m.mission_places || []).filter(p => visits.some(v => v.place_type === p.place_type && v.place_id === p.place_id && new Date(v.last_visited_at).getTime() >= start)).length;
 }
 // Places that still need a visit for an unfinished, unclaimed mission (gold rings on the fog).
@@ -5760,7 +5765,7 @@ function _missionTargets() {
     if (_myClaims.has(m.id) || _missionProgress(m) >= m.target_count) return;
     const start = new Date(m.starts_at).getTime();
     const been = p => !m.business_id && (_myVisits || []).some(v => v.place_type === p.place_type && v.place_id === p.place_id && new Date(v.last_visited_at).getTime() >= start);
-    _missionPlaces(m).forEach(p => { if (!been(p) && p.lat >= -35 && p.lat <= -22 && p.lon >= 16 && p.lon <= 33) out.push(p); });
+    _missionPlaces(m).forEach(p => { if (!been(p)) out.push(p); });
   });
   return out;
 }
@@ -5768,15 +5773,16 @@ function showMissionsPanel() {
   const panel = document.getElementById('map-panel'), mp = document.getElementById('mp-content');
   if (!panel || !mp) return;
   const list = _missions || [];
-  const card = (m, i) => {
+  const card = m => {
+    const i = x(m.id);   // buttons look the mission up by id (the list can reload while the panel is open)
     const prog = Math.min(_missionProgress(m), m.target_count), done = prog >= m.target_count, claim = _myClaims.get(m.id);
     const where = m.business_id ? (m.businesses?.name || 'A Pulsefy venue') + (m.businesses?.suburb || m.businesses?.city ? ' · ' + (m.businesses.suburb || m.businesses.city) : '')
       : `${(m.mission_places || []).length} places`;
     const unit = m.business_id ? (m.target_count === 1 ? 'visit' : 'visits') : 'places';
-    const showBtn = `<button onclick="showMissionOnMap(${i})" style="margin-top:10px;width:100%;min-height:44px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--tx);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer">Show on map</button>`;
+    const showBtn = `<button onclick="showMissionOnMap('${i}')" style="margin-top:10px;width:100%;min-height:44px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--tx);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer">Show on map</button>`;
     const action = claim
       ? `<div style="margin-top:10px;padding:10px;border-radius:12px;background:rgba(198,255,74,.08);border:1px dashed rgba(198,255,74,.5);text-align:center">${claim.redeemed_at ? '<span style="color:var(--li);font-weight:700">✓ Reward redeemed</span>' : `<div style="font-size:.68rem;color:var(--mu2)">Show this code at the counter</div><div style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;letter-spacing:.2em;color:var(--li)">${x(claim.code)}</div>`}</div>`
-      : done ? `<button onclick="claimMission(${i}, this)" style="margin-top:10px;width:100%;min-height:44px;border-radius:12px;background:var(--li);border:none;color:#05080F;font-family:'Syne',sans-serif;font-size:.8rem;font-weight:800;cursor:pointer">🎁 Claim reward</button>`
+      : done ? `<button onclick="claimMission('${i}', this)" style="margin-top:10px;width:100%;min-height:44px;border-radius:12px;background:var(--li);border:none;color:#05080F;font-family:'Syne',sans-serif;font-size:.8rem;font-weight:800;cursor:pointer">🎁 Claim reward</button>`
       : showBtn;
     return `<div style="padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,200,0,.22);margin-bottom:10px">
       <div style="font-family:'Syne',sans-serif;font-size:.86rem;font-weight:800;color:#fff">${x(m.title)}</div>
@@ -5800,8 +5806,8 @@ function showMissionsPanel() {
     </div>`;
   panel.classList.add('open');
 }
-function showMissionOnMap(i) {
-  const m = (_missions || [])[i]; if (!m || !mapObj) return;
+function showMissionOnMap(id) {
+  const m = (_missions || []).find(mm => mm.id === id); if (!m || !mapObj) return;
   const pts = _missionPlaces(m); if (!pts.length) return;
   closeMapPanel();
   if (pts.length === 1) mapObj.flyTo({ center: [pts[0].lon, pts[0].lat], zoom: 15, duration: 800, essential: true });
@@ -5810,8 +5816,8 @@ function showMissionOnMap(i) {
     mapObj.fitBounds(b, { padding: 70, maxZoom: 14, duration: 800 });
   }
 }
-async function claimMission(i, btn) {
-  const m = (_missions || [])[i], sb = getSB(); if (!m || !sb) return;
+async function claimMission(id, btn) {
+  const m = (_missions || []).find(mm => mm.id === id), sb = getSB(); if (!m || !sb) return;
   btn.disabled = true; btn.textContent = 'Checking…';
   const { data: code, error } = await sb.rpc('claim_mission', { p_mission: m.id });
   if (error) {

@@ -489,7 +489,7 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
       <button class="btn-primary" id="ms-btn" onclick="createMission()" style="width:100%;padding:14px;font-size:.88rem">Publish mission 🎯</button>
       <div class="section-label" style="margin:18px 0 10px">Redeem a reward code</div>
       <div style="display:flex;gap:8px">
-        <input class="ff" type="text" id="ms-code" maxlength="6" placeholder="e.g. A31622" autocapitalize="characters" style="margin:0;flex:1;text-transform:uppercase;letter-spacing:.12em"/>
+        <input class="ff" type="text" id="ms-code" maxlength="6" placeholder="6-character code" autocapitalize="characters" style="margin:0;flex:1;text-transform:uppercase;letter-spacing:.12em"/>
         <button class="btn-primary" onclick="redeemMissionCode()" style="padding:0 16px;font-size:.8rem">Redeem</button>
       </div>
       <div id="ms-redeem-out" style="font-size:.76rem;margin-top:8px"></div>
@@ -3707,7 +3707,7 @@ async function createMission() {
     max_claims: max > 0 ? max : null,
   });
   btn.disabled = false;
-  if (error) { toast('Could not publish: ' + error.message, 'err'); return; }
+  if (error) { toast(/MISSION_LIMIT/.test(error.message) ? 'You can run up to 5 missions at a time — pause one first.' : 'Could not publish: ' + error.message, 'err'); return; }
   ['ms-title', 'ms-reward', 'ms-ends', 'ms-max'].forEach(id => { document.getElementById(id).value = ''; });
   toast('Mission is live on the map 🎯');
   loadMyMissions();
@@ -3728,14 +3728,14 @@ async function loadMyMissions() {
       <div style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-size:.82rem">${_esc(m.title)}</b><span style="font-size:.66rem;color:var(--mu)">${status}</span></div>
       <div style="font-size:.72rem;color:var(--mu2);margin-top:3px">${m.target_count} ${m.target_count === 1 ? 'visit' : 'visits'} → ${_esc(m.reward)}</div>
       <div style="font-size:.7rem;color:var(--mu);margin-top:3px">${claims.length} claimed · ${redeemed} redeemed${m.max_claims ? ' · max ' + m.max_claims : ''}</div>
-      <button onclick="toggleMission('${_esc(m.id)}', ${!m.is_active})" style="margin-top:8px;background:none;border:1px solid var(--border);border-radius:50px;color:var(--tx);font-size:.7rem;padding:6px 12px;cursor:pointer">${m.is_active ? 'Pause' : 'Resume'}</button>
+      <button data-mid="${_esc(m.id)}" onclick="toggleMission(this.dataset.mid, ${!m.is_active})" style="margin-top:8px;background:none;border:1px solid var(--border);border-radius:50px;color:var(--tx);font-size:.7rem;padding:6px 12px;cursor:pointer">${m.is_active ? 'Pause' : 'Resume'}</button>
     </div>`;
   }).join('');
 }
 async function toggleMission(id, active) {
   const sb = getSB(); if (!sb) return;
   const { error } = await sb.from('missions').update({ is_active: active }).eq('id', id);
-  if (error) { toast('Could not update: ' + error.message, 'err'); return; }
+  if (error) { toast(/MISSION_LIMIT/.test(error.message) ? 'You can run up to 5 missions at a time — pause one first.' : 'Could not update: ' + error.message, 'err'); return; }
   loadMyMissions();
 }
 async function redeemMissionCode() {
