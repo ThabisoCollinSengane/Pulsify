@@ -220,6 +220,7 @@ button.stat:active .stat-n{color:var(--or)}
       <div class="stat" id="saved-stat" hidden><div class="stat-n" id="stat-saved">0</div><div class="stat-l">Saved</div></div>
     </div>
     <div class="genres-row" id="genres-row"></div>
+    <div id="biz-card" hidden></div>
     <div class="going" id="going-strip" hidden>
       <div class="going-hd">🎟 Going to</div>
       <div class="going-row" id="going-row"></div>
@@ -451,6 +452,7 @@ async function loadUserData() {
   if (isOrg) {
     document.getElementById('events-tab').textContent = isOwnProfile ? '🎟 My Events' : '🎟 Events';
     document.getElementById('activity-tab').textContent = '🍽 Menu';
+    _orderTabsByRole(profile);
   }
   _upProfile = profile;
   renderProfileContent(profile, isOwnProfile);
@@ -532,6 +534,41 @@ async function renderPostedEvents(userId) {
   } catch(e) {}
 }
 
+// Lead with what each role is about: a business with its menu (plus photos + a link to its
+// business page), an organiser with their events. Regular users keep Posts first.
+function _orderTabsByRole(profile) {
+  const tabs = document.querySelector('.tabs');
+  const posts = document.getElementById('posts-tab'), events = document.getElementById('events-tab'), menu = document.getElementById('activity-tab');
+  if (profile.role === 'business') {
+    tabs.append(menu, events, posts);
+    switchTab(menu, 'pane-activity');
+    renderBizCard(profile.id);
+  } else {
+    tabs.append(events, posts, menu);
+    menu.hidden = true;   // shown by renderMenu only if the organiser actually lists items
+    switchTab(events, 'pane-events');
+  }
+}
+
+async function renderBizCard(ownerId) {
+  const el = document.getElementById('biz-card');
+  try {
+    const { data: b } = await sb.from('businesses').select('id,name,category,suburb,city,cover_image_url,gallery_urls')
+      .eq('owner_id', ownerId).eq('is_active', true).limit(1).maybeSingle();
+    if (!b) return;
+    const gal = Array.isArray(b.gallery_urls) ? b.gallery_urls : [];
+    const photos = [b.cover_image_url, ...gal].map(u => _safeHref(u)).filter(Boolean).filter((u, i, a) => a.indexOf(u) === i).slice(0, 3);
+    const where = [b.category && b.category !== 'other' ? b.category.replace(/^./, c => c.toUpperCase()) : '', b.suburb || b.city || ''].filter(Boolean).join(' · ');
+    el.innerHTML = `
+      ${photos.length ? `<div style="display:grid;grid-template-columns:repeat(${photos.length},1fr);gap:4px;border-radius:12px;overflow:hidden;margin-top:12px">${photos.map(u => `<img src="${u}" alt="" loading="lazy" onerror="this.style.visibility='hidden'" style="width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--surf2)">`).join('')}</div>` : ''}
+      <a href="/?bid=${encodeURIComponent(b.id)}" style="display:flex;align-items:center;gap:10px;margin-top:10px;padding:11px 14px;border-radius:12px;background:var(--surf);border:1px solid var(--border2);color:var(--tx);text-decoration:none">
+        <span style="flex:1;min-width:0"><span style="display:block;font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(b.name)}</span>${where ? `<span style="display:block;font-size:.72rem;color:var(--mu)">${escHtml(where)}</span>` : ''}</span>
+        <span style="font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;color:var(--or);white-space:nowrap">Business page →</span>
+      </a>`;
+    el.hidden = false;
+  } catch (e) {}
+}
+
 async function renderMenu(userId) {
   const el = document.getElementById('activity-list');
   el.innerHTML = '<div class="empty"><div class="empty-ico">⏳</div><div class="empty-title">Loading…</div></div>';
@@ -547,6 +584,7 @@ async function renderMenu(userId) {
       el.innerHTML = '<div class="empty"><div class="empty-ico">🍽</div><div class="empty-title">No items listed yet</div></div>';
       return;
     }
+    document.getElementById('activity-tab').hidden = false;
     const byCat = {};
     items.forEach(it => { const c = it.category || 'General'; (byCat[c] = byCat[c] || []).push(it); });
     let html = '';
