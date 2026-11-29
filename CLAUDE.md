@@ -250,6 +250,7 @@ A static `#vibe-chip-row` (5 pills: Party/Chill/Luxury/Social/Cultural) sits in 
 - Public map: events with confidence < 80 draw dashed + "Approximate location"; an event whose venue name matches a listed business (≥ 6 chars, < 25 km) is drawn at the business pin.
 - Future map features (visits, missions, friends) should hang off one place identity (venue/business), not raw event coordinates.
 - Map tab (calmer map): default style **dark-v11** (`_mapStyleDark = true`), satellite/heatmap/reset live in the ⋯ menu (`toggleMapMore`). Chips: All · Tonight · This weekend · Free · Food · Nightlife (`_sastDate` / `_weekendDates`, SA time). Only event markers with an event today keep the pulsing ring.
+- **Outdoors layer** (🏖 chip): beaches, viewpoints, named parks (wikidata) and nature reserves from OpenStreetMap, imported into `pois` (`source='osm'`, unique `osm_id`) by `lib/outdoor.js` — one Overpass request, run from the 6am `hype-score` cron, only when the last import is > 7 days old (not the 4am cleanup cron: no time budget left there). Client loads OSM rows in their own query; they show **only** under the Outdoors chip. Card shows sunset time (`_sunsetSAST`), directions and the required "© OpenStreetMap contributors" credit. `pois` is read-only to clients (SELECT policy only).
 
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
@@ -334,10 +335,9 @@ Tracked work from the security, architecture and map briefs. Tackle in order:
       density layer at all zooms, hides clusters/markers. Fixed a leak where
       `placeMapMarkers()` (on every pan/moveend) rebuilt markers visible over the
       forced view — PR #74.
-- [x] **Nearby-events panel (#9)** — ☰ `showNearbyEventsPanel()` lists `eventsForMap`
-      filtered to the current viewport bounds, sorted by distance from the user
-      (map-center fallback). `#map-panel` is a full-screen modal, so the snapshot
-      taken on open IS the synced view (you can't pan behind it).
+- [x] **Nearby list (#9)** — ☰ List opens `#map-sheet`, a pull-up sheet (`toggleMapSheet`,
+      `_renderMapSheet`) listing what the pins show (`_mapShown`: events, businesses, outdoor
+      spots) inside the current view, nearest first; re-rendered on moveend. Tap = fly + card.
 - [x] **User-location intelligence (#10)** — `toggleNearMe()` geolocation auto-centre +
       proximity ranking + distance badges exist. `_autoLocateOnce()` fires from the
       map `load` event (first open) and from `showTab('map')` (re-opens); guarded by
