@@ -1,4 +1,4 @@
-const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError } = require('../../lib/shared');
+const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA } = require('../../lib/shared');
 const { upsertContact, pushLead, hubspotStatus } = require('../../lib/hubspot');
 const { sendLeadEmail, sendMarketingEmail, sendEventApprovedEmail, sendEventRejectedEmail, sendClaimLinkEmail, EMAIL_CONFIGURED } = require('../../lib/email');
 const { queueEmail } = require('../../lib/email-queue');
@@ -256,19 +256,23 @@ module.exports = async (req, res) => {
 
       if (action === 'approve') {
         // Fetch the lead event + lead info
-        const { data: le } = await sbAs(token).from('lead_events')
+        const { data: le } = await sb().from('lead_events')
           .select('*, scraped_leads(name, city)').eq('id', leId).single();
         if (!le) return res.status(404).json({ error: 'Lead event not found' });
 
-        // Publish to events table
+        // Publish to events table (service role: the admin's own JWT can't insert an event it
+        // doesn't organise). Venue-level lookup for the pin, so it shows on the map.
         const eventId = 'lead_' + leId.replace(/-/g, '').slice(0, 16);
-        const { error: evErr } = await sbAs(token).from('events').upsert({
+        const venueCity = le.venue_city || le.scraped_leads?.city || null;
+        const geo = le.venue_name ? await geocodeSA([le.venue_name, le.venue_address, venueCity, 'South Africa'].filter(Boolean).join(', ')).catch(() => null) : null;
+        const { error: evErr } = await sb().from('events').upsert({
           id: eventId, source: 'lead', name: le.title,
           description: le.description || null, organiser_name: le.organiser_name || le.scraped_leads?.name || null,
           genre: le.genre || 'nightlife', status: 'onsale',
           date_local: le.event_date || null, time_local: le.event_time || null,
-          venue_name: le.venue_name || null, venue_city: le.venue_city || le.scraped_leads?.city || null,
+          venue_name: le.venue_name || null, venue_city: venueCity,
           venue_address: le.venue_address || null,
+          venue_lat: geo?.lat ?? null, venue_lon: geo?.lon ?? null, location_confidence: geo ? 80 : 0,
           image_url: le.image_url || null, is_free: le.is_free || false,
           price_min: le.price_min || null, external_url: le.source_url || null,
           hype_score: 65, is_active: true, is_frontline: false,
@@ -277,12 +281,13 @@ module.exports = async (req, res) => {
         if (evErr) return res.status(400).json({ error: evErr.message });
 
         // Mark lead event as approved
-        await sbAs(token).from('lead_events')
+        const { error: leErr } = await sb().from('lead_events')
           .update({ status: 'approved', published_event_id: eventId, admin_notes: admin_notes || null, updated_at: new Date().toISOString() })
           .eq('id', leId);
+        if (leErr) return res.status(400).json({ error: 'Event published but the lead could not be marked approved: ' + leErr.message });
 
         await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'lead_event_approve', leId, le.title, { published_event_id: eventId });
-        return res.status(200).json({ success: true, published_event_id: eventId });
+        return res.status(200).json({ success: true, published_event_id: eventId, on_map: !!geo });
       }
 
       return res.status(400).json({ error: 'action must be approve or reject' });
@@ -720,7 +725,8 @@ module.exports = async (req, res) => {
         data: { url: targetUrl },
         from_display_name: 'Pulsefy',
       }));
-      await sb().from('notifications').insert(notifs);
+      const { error: nErr } = await sb().from('notifications').insert(notifs);
+      if (nErr) return res.status(400).json({ error: 'Could not save notifications: ' + nErr.message });
 
       // Web push (only if VAPID keys configured)
       let push_sent = 0;
@@ -743,7 +749,7 @@ module.exports = async (req, res) => {
       }
 
       const adminName2 = auth.profile.display_name || auth.user.email || 'Admin';
-      await logAdminAction(auth.user.id, adminName2, 'notification_broadcast', null, title, { target, recipients: notifs.length });
+      await logAdminAction(auth.user.id, adminName2, 'notification_broadcast', null, title, { target, recipients: notifs.length, message: msgBody.slice(0, 300) });
       return res.status(200).json({ notif_sent: notifs.length, push_sent });
     }
 
@@ -1193,6 +1199,223 @@ module.exports = async (req, res) => {
       }
       const next = offset + (leads?.length || 0);
       return res.status(200).json({ pushed, failed, lastError, next, total: count || 0, done: !leads?.length || next >= (count || 0) || /40[13]/.test(lastError || '') });
+    }
+
+    /* ═══ Routes moved from api/index.js — /api/admin/* is rewritten to this file, so the
+       copies there were never reached (Locations, Claims, KYC, Add Event, Add Place 404'd) ═══ */
+
+    /* ─── GET /admin/kyc/:userId ────────────────────────────── */
+    const kycMatch = url.match(/^\/admin\/kyc\/([^/]+)$/);
+    if (kycMatch && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const { data: docs, error } = await sb().from('kyc_documents').select('*').eq('user_id', kycMatch[1]).order('uploaded_at', { ascending: false });
+      if (error) return res.status(400).json({ error: error.message });
+      const withSigned = await Promise.all((docs || []).map(async (d) => {
+        try {
+          const { data: s } = await sb().storage.from('verification-docs').createSignedUrl(d.storage_path, 86400); // 24h
+          return { ...d, signed_url: s?.signedUrl || null };
+        } catch { return { ...d, signed_url: null }; }
+      }));
+      return res.status(200).json({ documents: withSigned });
+    }
+
+    /* ─── POST /admin/events ── admin manually adds an event to the map ── */
+    if (url === '/admin/events' && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const b = req.body || {};
+      if (!b.name || !b.date_local || !b.venue_name || !b.venue_city) return res.status(400).json({ error: 'name, date_local, venue_name and venue_city are required' });
+      const lat = Number(b.venue_lat), lon = Number(b.venue_lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(400).json({ error: 'venue_lat and venue_lon are required so the event shows on the map' });
+      if (lat < -35 || lat > -22 || lon < 16 || lon > 33) return res.status(400).json({ error: 'Coordinates outside South Africa (lat -35 to -22, lon 16 to 33)' });
+      const id = 'adm_' + Date.now();
+      const { data, error } = await sb().from('events').insert({
+        id, organiser_id: auth.user.id, name: b.name, date_local: b.date_local, time_local: b.time_local || null,
+        venue_name: b.venue_name, venue_city: b.venue_city, venue_lat: lat, venue_lon: lon, location_confidence: 50,
+        genre: b.genre || 'other', description: b.description || null, image_url: b.image_url || null,
+        price_min: b.price_min != null && b.price_min !== '' ? Number(b.price_min) : null, is_free: !!b.is_free,
+        organiser_name: b.organiser_name || 'Pulsefy', source: 'admin', is_active: true, approved: true,
+      }).select().single();
+      if (error) return res.status(400).json({ error: error.message });
+      await logAdminAction(auth.user.id, auth.profile.display_name || auth.user.email || 'Admin', 'event_add', id, b.name, {});
+      return res.status(200).json({ success: true, event: data });
+    }
+
+    /* ─── POST /admin/businesses ── admin manually adds a place to the map ── */
+    if (url === '/admin/businesses' && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const b = req.body || {};
+      if (!b.name || !b.category || !b.city) return res.status(400).json({ error: 'name, category and city are required' });
+      const lat = Number(b.lat), lon = Number(b.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(400).json({ error: 'lat and lon are required so the place shows on the map' });
+      if (lat < -35 || lat > -22 || lon < 16 || lon > 33) return res.status(400).json({ error: 'Coordinates outside South Africa (lat -35 to -22, lon 16 to 33)' });
+      const { data, error } = await sb().from('businesses').insert({
+        name: b.name, category: b.category, subcategory: b.subcategory || null, tagline: b.tagline || null,
+        description: b.description || null, city: b.city, suburb: b.suburb || null, address: b.address || null,
+        lat, lon, phone: b.phone || null, whatsapp: b.whatsapp || null, cover_image_url: b.cover_image_url || null, is_active: true,
+      }).select().single();
+      if (error) return res.status(400).json({ error: error.message });
+      await logAdminAction(auth.user.id, auth.profile.display_name || auth.user.email || 'Admin', 'business_add', data.id, b.name, {});
+      return res.status(200).json({ success: true, business: data });
+    }
+
+    /* ─── GET /admin/claims ──────────────────────────────── */
+    if (url === '/admin/claims' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const filter = q.filter || 'all';
+      let cq = sb().from('profile_claims').select('*').order('created_at', { ascending: false });
+      if (filter !== 'all') cq = cq.eq('status', filter);
+      const { data, error } = await cq;
+      if (error) return res.status(400).json({ error: error.message });
+      return res.status(200).json({ claims: data || [] });
+    }
+
+    /* ─── PATCH /admin/claims/:id ────────────────────────── */
+    const adminClaimMatch = url.match(/^\/admin\/claims\/([^/]+)$/);
+    if (adminClaimMatch && req.method === 'PATCH') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const { status, admin_notes } = req.body || {};
+      const { data, error } = await sb().from('profile_claims').update({ status, admin_notes }).eq('id', adminClaimMatch[1]).select().single();
+      if (error) return res.status(400).json({ error: error.message });
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'claim_' + (status || 'update'), adminClaimMatch[1], null, { admin_notes });
+      return res.status(200).json({ claim: data });
+    }
+
+    /* ─── GET /admin/location-requests?status= ───────────── */
+    if (url === '/admin/location-requests' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const status = q.status || 'pending';
+      let lq = sb().from('location_requests').select('*').order('created_at', { ascending: false }).limit(100);
+      if (status !== 'all') lq = lq.eq('status', status);
+      const { data, error } = await lq;
+      if (error) return res.status(400).json({ error: error.message });
+      return res.status(200).json({ requests: data || [] });
+    }
+
+    /* ─── PATCH /admin/location-requests/:id ─────────────── */
+    const locReqMatch = url.match(/^\/admin\/location-requests\/([^/]+)$/);
+    if (locReqMatch && req.method === 'PATCH') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const { status, notes } = req.body || {};
+      if (!['approved', 'rejected'].includes(status)) return res.status(400).json({ error: 'status must be approved or rejected' });
+      const { data: lr } = await sb().from('location_requests').select('*').eq('id', locReqMatch[1]).single();
+      if (!lr) return res.status(404).json({ error: 'Not found' });
+      if (lr.status !== 'pending') return res.status(409).json({ error: 'This request was already ' + lr.status });
+      if (status === 'approved' && !['business', 'event'].includes(lr.entity_type)) return res.status(400).json({ error: 'Unknown place type: ' + lr.entity_type });
+      const { error: uErr } = await sb().from('location_requests')
+        .update({ status, notes: notes || null, reviewed_at: new Date().toISOString() }).eq('id', locReqMatch[1]);
+      if (uErr) return res.status(400).json({ error: uErr.message });
+      if (status === 'approved') {
+        const { error: pErr } = lr.entity_type === 'business'
+          ? await sb().from('businesses').update({ lat: lr.lat, lon: lr.lon }).eq('id', lr.entity_id)
+          : await sb().from('events').update({ venue_lat: lr.lat, venue_lon: lr.lon, location_confidence: 100 }).eq('id', lr.entity_id);
+        if (pErr) return res.status(400).json({ error: 'Request approved but the pin could not be moved: ' + pErr.message });
+      }
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'location_' + status, lr.entity_id, lr.entity_name, {});
+      return res.status(200).json({ success: true });
+    }
+
+    /* ═══ Admin reads/writes that RLS refuses to the admin's own JWT → service role after the admin check ═══ */
+
+    /* ─── GET /admin/squad-promos ── all deals incl. other owners' pending ones ── */
+    if (url === '/admin/squad-promos' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const { data, error } = await sb().from('squad_promos').select('*').order('created_at', { ascending: false }).limit(300);
+      if (error) return res.status(400).json({ error: error.message });
+      const ids = [...new Set((data || []).map(p => p.owner_id).filter(Boolean))];
+      const { data: owners } = ids.length ? await sb().from('profiles').select('id,display_name,username,role').in('id', ids) : { data: [] };
+      const byId = Object.fromEntries((owners || []).map(o => [o.id, o]));
+      return res.status(200).json({ promos: (data || []).map(p => ({ ...p, profiles: byId[p.owner_id] || null })) });
+    }
+
+    /* ─── GET /admin/broadcasts ── recent broadcasts, one row per send (from the admin activity log) ── */
+    if (url === '/admin/broadcasts' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const { data, error } = await sb().from('admin_activity_log').select('id,target_name,details,created_at')
+        .eq('action_type', 'notification_broadcast').order('created_at', { ascending: false }).limit(50);
+      if (error) return res.status(400).json({ error: error.message });
+      return res.status(200).json({ broadcasts: (data || []).map(a => ({
+        id: a.id, title: a.target_name || '', message: a.details?.message || '', created_at: a.created_at,
+        recipients: a.details?.recipients ?? null })) });
+    }
+
+    /* ─── GET /admin/system-stats ── event counts by source (exact counts, no 1000-row cap) ── */
+    if (url === '/admin/system-stats' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const count = src => sb().from('events').select('id', { count: 'exact', head: true }).eq('source', src).then(r => r.count || 0);
+      const [quicket, manual] = await Promise.all([count('quicket'), count('manual')]);
+      return res.status(200).json({ quicket, manual });
+    }
+
+    /* ─── POST /admin/events/delete-mock ── delete source='manual' events ── */
+    if (url === '/admin/events/delete-mock' && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const { error, count } = await sb().from('events').delete({ count: 'exact' }).eq('source', 'manual');
+      if (error) return res.status(400).json({ error: error.message });
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'events_delete_mock', null, null, { deleted: count || 0 });
+      return res.status(200).json({ deleted: count || 0 });
+    }
+
+    /* ═══ Pulsefy missions (business_id null) — map 🎯; db/missions.sql ═══ */
+
+    /* ─── GET /admin/missions ── all Pulsefy-run missions with places + claim counts ── */
+    if (url === '/admin/missions' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const { data, error } = await sb().from('missions')
+        .select('id,kind,title,description,reward,target_count,starts_at,ends_at,max_claims,is_active,created_at,mission_places(place_type,place_id,name),mission_claims(redeemed_at)')
+        .is('business_id', null).order('created_at', { ascending: false });
+      if (error) return res.status(400).json({ error: error.message });
+      return res.status(200).json({ missions: data || [] });
+    }
+
+    /* ─── POST /admin/missions ── { title, description, reward, target_count, kind, ends_at, max_claims, business_ids[] } ── */
+    if (url === '/admin/missions' && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const b = req.body || {};
+      const ids = [...new Set(Array.isArray(b.business_ids) ? b.business_ids.map(String) : [])].slice(0, 20);
+      if (!b.title || !b.reward) return res.status(400).json({ error: 'title and reward are required' });
+      if (!ids.length) return res.status(400).json({ error: 'Pick at least one place' });
+      const { data: places, error: pErr } = await sb().from('businesses').select('id,name,lat,lon').in('id', ids).eq('is_active', true);
+      if (pErr) return res.status(400).json({ error: pErr.message });
+      const ok = (places || []).filter(p => p.lat >= -35 && p.lat <= -22 && p.lon >= 16 && p.lon <= 33);
+      if (!ok.length) return res.status(400).json({ error: 'None of those places has a map pin in South Africa' });
+      const target = Math.min(ok.length, Math.max(1, parseInt(b.target_count, 10) || ok.length));
+      const { data: m, error } = await sb().from('missions').insert({
+        business_id: null, kind: b.kind === 'squad' ? 'squad' : 'solo',
+        title: String(b.title).slice(0, 80), description: b.description ? String(b.description).slice(0, 300) : null,
+        reward: String(b.reward).slice(0, 120), target_count: target,
+        ends_at: b.ends_at || null, max_claims: parseInt(b.max_claims, 10) > 0 ? parseInt(b.max_claims, 10) : null,
+      }).select().single();
+      if (error) return res.status(400).json({ error: error.message });
+      const { error: mpErr } = await sb().from('mission_places').insert(ok.map(p => ({
+        mission_id: m.id, place_type: 'business', place_id: p.id, name: p.name, lat: Number(p.lat), lon: Number(p.lon),
+      })));
+      if (mpErr) { await sb().from('missions').delete().eq('id', m.id); return res.status(400).json({ error: mpErr.message }); }
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'mission_create', m.id, m.title, { places: ok.length });
+      return res.status(200).json({ mission: m, places: ok.length, skipped: ids.length - ok.length });
+    }
+
+    /* ─── PATCH /admin/missions/:id ── { is_active } (pause / resume) ── */
+    const adminMissionMatch = url.match(/^\/admin\/missions\/([^/]+)$/);
+    if (adminMissionMatch && req.method === 'PATCH') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const { data, error } = await sb().from('missions').update({ is_active: !!(req.body || {}).is_active })
+        .eq('id', adminMissionMatch[1]).is('business_id', null).select('id,is_active').single();
+      if (error) return res.status(400).json({ error: error.message });
+      return res.status(200).json({ mission: data });
     }
 
     return res.status(404).json({ error: 'Not found' });
