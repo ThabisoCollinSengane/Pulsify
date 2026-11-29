@@ -502,7 +502,9 @@ async function renderPostedEvents(userId) {
       .eq('organiser_id', userId).order('date_local', { ascending: false }).limit(40);
     document.getElementById('stat-events').textContent = count || 0;
     if (!evs?.length) {
-      el.innerHTML = '<div class="empty"><div class="empty-ico">🎟</div><div class="empty-title">No events posted yet</div></div>';
+      el.innerHTML = currentUser && currentUser.id === userId
+        ? `<div class="empty"><div class="empty-ico">🎟</div><div class="empty-title">No events yet</div><div class="empty-sub">Post your first event — it shows on the home feed and the map.</div><button class="empty-btn" onclick="window.location.href='${_upProfile?.role === 'business' ? '/business' : '/organizer'}'">Create an event</button></div>`
+        : '<div class="empty"><div class="empty-ico">🎟</div><div class="empty-title">No upcoming events</div><div class="empty-sub">Follow to hear when they announce one.</div></div>';
       return;
     }
     const upcoming = evs.filter(e => e.date_local >= today);
@@ -581,7 +583,9 @@ async function renderMenu(userId) {
       .eq('business_id', menuKey).eq('is_available', true)
       .order('category').order('sort_order');
     if (!items?.length) {
-      el.innerHTML = '<div class="empty"><div class="empty-ico">🍽</div><div class="empty-title">No items listed yet</div></div>';
+      el.innerHTML = currentUser && currentUser.id === userId
+        ? `<div class="empty"><div class="empty-ico">🍽</div><div class="empty-title">Your menu is empty</div><div class="empty-sub">Add a few items so people can see prices and order for pickup.</div><button class="empty-btn" onclick="window.location.href='/business'">Add menu items</button></div>`
+        : '<div class="empty"><div class="empty-ico">🍽</div><div class="empty-title">Menu coming soon</div><div class="empty-sub">Open their business page for photos and directions.</div></div>';
       return;
     }
     document.getElementById('activity-tab').hidden = false;
@@ -705,7 +709,9 @@ async function renderPosts(userId) {
 
     if (!items.length) {
       el.innerHTML = '<div class="empty"><div class="empty-m" data-pulse-mascot="sleepy">📸</div><div class="empty-title">No posts yet</div>' +
-        (currentUser && currentUser.id === userId ? '<div class="empty-sub">Go make some memories ✨</div>' : '') + '</div>';
+        (currentUser && currentUser.id === userId
+          ? `<div class="empty-sub">Post a photo next time you're out at a spot on Pulsefy — it lights up your map too.</div><button class="empty-btn" onclick="window.location.href='/?tab=discover'">Find something to do</button>`
+          : '<div class="empty-sub">Follow to see their first post.</div>') + '</div>';
       window.PulseMascot && PulseMascot.scan(el);
       return;
     }
@@ -1053,7 +1059,7 @@ async function renderAttended(userId, isOwnProfile) {
     document.getElementById('stat-events').textContent = count || 0;
     if (!attended?.length) {
       if(isOwnProfile) {
-        el.innerHTML = `<div class="empty"><div class="empty-ico">🎟</div><div class="empty-title">No events attended yet</div><div class="empty-sub">When you buy tickets or RSVP, your events appear here.</div><button class="empty-btn" onclick="window.location.href='/'">Browse Events</button></div>`;
+        el.innerHTML = `<div class="empty"><div class="empty-ico">🎟</div><div class="empty-title">No events attended yet</div><div class="empty-sub">When you buy tickets or RSVP, your events appear here.</div><button class="empty-btn" onclick="window.location.href='/'">Browse events</button></div>`;
       } else {
         el.innerHTML = '<div class="empty"><div class="empty-ico">🎟</div><div class="empty-title">No events attended yet</div></div>';
       }
@@ -1133,7 +1139,9 @@ async function renderActivity(userId) {
     ].sort((a, b) => new Date(b._at) - new Date(a._at)).slice(0, 30);
 
     if (!items.length) {
-      el.innerHTML = '<div class="empty"><div class="empty-ico">❤️</div><div class="empty-title">No activity yet</div><div style="font-size:.74rem;color:var(--mu);margin-top:6px">Like or comment on a post — your interactions show up here.</div></div>';
+      el.innerHTML = currentUser && currentUser.id === userId
+        ? `<div class="empty"><div class="empty-ico">❤️</div><div class="empty-title">No activity yet</div><div class="empty-sub">Like or comment on a post — your interactions show up here.</div><button class="empty-btn" onclick="window.location.href='/?tab=home'">See what's on</button></div>`
+        : '<div class="empty"><div class="empty-ico">❤️</div><div class="empty-title">No activity yet</div></div>';
       return;
     }
     el.innerHTML = '<div style="font-size:.72rem;color:var(--mu);padding:8px 12px 4px">Posts you\'ve liked or commented on</div>' + items.map(it => {
