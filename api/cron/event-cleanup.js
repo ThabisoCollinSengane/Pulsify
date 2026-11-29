@@ -34,6 +34,13 @@ module.exports = async (req, res) => {
       .select('id');
     if (trialErr) console.error('[event-cleanup] trial expiry failed:', trialErr.message);
 
+    // Paid premium lasts 30 days per payment (apply_premium_payment); null expiry = admin-granted, kept.
+    const { data: lapsed, error: premErr } = await sb().from('profiles')
+      .update({ subscription_type: 'free' })
+      .eq('subscription_type', 'premium').lt('premium_expires_at', new Date().toISOString())
+      .select('id');
+    if (premErr) console.error('[event-cleanup] premium expiry failed:', premErr.message);
+
     // Organiser payouts: 2 business days after each event (report-only until `payouts_auto` is on).
     let payouts = null;
     try { payouts = await runPayouts(); }
@@ -45,6 +52,7 @@ module.exports = async (req, res) => {
       coords_repaired: clean?.coords_repaired ?? null,
       venues_merged:   clean?.venues_merged   ?? null,
       trials_expired:  expired?.length || 0,
+      premium_expired: lapsed?.length || 0,
       payouts,
     });
   } catch (e) {

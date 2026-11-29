@@ -5,6 +5,7 @@ const { queueEmail } = require('../lib/email-queue');
 const { rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA } = require('../lib/shared');
 const { syncTicketPurchase, syncBusinessRegistration } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
+const { SA_BANK_CODES } = require('../lib/payouts');
 
 const SUPA_URL  = process.env.SUPABASE_URL  || 'https://cjzewfvtdayjgjdpdmln.supabase.co';
 const SUPA_ANON = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
@@ -31,7 +32,6 @@ const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY || '';
 const PAYSTACK_BASE   = 'https://api.paystack.co';
 
 // SA bank name → Paystack clearing code (shared with the payout job)
-const { SA_BANK_CODES } = require('../lib/payouts');
 
 
 async function paystackPost(path, body) {
@@ -1289,13 +1289,13 @@ module.exports = async (req, res) => {
         phone:        b.phone ? String(b.phone).slice(0, 20) : null,
         province:     b.province || null,
         city:         b.city || null,
-        paystack_bank_name:     b.bank_name || null,
+        paystack_bank_name:     Object.hasOwn(SA_BANK_CODES, b.bank_name || '') ? b.bank_name : null,
         paystack_account_number: b.account_number ? String(b.account_number) : null,
         paystack_business_name: b.business_name || displayName,
       }).select().single();
 
       // Auto-create Paystack subaccount for organizer/business
-      if (['organizer','business'].includes(role) && b.bank_name && b.account_number) {
+      if (['organizer','business'].includes(role) && Object.hasOwn(SA_BANK_CODES, b.bank_name || '') && b.account_number) {
         const subCode = await createPaystackSubaccount(
           b.business_name || displayName, b.bank_name, String(b.account_number), user.email
         );
@@ -1335,6 +1335,7 @@ module.exports = async (req, res) => {
         const { data: cur } = await sb().from('profiles').select('role').eq('id', user.id).single();
         if (!cur?.role || cur.role === 'user') updates.role = b.role;
       }
+      if (b.bank_name && !Object.hasOwn(SA_BANK_CODES, b.bank_name)) return res.status(400).json({ error: "Payouts can't be sent to that bank yet — choose one from the list" });
       if (b.bank_name)       updates.paystack_bank_name      = b.bank_name;
       if (b.account_number)  updates.paystack_account_number = String(b.account_number);
       if (b.business_name)   updates.paystack_business_name  = b.business_name;
@@ -1414,7 +1415,7 @@ module.exports = async (req, res) => {
         city:     b.city     || null,
         province: b.province || null,
         bio:      b.bio      ? String(b.bio).slice(0,300) : null,
-        paystack_bank_name:      b.bank_name      || null,
+        paystack_bank_name:      Object.hasOwn(SA_BANK_CODES, b.bank_name || '') ? b.bank_name : null,
         paystack_account_number: b.account_number ? String(b.account_number) : null,
         paystack_business_name:  name,
       });
@@ -1451,7 +1452,7 @@ module.exports = async (req, res) => {
 
       // Auto-create Paystack subaccount if bank details provided
       let subCode = null;
-      if (b.bank_name && b.account_number) {
+      if (Object.hasOwn(SA_BANK_CODES, b.bank_name || '') && b.account_number) {
         subCode = await createPaystackSubaccount(name, b.bank_name, String(b.account_number), email);
         if (subCode) await sb().from('profiles').update({ paystack_subaccount_code: subCode }).eq('id', uid);
       }

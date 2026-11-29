@@ -222,7 +222,14 @@ module.exports = async (req, res) => {
 
       const { data: payment } = await sb().from('payments').select('*').eq('reference', ref).eq('user_id', user.id).single();
       if (!payment) return res.status(404).json({ error: 'Payment not found' });
-      if (payment.status === 'success') return res.status(200).json({ success: true, payment });
+      if (payment.status === 'success') {
+        // Paid but the premium step failed earlier (e.g. a DB blip) — retry; the function is idempotent.
+        if (!payment.premium_applied_at && ['subscription_organizer','subscription_business'].includes(payment.type)) {
+          const { error: subErr } = await sb().rpc('apply_premium_payment', { p_payment: payment.id });
+          if (subErr) console.error('[payments/verify] subscription retry failed:', user.id, subErr.message);
+        }
+        return res.status(200).json({ success: true, payment });
+      }
 
       const psRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(ref)}`, {
         headers: { 'Authorization': `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
@@ -239,7 +246,8 @@ module.exports = async (req, res) => {
 
       if (newStatus === 'success') {
         if (['subscription_organizer','subscription_business'].includes(payment.type)) {
-          const { error: subErr } = await sb().from('profiles').update({ subscription_type: 'premium' }).eq('id', user.id);
+          // +30 days of premium, applied once per payment (verify and webhook can both arrive)
+          const { error: subErr } = await sb().rpc('apply_premium_payment', { p_payment: payment.id });
           if (subErr) console.error('[payments/verify] subscription upgrade failed:', user.id, subErr.message);
         }
         await sb().from('notifications').insert({
@@ -277,7 +285,7 @@ module.exports = async (req, res) => {
         }).eq('id', payment.id);
 
         if (['subscription_organizer','subscription_business'].includes(payment.type)) {
-          const { error: subErr } = await sb().from('profiles').update({ subscription_type: 'premium' }).eq('id', payment.user_id);
+          const { error: subErr } = await sb().rpc('apply_premium_payment', { p_payment: payment.id });
           if (subErr) console.error('[payments/webhook] subscription upgrade failed:', payment.user_id, subErr.message);
         }
         await sb().from('notifications').insert({
