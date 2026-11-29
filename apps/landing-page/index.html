@@ -1052,6 +1052,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
       <div id="explore-sub" style="font-size:.68rem;color:var(--mu2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
       <div style="height:4px;border-radius:4px;background:rgba(255,255,255,.1);margin-top:5px;overflow:hidden"><div id="explore-meter" style="height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--li));border-radius:4px;transition:width .4s"></div></div>
     </div>
+    <button id="explore-missions" onclick="showMissionsPanel()" aria-label="Missions" style="flex-shrink:0;height:40px;padding:0 10px;border-radius:50px;background:rgba(255,200,0,.12);border:1px solid rgba(255,200,0,.45);color:#FFC800;font-family:'Syne',sans-serif;font-size:.74rem;font-weight:800;cursor:pointer">🎯 <span id="explore-mcount">0</span></button>
     <button id="explore-checkin" onclick="exploreCheckIn()" style="flex-shrink:0;height:40px;padding:0 12px;border-radius:50px;background:var(--cy);border:none;color:#05080F;font-family:'Syne',sans-serif;font-size:.74rem;font-weight:800;cursor:pointer">📍 I'm here</button>
     <button onclick="toggleExplore(false)" aria-label="Close explored map" style="flex-shrink:0;width:32px;height:40px;background:none;border:none;color:var(--mu2);font-size:.9rem;cursor:pointer">✕</button>
   </div>
@@ -5637,7 +5638,7 @@ async function toggleExplore(force) {
   }
   _FOG_EVENTS.forEach(ev => mapObj.on(ev, _queueFog));
   _myVisits = null; _updateExploreBar();
-  await _loadMyVisits();   // fresh each time (sign-in may have changed, new visits from tickets/photos)
+  await Promise.all([_loadMyVisits(), _loadMissions()]);   // fresh each time (sign-in may have changed, new visits)
   _updateExploreBar(); _queueFog();
 }
 function _queueFog() { if (!_fogRaf) _fogRaf = requestAnimationFrame(() => { _fogRaf = 0; _drawFog(); }); }
@@ -5654,10 +5655,12 @@ function _drawFog() {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = 'rgba(8,4,24,.66)';
   ctx.fillRect(0, 0, w, h);
-  const bounds = mapObj.getBounds(), spots = [];
+  // Cull by screen position (getBounds() is unreliable on the globe); at globe zoom also drop the far side.
+  const bounds = mapObj.getBounds(), lowZoom = mapObj.getZoom() < 5, spots = [];
+  const onScreen = (lon, lat, c) => c.x > -60 && c.x < w + 60 && c.y > -60 && c.y < h + 60 && (!lowZoom || bounds.contains([lon, lat]));
   (_myVisits || []).forEach(v => {
-    if (!bounds.contains([v.lon, v.lat])) return;
     const c = mapObj.project([v.lon, v.lat]);
+    if (!onScreen(v.lon, v.lat, c)) return;
     const e = mapObj.project([v.lon + 0.8 / (111.32 * Math.cos(v.lat * Math.PI / 180)), v.lat]);   // 800 m east
     spots.push({ x: c.x, y: c.y, r: Math.max(14, Math.hypot(e.x - c.x, e.y - c.y)) });
   });
@@ -5668,6 +5671,12 @@ function _drawFog() {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
   });
   ctx.globalCompositeOperation = 'source-over';
+  ctx.strokeStyle = 'rgba(255,200,0,.95)'; ctx.lineWidth = 2;   // mission places still to visit: gold ring
+  _missionTargets().forEach(t => {
+    const c = mapObj.project([t.lon, t.lat]);
+    if (!onScreen(t.lon, t.lat, c)) return;
+    ctx.beginPath(); ctx.arc(c.x, c.y, 13, 0, Math.PI * 2); ctx.stroke();
+  });
   spots.forEach(s => {   // a lit dot where you've been (soft halo + core; no shadowBlur — slow on phones)
     ctx.fillStyle = 'rgba(0,238,255,.25)'; ctx.beginPath(); ctx.arc(s.x, s.y, 8, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(0,238,255,.95)'; ctx.beginPath(); ctx.arc(s.x, s.y, 3.5, 0, Math.PI * 2); ctx.fill();
@@ -5704,6 +5713,7 @@ function _updateExploreBar() {
     return;
   }
   ci.textContent = "📍 I'm here"; ci.onclick = exploreCheckIn;
+  const mc = document.getElementById('explore-mcount'); if (mc) mc.textContent = String((_missions || []).length);
   if (_myVisits === null) { t.textContent = 'Explored'; sub.textContent = 'Loading your places…'; return; }
   const st = _exploreStats();
   t.textContent = `${st.pct}% of ${st.city} explored`;
@@ -5712,6 +5722,115 @@ function _updateExploreBar() {
     : 'Scan a ticket, post a photo or check in to clear the fog';
   meter.style.width = st.pct + '%';
 }
+// ── Missions: business "visit us N times" (progress = your visits there) and Pulsefy
+// place lists (progress = places visited since the mission started). Claims are checked
+// again in the database by claim_mission() and return a one-time code for the counter.
+let _missions = null, _myClaims = new Map(), _myVisitLog = [];
+async function _loadMissions() {
+  const sb = getSB(); if (!sb) { _missions = []; return; }
+  const { data, error } = await sb.from('missions')
+    .select('id,business_id,title,description,reward,target_count,starts_at,ends_at,businesses(name,lat,lon,suburb,city),mission_places(place_type,place_id,name,lat,lon)')
+    .eq('is_active', true).order('created_at', { ascending: false }).limit(100);
+  if (error) console.warn('[Missions]', error.message);
+  const now = Date.now();
+  _missions = (data || []).filter(m => (!m.ends_at || new Date(m.ends_at).getTime() > now) && new Date(m.starts_at).getTime() <= now);
+  _myClaims = new Map(); _myVisitLog = [];
+  if (currentUser) {
+    const [{ data: cl }, { data: log }] = await Promise.all([
+      sb.from('mission_claims').select('mission_id,code,redeemed_at'),
+      sb.from('place_visit_log').select('place_id,visited_at').eq('place_type', 'business').order('visited_at', { ascending: false }).limit(2000),
+    ]);
+    (cl || []).forEach(c => _myClaims.set(c.mission_id, c));
+    _myVisitLog = log || [];
+  }
+}
+function _missionPlaces(m) {
+  if (m.business_id) {
+    const b = m.businesses; const la = parseFloat(b?.lat), lo = parseFloat(b?.lon);
+    return la >= -35 && la <= -22 && lo >= 16 && lo <= 33 ? [{ place_type: 'business', place_id: m.business_id, name: b.name, lat: la, lon: lo }] : [];
+  }
+  return (m.mission_places || []).map(p => ({ ...p, lat: Number(p.lat), lon: Number(p.lon) }))
+    .filter(p => p.lat >= -35 && p.lat <= -22 && p.lon >= 16 && p.lon <= 33);
+}
+function _missionProgress(m) {
+  // Only visits since the mission started count (same rule as mission_progress() in the DB)
+  const visits = _myVisits || [], start = new Date(m.starts_at).getTime();
+  if (m.business_id) return _myVisitLog.filter(l => l.place_id === m.business_id && new Date(l.visited_at).getTime() >= start).length;
+  return (m.mission_places || []).filter(p => visits.some(v => v.place_type === p.place_type && v.place_id === p.place_id && new Date(v.last_visited_at).getTime() >= start)).length;
+}
+// Places that still need a visit for an unfinished, unclaimed mission (gold rings on the fog).
+function _missionTargets() {
+  const out = [];
+  (_missions || []).forEach(m => {
+    if (_myClaims.has(m.id) || _missionProgress(m) >= m.target_count) return;
+    const start = new Date(m.starts_at).getTime();
+    const been = p => !m.business_id && (_myVisits || []).some(v => v.place_type === p.place_type && v.place_id === p.place_id && new Date(v.last_visited_at).getTime() >= start);
+    _missionPlaces(m).forEach(p => { if (!been(p)) out.push(p); });
+  });
+  return out;
+}
+function showMissionsPanel() {
+  const panel = document.getElementById('map-panel'), mp = document.getElementById('mp-content');
+  if (!panel || !mp) return;
+  const list = _missions || [];
+  const card = m => {
+    const i = x(m.id);   // buttons look the mission up by id (the list can reload while the panel is open)
+    const prog = Math.min(_missionProgress(m), m.target_count), done = prog >= m.target_count, claim = _myClaims.get(m.id);
+    const where = m.business_id ? (m.businesses?.name || 'A Pulsefy venue') + (m.businesses?.suburb || m.businesses?.city ? ' · ' + (m.businesses.suburb || m.businesses.city) : '')
+      : `${(m.mission_places || []).length} places`;
+    const unit = m.business_id ? (m.target_count === 1 ? 'visit' : 'visits') : 'places';
+    const showBtn = `<button onclick="showMissionOnMap('${i}')" style="margin-top:10px;width:100%;min-height:44px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--tx);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer">Show on map</button>`;
+    const action = claim
+      ? `<div style="margin-top:10px;padding:10px;border-radius:12px;background:rgba(198,255,74,.08);border:1px dashed rgba(198,255,74,.5);text-align:center">${claim.redeemed_at ? '<span style="color:var(--li);font-weight:700">✓ Reward redeemed</span>' : `<div style="font-size:.68rem;color:var(--mu2)">Show this code at the counter</div><div style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;letter-spacing:.2em;color:var(--li)">${x(claim.code)}</div>`}</div>`
+      : done ? `<button onclick="claimMission('${i}', this)" style="margin-top:10px;width:100%;min-height:44px;border-radius:12px;background:var(--li);border:none;color:#05080F;font-family:'Syne',sans-serif;font-size:.8rem;font-weight:800;cursor:pointer">🎁 Claim reward</button>`
+      : showBtn;
+    return `<div style="padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,200,0,.22);margin-bottom:10px">
+      <div style="font-family:'Syne',sans-serif;font-size:.86rem;font-weight:800;color:#fff">${x(m.title)}</div>
+      <div style="font-size:.7rem;color:var(--mu2);margin-top:2px">${x(where)}</div>
+      ${m.description ? `<div style="font-size:.74rem;color:var(--tx);margin-top:6px;line-height:1.45">${x(m.description)}</div>` : ''}
+      <div style="font-size:.76rem;color:#FFC800;margin-top:6px">🎁 ${x(m.reward)}</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px"><div style="flex:1;height:6px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden"><div style="height:100%;width:${Math.round(prog * 100 / m.target_count)}%;background:linear-gradient(90deg,#FFC800,var(--li))"></div></div><span style="font-size:.7rem;color:var(--mu2);font-variant-numeric:tabular-nums">${prog}/${m.target_count} ${unit}</span></div>
+      ${m.ends_at ? `<div style="font-size:.64rem;color:var(--mu);margin-top:4px">Ends ${x(new Date(m.ends_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }))}</div>` : ''}
+      ${currentUser ? action : showBtn}
+    </div>`;
+  };
+  mp.innerHTML = `
+    <div style="padding:14px 14px 4px;display:flex;align-items:center;gap:8px">
+      <div style="flex:1;font-family:'Bebas Neue',sans-serif;font-size:1.4rem;letter-spacing:.03em;color:#fff">🎯 Missions</div>
+      <button class="mp-close" onclick="closeMapPanel()" style="position:static">✕</button>
+    </div>
+    <div style="padding:4px 14px 16px;max-height:65vh;overflow-y:auto">
+      ${currentUser ? '' : '<div style="font-size:.76rem;color:var(--mu2);margin-bottom:10px">Sign in to track your progress and claim rewards.</div>'}
+      ${list.length ? list.map(card).join('') : '<div style="font-size:.8rem;color:var(--mu2);padding:20px 0;text-align:center">No missions near you yet — venues add them from their Pulsefy dashboard.</div>'}
+      <div style="font-size:.64rem;color:var(--mu);margin-top:6px;line-height:1.5">Visits count when your ticket is scanned, you post a photo at the place, or you check in there with 📍 I'm here.</div>
+    </div>`;
+  panel.classList.add('open');
+}
+function showMissionOnMap(id) {
+  const m = (_missions || []).find(mm => mm.id === id); if (!m || !mapObj) return;
+  const pts = _missionPlaces(m); if (!pts.length) return;
+  closeMapPanel();
+  if (pts.length === 1) mapObj.flyTo({ center: [pts[0].lon, pts[0].lat], zoom: 15, duration: 800, essential: true });
+  else {
+    const b = new mapboxgl.LngLatBounds(); pts.forEach(p => b.extend([p.lon, p.lat]));
+    mapObj.fitBounds(b, { padding: 70, maxZoom: 14, duration: 800 });
+  }
+}
+async function claimMission(id, btn) {
+  const m = (_missions || []).find(mm => mm.id === id), sb = getSB(); if (!m || !sb) return;
+  btn.disabled = true; btn.textContent = 'Checking…';
+  const { data: code, error } = await sb.rpc('claim_mission', { p_mission: m.id });
+  if (error) {
+    const msg = /NOT_DONE_YET/.test(error.message) ? "Not quite — a visit hasn't been confirmed yet."
+      : /ALL_CLAIMED/.test(error.message) ? 'All rewards for this mission have been claimed.'
+      : /MISSION_CLOSED/.test(error.message) ? 'This mission has ended.' : "Couldn't claim — try again.";
+    showToast(msg, 'err'); btn.disabled = false; btn.textContent = '🎁 Claim reward'; return;
+  }
+  _myClaims.set(m.id, { mission_id: m.id, code, redeemed_at: null });
+  if (window.PulseMascot?.celebrate) PulseMascot.celebrate('Mission complete!');
+  showMissionsPanel(); _queueFog();
+}
+
 async function exploreCheckIn() {
   if (!currentUser) { location.href = '/signin'; return; }
   const btn = document.getElementById('explore-checkin');
@@ -5720,7 +5839,7 @@ async function exploreCheckIn() {
   navigator.geolocation.getCurrentPosition(async pos => {
     try {
       const d = await Api.post('/visits/checkin', { lat: pos.coords.latitude, lon: pos.coords.longitude }, { auth: true });
-      await _loadMyVisits(); _updateExploreBar(); _queueFog();
+      await Promise.all([_loadMyVisits(), _loadMissions()]); _updateExploreBar(); _queueFog();
       showToast(`Checked in at ${d.place?.name || 'this place'} ✓`);
       if (window.PulseMascot?.celebrate) PulseMascot.celebrate('New place explored!');
     } catch (e) {

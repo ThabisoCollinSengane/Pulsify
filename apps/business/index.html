@@ -475,6 +475,28 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
   </div>
   <div style="padding:0 14px 80px">
 
+    <!-- ══ Map missions — "visit us N times → reward"; progress = verified visits (missions table) ══ -->
+    <div style="background:rgba(0,238,255,.05);border:1px solid rgba(0,238,255,.25);border-radius:14px;padding:14px;margin-bottom:20px">
+      <div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:800;margin-bottom:3px">🎯 Map mission</div>
+      <div style="font-size:.72rem;color:var(--mu);margin-bottom:12px;line-height:1.5">Reward customers who keep coming back. Visits only count when they're proven: a ticket scanned at your door, a photo posted here, or a GPS check-in within 150 m. Shows on the Pulsefy map.</div>
+      <input class="ff" type="text" id="ms-title" maxlength="80" placeholder="Mission name e.g. Shisa regular *"/>
+      <input class="ff" type="text" id="ms-reward" maxlength="120" placeholder="Reward e.g. Free drink with your next plate *"/>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+        <label style="font-size:.66rem;color:var(--mu)">Visits needed<input class="ff" type="number" id="ms-target" min="1" max="10" value="3" style="margin:4px 0 0"/></label>
+        <label style="font-size:.66rem;color:var(--mu)">Ends (optional)<input class="ff" type="date" id="ms-ends" style="margin:4px 0 0"/></label>
+      </div>
+      <input class="ff" type="number" id="ms-max" min="1" placeholder="Max rewards to give (optional)"/>
+      <button class="btn-primary" id="ms-btn" onclick="createMission()" style="width:100%;padding:14px;font-size:.88rem">Publish mission 🎯</button>
+      <div class="section-label" style="margin:18px 0 10px">Redeem a reward code</div>
+      <div style="display:flex;gap:8px">
+        <input class="ff" type="text" id="ms-code" maxlength="6" placeholder="6-character code" autocapitalize="characters" style="margin:0;flex:1;text-transform:uppercase;letter-spacing:.12em"/>
+        <button class="btn-primary" onclick="redeemMissionCode()" style="padding:0 16px;font-size:.8rem">Redeem</button>
+      </div>
+      <div id="ms-redeem-out" style="font-size:.76rem;margin-top:8px"></div>
+      <div class="section-label" style="margin:18px 0 10px">My missions</div>
+      <div id="my-missions-list"></div>
+    </div>
+
     <!-- ══ Discovery Offer (Phase 3 deals — instant, shows in the main feed) ══ -->
     <div style="background:rgba(232,255,0,.05);border:1px solid rgba(232,255,0,.22);border-radius:14px;padding:14px;margin-bottom:20px">
       <div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:800;margin-bottom:3px">🏷 Create a Discovery Offer</div>
@@ -1532,7 +1554,7 @@ function showTab(name, _noPush) {
   if (name === 'analytics') renderAnalytics();
   if (name === 'promote')   loadBizPromotions();
   if (name === 'events')    loadDiscoverEvents();
-  if (name === 'sqpromos') { loadMyOffers(); loadMyBizSquadPromos(); }
+  if (name === 'sqpromos') { loadMyMissions(); loadMyOffers(); loadMyBizSquadPromos(); }
   if (name === 'profile')   renderProfile();
   if (name === 'profile')   renderBizFAQ();
   if (name === 'profile')   loadBizSocialLinks();
@@ -3670,6 +3692,66 @@ async function submitDiscoveryOffer() {
 }
 
 const OFFER_ICONS = { discount: '🏷', bundle: '🎁', perk: '⭐', happy_hour: '⏰' };
+// ── Map missions (missions / mission_claims, RLS: owner of BIZ only) ──
+async function createMission() {
+  const sb = getSB(), bizId = getBizId();
+  if (!sb || !bizId) { toast('Set up your business profile first', 'err'); return; }
+  const title = document.getElementById('ms-title').value.trim(), reward = document.getElementById('ms-reward').value.trim();
+  const target = Math.min(10, Math.max(1, parseInt(document.getElementById('ms-target').value, 10) || 1));
+  const ends = document.getElementById('ms-ends').value, max = parseInt(document.getElementById('ms-max').value, 10);
+  if (title.length < 3 || reward.length < 3) { toast('Add a mission name and a reward', 'err'); return; }
+  const btn = document.getElementById('ms-btn'); btn.disabled = true;
+  const { error } = await sb.from('missions').insert({
+    business_id: bizId, title, reward, target_count: target,
+    ends_at: ends ? new Date(ends + 'T23:59:59+02:00').toISOString() : null,
+    max_claims: max > 0 ? max : null,
+  });
+  btn.disabled = false;
+  if (error) { toast(/MISSION_LIMIT/.test(error.message) ? 'You can run up to 5 missions at a time — pause one first.' : 'Could not publish: ' + error.message, 'err'); return; }
+  ['ms-title', 'ms-reward', 'ms-ends', 'ms-max'].forEach(id => { document.getElementById(id).value = ''; });
+  toast('Mission is live on the map 🎯');
+  loadMyMissions();
+}
+async function loadMyMissions() {
+  const el = document.getElementById('my-missions-list'), sb = getSB(), bizId = getBizId();
+  if (!el || !sb || !bizId) return;
+  const { data, error } = await sb.from('missions').select('id,title,reward,target_count,ends_at,max_claims,is_active,mission_claims(redeemed_at)')
+    .eq('business_id', bizId).order('created_at', { ascending: false });
+  if (error) { el.innerHTML = ''; return; }
+  if (!data?.length) { el.innerHTML = emptyState('🎯', 'No missions yet', 'Create one above'); return; }
+  const now = Date.now();
+  el.innerHTML = data.map(m => {
+    const claims = m.mission_claims || [], redeemed = claims.filter(c => c.redeemed_at).length;
+    const ended = m.ends_at && new Date(m.ends_at).getTime() < now;
+    const status = !m.is_active ? '⏸ Paused' : ended ? '⌛ Ended' : '✅ Live';
+    return `<div style="background:var(--surf2);border:1px solid var(--border);border-radius:12px;padding:11px 13px;margin-bottom:9px">
+      <div style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-size:.82rem">${_esc(m.title)}</b><span style="font-size:.66rem;color:var(--mu)">${status}</span></div>
+      <div style="font-size:.72rem;color:var(--mu2);margin-top:3px">${m.target_count} ${m.target_count === 1 ? 'visit' : 'visits'} → ${_esc(m.reward)}</div>
+      <div style="font-size:.7rem;color:var(--mu);margin-top:3px">${claims.length} claimed · ${redeemed} redeemed${m.max_claims ? ' · max ' + m.max_claims : ''}</div>
+      <button data-mid="${_esc(m.id)}" onclick="toggleMission(this.dataset.mid, ${!m.is_active})" style="margin-top:8px;background:none;border:1px solid var(--border);border-radius:50px;color:var(--tx);font-size:.7rem;padding:6px 12px;cursor:pointer">${m.is_active ? 'Pause' : 'Resume'}</button>
+    </div>`;
+  }).join('');
+}
+async function toggleMission(id, active) {
+  const sb = getSB(); if (!sb) return;
+  const { error } = await sb.from('missions').update({ is_active: active }).eq('id', id);
+  if (error) { toast(/MISSION_LIMIT/.test(error.message) ? 'You can run up to 5 missions at a time — pause one first.' : 'Could not update: ' + error.message, 'err'); return; }
+  loadMyMissions();
+}
+async function redeemMissionCode() {
+  const sb = getSB(), out = document.getElementById('ms-redeem-out');
+  const code = document.getElementById('ms-code').value.trim().toUpperCase();
+  if (!sb || code.length !== 6) { out.textContent = 'Codes are 6 letters/numbers.'; out.style.color = 'var(--mu)'; return; }
+  const { data, error } = await sb.from('mission_claims').select('code,redeemed_at,missions(title,reward,business_id)').eq('code', code).maybeSingle();
+  if (error || !data || data.missions?.business_id !== getBizId()) { out.textContent = 'No reward with that code for your business.'; out.style.color = '#FF6B6B'; return; }
+  if (data.redeemed_at) { out.textContent = `Already redeemed on ${new Date(data.redeemed_at).toLocaleString('en-ZA')}.`; out.style.color = '#FFC800'; return; }
+  const { data: upd, error: uErr } = await sb.from('mission_claims').update({ redeemed_at: new Date().toISOString() }).eq('code', code).is('redeemed_at', null).select('code');
+  if (uErr || !upd?.length) { out.textContent = 'Could not redeem — try again.'; out.style.color = '#FF6B6B'; return; }
+  out.textContent = `✓ Redeemed: ${data.missions.reward} (${data.missions.title})`; out.style.color = '#C6FF4A';
+  document.getElementById('ms-code').value = '';
+  loadMyMissions();
+}
+
 async function loadMyOffers() {
   const el = document.getElementById('my-offers-list');
   if (!el) return;
