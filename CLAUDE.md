@@ -257,6 +257,12 @@ A static `#vibe-chip-row` (5 pills: Party/Chill/Luxury/Social/Cultural) sits in 
 - One place identity: business id > event at a same-named listed business (< ~20 km) > the event's `venue_id` > the event. **Only the place's pin is stored, never the user's coordinates.** Rows are private (own-row SELECT, no client writes).
 - Client: `toggleExplore()` adds a 2D canvas `#explore-fog` right after the GL canvas (under the markers), redrawn on camera events only (`_FOG_EVENTS`, never `render`), with destination-out holes ~800 m around each visit. "% of <city> explored" = share of ~1 km cells with something on the map that are within 1 km of a visit (`_exploreStats`, grid-bucketed). Turned off when leaving the map tab.
 
+### Missions (🎯 in the Explored bar) — `db/missions.sql` (29 Nov 2026)
+- `missions`: business mission (`business_id` set; progress = your `place_visits.visits` there, 1–10) or Pulsefy mission (`business_id` null; places in `mission_places`, service-role only; progress = places visited since `starts_at`).
+- Businesses create/pause missions from Deals (`createMission`, `loadMyMissions`, `toggleMission`) — RLS: owner of the business only, column-limited grants. Pulsefy missions are inserted with the service role (no admin UI yet).
+- Claiming is server-side: `claim_mission(uuid)` (definer, auth.uid()) re-checks progress, `max_claims` and dates, and returns a 6-char code (same code on repeat). The business redeems it in Deals (`redeemMissionCode`: UPDATE `redeemed_at` only, owner-only policy, `redeemed_at is null`).
+- Map: `_loadMissions` / `_missionProgress` / `showMissionsPanel`; places still to visit get a gold ring on the fog canvas. Fog drawing culls by screen position (getBounds() is unreliable on the globe).
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
