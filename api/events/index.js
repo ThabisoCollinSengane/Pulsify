@@ -165,7 +165,7 @@ module.exports = async (req, res) => {
         if (geo) { venue_lat = geo.lat; venue_lon = geo.lon; location_confidence = 80; }
       }
 
-      if (b.image_url && !/^https?:\/\/[^"'<>\s]+$/.test(b.image_url)) return res.status(400).json({ error: 'Banner image must be a full web address starting with https://' });
+      if (b.image_url && !(typeof b.image_url === 'string' && /^https?:\/\/[^"'<>\s]+$/.test(b.image_url))) return res.status(400).json({ error: 'Banner image must be a full web address starting with https://' });
       const tiers = Array.isArray(b.tiers) && b.tiers.length
         ? b.tiers.map((t, i) => ({
             name: (t.name || 'General Admission').trim(),
@@ -224,7 +224,7 @@ module.exports = async (req, res) => {
       if (existing.organiser_id !== auth.user.id) return res.status(403).json({ error: 'Not your event' });
 
       const b = req.body || {};
-      if (b.image_url && !/^https?:\/\/[^"'<>\s]+$/.test(b.image_url)) return res.status(400).json({ error: 'Banner image must be a full web address starting with https://' });
+      if (b.image_url && !(typeof b.image_url === 'string' && /^https?:\/\/[^"'<>\s]+$/.test(b.image_url))) return res.status(400).json({ error: 'Banner image must be a full web address starting with https://' });
       const patch = {};
       const allowed = ['name', 'date_local', 'time_local', 'venue_name', 'venue_city', 'venue_province', 'image_url', 'genre', 'description'];
       for (const k of allowed) {

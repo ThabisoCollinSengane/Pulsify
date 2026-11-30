@@ -2376,7 +2376,7 @@ module.exports = async (req, res) => {
       } = req.body || {};
 
       if (!title) return res.status(400).json({ error: 'title is required' });
-      if ((image_url && !SAFE_URL.test(image_url)) || (external_url && !SAFE_URL.test(external_url)))
+      if ((image_url && !(typeof image_url === 'string' && SAFE_URL.test(image_url))) || (external_url && !(typeof external_url === 'string' && SAFE_URL.test(external_url))))
         return res.status(400).json({ error: 'Image and link must be full web addresses starting with https://' });
       if (!['featured_weekend','feed_inject','both'].includes(placement))
         return res.status(400).json({ error: 'placement must be featured_weekend, feed_inject, or both' });
@@ -2437,7 +2437,7 @@ module.exports = async (req, res) => {
       if (auth.profile.role !== 'admin' && existing.owner_id !== auth.user.id)
         return res.status(403).json({ error: 'Not your promotion' });
       for (const k of ['image_url', 'external_url'])
-        if (req.body?.[k] && !SAFE_URL.test(req.body[k])) return res.status(400).json({ error: 'Image and link must be full web addresses starting with https://' });
+        if (req.body?.[k] && !(typeof req.body[k] === 'string' && SAFE_URL.test(req.body[k]))) return res.status(400).json({ error: 'Image and link must be full web addresses starting with https://' });
       const allowed = ['title','organiser_name','venue_name','venue_city','date_local','time_local',
         'price_min','is_free','image_url','genre','external_url','city_targets','genre_targets',
         'placement','is_active','ends_at'];
