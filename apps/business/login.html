@@ -202,7 +202,7 @@ function redirectByRole() {
 
   if (role === 'organizer') {
     window.location.href = '/organizer';
-  } else if (role === 'business' || role === 'admin') {
+  } else if (role === 'business') {
     window.location.href = '/business';
   }
 }
@@ -270,7 +270,7 @@ async function doLogin() {
     const { profile, error: apiError } = await res.json();
     if (!res.ok) throw new Error(apiError || 'Failed to sync business profile.');
 
-    if (!['business', 'organizer', 'admin'].includes(profile.role)) {
+    if (!['business', 'organizer'].includes(profile.role)) {
       throw new Error('This is not a business or organizer account. Use the main sign in page.');
     }
 
@@ -313,18 +313,13 @@ async function doRegister() {
     if (!r.ok) {
       throw new Error(d.error || 'Registration failed');
     }
-    const token = d.session?.access_token;
-    if (token) {
-      localStorage.setItem('p_token', token);
-      const userPayload = { id: d.user.id, email, display_name: name, role: 'business' };
-      localStorage.setItem('p_user', JSON.stringify(userPayload));
-      const session = { id: d.user.id, email, name, type, city, province, phone, role: 'business' };
-      localStorage.setItem('biz_session', JSON.stringify(session));
-      showMsg('reg-msg', '✅ Account created! Redirecting…', 'ok');
-      setTimeout(() => window.location.href = '/business', 800);
-    } else {
-      throw new Error('No session token returned.');
-    }
+    // The API creates the account but returns no session — sign in with it now.
+    const { data: si, error: siErr } = await sb.auth.signInWithPassword({ email, password: pw });
+    if (siErr || !si?.session) throw new Error('Account created. Please sign in with your new email and password.');
+    localStorage.setItem('p_token', si.session.access_token);
+    localStorage.setItem('p_user', JSON.stringify({ id: si.user.id, email, display_name: name, role: 'business' }));
+    showMsg('reg-msg', '✅ Account created! Redirecting…', 'ok');
+    setTimeout(() => window.location.href = '/business', 800);
   } catch (e) {
     btn.textContent = 'Create Business Account';
     btn.disabled = false;

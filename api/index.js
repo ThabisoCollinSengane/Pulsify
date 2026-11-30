@@ -1283,7 +1283,7 @@ module.exports = async (req, res) => {
       const displayName = (b.display_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'Pulsefy User').slice(0, 80);
       const rawUsername = b.username || user.user_metadata?.username || '';
       const username = rawUsername.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 20) || `user_${user.id.slice(0, 8)}`;
-      const role = ['user', 'organizer', 'business'].includes(b.role) ? b.role : 'user';
+      const role = ['organizer', 'business'].includes(user.user_metadata?.role) ? user.user_metadata.role : 'user'; // sign-up choice, not the request body
       const genres = Array.isArray(b.genres) ? b.genres.slice(0, 10) : [];
 
       const { data: created } = await sb().from('profiles').insert({
@@ -1339,12 +1339,8 @@ module.exports = async (req, res) => {
       if (b.province)        updates.province                = b.province;
       if (b.avatar_url)      updates.avatar_url              = b.avatar_url;
       if (b.genres)          updates.genres                  = b.genres;
-      // Role: only the one-time signup choice user → organizer/business. Never admin — this
-      // update uses the service key, so the DB's own guard trigger doesn't apply here.
-      if (b.role && ['organizer', 'business'].includes(b.role)) {
-        const { data: cur } = await sb().from('profiles').select('role').eq('id', user.id).single();
-        if (!cur?.role || cur.role === 'user') updates.role = b.role;
-      }
+      // Role is never changed here: it's set once at sign-up (handle_new_user), so a fan
+      // account can't make itself an organizer or business.
       if (b.bank_name && !Object.hasOwn(SA_BANK_CODES, b.bank_name)) return res.status(400).json({ error: "Payouts can't be sent to that bank yet — choose one from the list" });
       if (b.bank_name)       updates.paystack_bank_name      = b.bank_name;
       if (b.account_number)  updates.paystack_account_number = String(b.account_number);
@@ -1925,6 +1921,10 @@ module.exports = async (req, res) => {
         // Non-blocking welcome email for new business accounts
         queueEmail('welcome', user.email, { display_name: bizName }).catch(() => {});
       } else if (!profile.role || profile.role === 'user') {
+        // Only a brand-new sign-up (e.g. Google on the business login) becomes a business.
+        // An existing fan account can never turn itself into a business account.
+        if (Date.now() - new Date(profile.created_at).getTime() > 3600000)
+          return res.status(403).json({ error: 'This is a fan account. Business dashboards need their own account — sign up for a business account with a different email.', code: 'FAN_ACCOUNT' });
         const { data: updatedProfile, error: updateError } = await supabase.from('profiles').update({ role: 'business' }).eq('id', user.id).select().single();
         if (updateError) throw updateError;
         profile = updatedProfile;
