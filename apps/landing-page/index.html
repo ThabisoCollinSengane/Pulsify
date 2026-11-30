@@ -1624,17 +1624,25 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
   </div>
 </div>
 
-<!-- ── ONBOARDING GUIDE ── -->
-<div id="ob-ov" style="display:none;position:fixed;inset:0;z-index:4000;background:rgba(0,0,0,.82);backdrop-filter:blur(14px);align-items:flex-end;justify-content:center">
-  <div id="ob-card" style="width:100%;max-width:480px;background:var(--surf);border:1px solid var(--border2);border-top-left-radius:24px;border-top-right-radius:24px;padding:18px 22px 28px;transform:translateY(100%);transition:transform .35s cubic-bezier(.32,.72,0,1);max-height:92vh;overflow-y:auto">
-    <div style="display:flex;justify-content:flex-end;margin-bottom:2px">
-      <button onclick="obClose()" style="background:none;border:none;color:var(--mu);font-size:.75rem;cursor:pointer;font-family:'Syne',sans-serif;font-weight:700;letter-spacing:.06em">Skip</button>
+<!-- ── FIRST-RUN TOUR — spotlights the real app, tab by tab (OB_STEPS) ── -->
+<style>#ob-next:focus:not(:focus-visible){outline:none}</style>
+<div id="ob-ov" style="display:none;position:fixed;inset:0;z-index:4000">
+  <div style="position:absolute;inset:0"></div>
+  <div id="ob-spot" style="position:fixed;left:50%;top:50%;width:0;height:0;border-radius:16px;box-shadow:0 0 0 200vmax rgba(8,3,22,.78);transition:left .35s ease,top .35s ease,width .35s ease,height .35s ease;pointer-events:none"></div>
+  <div id="ob-ring" style="position:fixed;display:none;border:2px solid var(--or);border-radius:16px;box-shadow:0 0 18px rgba(255,107,0,.55);transition:left .35s ease,top .35s ease,width .35s ease,height .35s ease;pointer-events:none"></div>
+  <div id="ob-tabring" style="position:fixed;display:none;border:2px solid var(--or);border-radius:14px;pointer-events:none"></div>
+  <div id="ob-card" role="dialog" aria-modal="true" aria-labelledby="ob-title" style="position:fixed;left:12px;right:12px;max-width:440px;margin:0 auto;background:var(--surf);border:1px solid var(--border2);border-radius:20px;padding:14px 18px 18px;box-shadow:0 18px 40px rgba(0,0,0,.5);opacity:0;transition:opacity .25s ease">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <span id="ob-count" style="font-size:.7rem;color:var(--mu);font-family:'Syne',sans-serif;font-weight:700;letter-spacing:.06em"></span>
+      <button onclick="obClose()" style="background:none;border:none;color:var(--mu2);font-size:.78rem;cursor:pointer;font-family:'Syne',sans-serif;font-weight:700;padding:8px 4px">Skip</button>
     </div>
-    <div id="ob-illust" style="margin:0 auto 14px;width:100%;display:flex;justify-content:center;align-items:center;min-height:140px"></div>
-    <div id="ob-title" style="font-family:'Syne',sans-serif;font-size:1.15rem;font-weight:800;text-align:center;margin-bottom:8px"></div>
-    <div id="ob-body" style="font-size:.84rem;color:var(--mu2);text-align:center;line-height:1.6;margin-bottom:18px"></div>
-    <div id="ob-dots" style="display:flex;justify-content:center;gap:5px;margin-bottom:18px"></div>
-    <button id="ob-next" onclick="obNext()" style="width:100%;padding:14px;background:linear-gradient(135deg,#B026FF,#CC4400);border:none;border-radius:50px;color:#fff;font-family:'Syne',sans-serif;font-size:.92rem;font-weight:700;cursor:pointer;transition:opacity .15s">Next</button>
+    <div id="ob-illust" style="display:none;justify-content:center;margin:0 0 8px;min-height:96px"></div>
+    <div id="ob-title" style="font-family:'Syne',sans-serif;font-size:1.05rem;font-weight:800;margin-bottom:6px"></div>
+    <div id="ob-body" style="font-size:.84rem;color:var(--mu2);line-height:1.55;margin-bottom:14px"></div>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div id="ob-dots" style="display:flex;gap:5px;flex:1"></div>
+      <button id="ob-next" onclick="obNext()" style="padding:12px 22px;background:linear-gradient(135deg,#B026FF,#CC4400);border:none;border-radius:50px;color:#fff;font-family:'Syne',sans-serif;font-size:.88rem;font-weight:700;cursor:pointer">Next</button>
+    </div>
   </div>
 </div>
 
@@ -2060,6 +2068,7 @@ function showTab(name, _noPush) {
 let _mapSplashShownAt = 0;
 function showMapSplash() {
   const mc = document.getElementById('mc'); if (!mc) return;
+  if (document.getElementById('ob-ov')?.style.display === 'block') return; // the first-run tour shows the map itself
   if (document.getElementById('map-splash')) return;
   const splash = document.createElement('div');
   splash.id = 'map-splash';
@@ -8188,6 +8197,13 @@ function copyLeadComment(handle) {
 
 /* ── Supabase session sync on load ── */
 async function initSupabaseSession() {
+  // Google sign-in that failed or took too long comes back to / as ?error=…
+  const _authErr = new URLSearchParams(location.search + '&' + location.hash.slice(1));
+  if (_authErr.get('error')) {
+    showToast(/expired/i.test(_authErr.get('error_description') || '')
+      ? 'Google sign-in timed out. Please try again.' : "Sign-in didn't finish. Please try again.", 'err');
+    history.replaceState(history.state, '', location.pathname);
+  }
   const sb = getSB();
   if (!sb) return;
   try {
@@ -9807,24 +9823,19 @@ async function doSquadCheckin(eventId) {
 }
 
 
-/* ── ONBOARDING GUIDE ── */
-const _obIll = {
-  welcome: `<div style="display:flex;flex-direction:column;align-items:center;gap:8px"><div style="position:relative;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,#FF5C00 0%,#FF2D78 60%,rgba(176,38,255,0) 100%);display:flex;align-items:center;justify-content:center"><div style="width:36px;height:36px;border-radius:50%;background:#FF5C00;box-shadow:0 0 22px #FF5C00,0 0 44px rgba(255,45,120,.7);animation:p 2s ease-in-out infinite"></div></div><div style="font-family:'Bebas Neue',sans-serif;font-size:1.9rem;letter-spacing:.06em;color:var(--tx)">PULSEFY</div><div style="font-size:.74rem;color:var(--mu)">Feel the Vibe 🇿🇦</div></div>`,
-  search: `<div style="width:100%;max-width:320px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px;background:var(--bg2);border:1.5px solid var(--or);border-radius:50px;padding:9px 14px;box-shadow:0 0 18px rgba(255,92,0,.35)"><span style="color:var(--or)">🔍</span><span style="color:var(--mu);font-size:.82rem;flex:1">Search events, venues, artists…</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;padding:0 4px"><span style="padding:5px 12px;border-radius:50px;background:rgba(255,92,0,.12);border:1px solid rgba(255,92,0,.3);color:var(--or);font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700">Amapiano</span><span style="padding:5px 12px;border-radius:50px;background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--mu);font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700">Gqom</span><span style="padding:5px 12px;border-radius:50px;background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--mu);font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700">Jazz</span><span style="padding:5px 12px;border-radius:50px;background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--mu);font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700">Free</span></div></div>`,
-  map: `<div style="width:220px;height:140px;border-radius:14px;background:linear-gradient(135deg,#0f3a5e 0%,#1a5c8c 50%,#0d4a2b 100%);border:1.5px solid var(--border2);position:relative;overflow:hidden"><div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0,rgba(255,255,255,.04) 1px,transparent 1px,transparent 22px),repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0,rgba(255,255,255,.04) 1px,transparent 1px,transparent 22px)"></div><div style="position:absolute;top:35px;left:50px;width:18px;height:18px;border-radius:50%;background:#FF5C00;border:2px solid #fff;box-shadow:0 0 14px #FF5C00"></div><div style="position:absolute;top:75px;left:130px;width:18px;height:18px;border-radius:50%;background:#B026FF;border:2px solid #fff;box-shadow:0 0 14px #B026FF"></div><div style="position:absolute;top:50px;left:160px;width:14px;height:14px;border-radius:50%;background:#00E5FF;border:2px solid #fff;box-shadow:0 0 10px #00E5FF"></div><div style="position:absolute;top:95px;left:70px;width:14px;height:14px;border-radius:50%;background:#C6FF4A;border:2px solid #fff;box-shadow:0 0 10px #C6FF4A"></div></div>`,
-  feed: `<div style="width:100%;max-width:280px;background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#B026FF,#FF5C00);display:flex;align-items:center;justify-content:center;font-size:.9rem">😎</div><div style="flex:1"><div style="font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700">Lerato M.</div><div style="font-size:.62rem;color:var(--mu)">2h ago · 🎉 At The Lookout</div></div></div><div style="width:100%;height:80px;border-radius:8px;background:linear-gradient(135deg,#FF5C00,#FF2D78,#B026FF);display:flex;align-items:center;justify-content:center;font-size:1.8rem;margin-bottom:8px">🎶</div><div style="display:flex;gap:14px;color:var(--mu);font-size:.72rem"><span>❤️ 12</span><span>💬 3</span><span style="color:var(--or)">📸 Live photo</span></div></div>`,
-  squad: `<div style="width:100%;max-width:280px;background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><div style="font-size:1.4rem">👥</div><div><div style="font-family:'Syne',sans-serif;font-size:.84rem;font-weight:800">Mzansi Crew</div><div style="font-size:.62rem;color:var(--mu)">4 members</div></div></div><div style="display:flex;gap:-4px;margin-bottom:10px"><div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#FF5C00,#FF2D78);border:2px solid var(--bg2);display:flex;align-items:center;justify-content:center;font-size:.7rem;margin-left:0">A</div><div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#B026FF,#00E5FF);border:2px solid var(--bg2);display:flex;align-items:center;justify-content:center;font-size:.7rem;margin-left:-8px">B</div><div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#C6FF4A,#FF5C00);border:2px solid var(--bg2);display:flex;align-items:center;justify-content:center;font-size:.7rem;margin-left:-8px;color:#000">C</div><div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#FF2D78,#B026FF);border:2px solid var(--bg2);display:flex;align-items:center;justify-content:center;font-size:.7rem;margin-left:-8px">D</div></div><div style="background:rgba(255,92,0,.08);border:1px solid rgba(255,92,0,.25);border-radius:10px;padding:7px 10px;display:flex;align-items:center;gap:8px"><div style="background:rgba(255,92,0,.15);border-radius:6px;padding:3px 7px;font-family:'Bebas Neue',sans-serif;font-size:1rem;color:var(--or);line-height:1">📅</div><div style="flex:1"><div style="font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700">Gents Vibing</div><div style="font-size:.6rem;color:var(--mu)">Sat · The Lookout · ✓ 3 going</div></div></div></div>`,
-  ticket: `<div style="width:100%;max-width:260px;background:linear-gradient(135deg,#0f0a1f,#1a0d2e);border:1px solid var(--border2);border-radius:14px;padding:14px;position:relative;overflow:hidden"><div style="position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#FF5C00,#FF2D78,#B026FF)"></div><div style="font-family:'Syne',sans-serif;font-size:.58rem;font-weight:700;letter-spacing:.14em;color:var(--or);text-transform:uppercase;margin-bottom:4px">🎟 Your Ticket</div><div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:800;margin-bottom:2px">Amapiano Lounge</div><div style="font-size:.66rem;color:var(--mu2);margin-bottom:10px">Sat 24 May · 20:00 · Durban</div><div style="display:flex;align-items:center;gap:10px;padding-top:10px;border-top:1px dashed var(--border2)"><div style="width:50px;height:50px;background:#fff;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:1.6rem">▦</div><div style="flex:1"><div style="font-size:.6rem;color:var(--mu);font-family:'Syne',sans-serif;font-weight:700;letter-spacing:.08em">SCAN AT DOOR</div><div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;color:var(--li);margin-top:2px">#PLS-2891</div></div></div></div>`,
-  profile: `<div style="width:100%;max-width:260px;background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:14px;text-align:center"><div style="width:60px;height:60px;border-radius:50%;background:linear-gradient(135deg,#B026FF,#FF5C00);margin:0 auto 8px;display:flex;align-items:center;justify-content:center;font-size:1.8rem;border:2.5px solid var(--bg)">😎</div><div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:800;margin-bottom:2px">Your Name</div><div style="font-size:.66rem;color:var(--mu);margin-bottom:8px">@yourhandle · Durban</div><div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap"><span style="padding:3px 9px;border-radius:50px;background:rgba(176,38,255,.12);border:1px solid rgba(176,38,255,.3);color:var(--pu);font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700">🎵 Amapiano</span><span style="padding:3px 9px;border-radius:50px;background:rgba(176,38,255,.12);border:1px solid rgba(176,38,255,.3);color:var(--pu);font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700">🎵 Gqom</span></div></div>`
-};
+/* ── FIRST-RUN TOUR ──
+   Walks through the real app: each step opens the real tab and spotlights the real
+   element, so new visitors see live events and pins, not mock-ups. `target` is a CSS
+   selector list (first visible match wins) or a function returning an element. */
 const OB_STEPS = [
-  { ill:'welcome', title:'Welcome to Pulsefy',  body:"South Africa's live event discovery platform. Let's show you around in 30 seconds." },
-  { ill:'search',  title:'Find Your Event',      body:"Search events, venues or artists — or filter by province and genre. Amapiano or Gqom, we've got you." },
-  { ill:'map',     title:"See What's Near You",  body:'Tap the 🗺 Map tab in the bottom nav. Events and venues appear as glowing pins on a live map of South Africa.' },
-  { ill:'feed',    title:'Share Your Experience',body:"Tap Feed (top-right) then the ✏️ button to post a photo from an event you're at. Your memory shows in the community feed." },
-  { ill:'squad',   title:'Squads — Go Together', body:'Tap the 👥 Friends tab to create a Squad. Plan outings, invite friends, set a date and RSVP — all in one place.' },
-  { ill:'ticket',  title:'Your Tickets & Saves', body:'Tap the 🎟 Bookings tab. Your event tickets and saved places live here — show the QR code at the door.' },
-  { ill:'profile', title:'Your Profile',         body:'Tap the 😊 Profile tab to add a photo, pick your genre preferences and follow organisers for personalised updates.' },
+  { title: 'Welcome to Pulsefy', body: "Events, places and your crew around South Africa, all in one app. Here's a quick look around the real thing.", mascot: true },
+  { tab: 'home', target: '.rd-srow', title: 'Search anything', body: 'Find events, venues or artists. Tap the pin to choose your city or province.' },
+  { tab: 'home', target: '#vibe-chip-row', title: 'Pick a vibe', body: 'Tonight, Free, This weekend, or a vibe like Party or Chill. The feed changes as you tap.' },
+  { tab: 'home', target: '#events-feed .fc', scroll: true, title: 'Tap any event', body: 'Each card opens the full details: date, venue, tickets and directions.' },
+  { tab: 'map', target: () => document.getElementById('map-city-jump')?.parentElement, title: 'The live map', body: "Every pin is a real event or place. Jump to your city, or see only what's on tonight or this weekend." },
+  { tab: 'discover', target: '#tab-discover [onclick="openLumiDiscovery()"]', title: 'Discover with Lumi', body: 'Ask Lumi, our assistant, for ideas like "a chill jazz spot in Joburg". Below it: places near you, squads and events by genre.' },
+  { tab: 'tickets', target: '#tab-tickets .stbs', title: 'Bookings', body: 'Your tickets, food orders and saved events and places. Show the ticket QR code at the door.' },
+  { tab: 'me', target: '#prof-out .fmb, #tab-me .mm-sec', title: 'Me', body: 'Your profile, friends, squads and settings. Sign in to post photos, follow organisers and join squads.' },
 ];
 // ── PWA launch chooser ──
 function checkLaunchPref() {
@@ -9860,28 +9871,88 @@ function continueInBrowser() {
   document.getElementById('launch-ov').style.display = 'none';
 }
 
-let _obIdx = 0;
+let _obIdx = 0, _obTimer = 0, _obLocWas = null;
 function startOnboarding() {
   if (localStorage.getItem('p_onboarded')) return;
   const ov = document.getElementById('ob-ov'); if (!ov) return;
-  if (ov.style.display === 'flex') return; // already showing — don't restart
+  if (ov.style.display === 'block') return; // already showing — don't restart
   _obIdx = 0;
-  ov.style.display = 'flex';
-  requestAnimationFrame(() => { document.getElementById('ob-card').style.transform = 'translateY(0)'; });
+  _obLocWas = _mapAutoLocateDone;
+  _mapAutoLocateDone = true;   // no location prompt while the tour opens the map
+  ov.style.display = 'block';
+  window.addEventListener('resize', _obPlace);
+  document.addEventListener('keydown', _obKey);
   _obRender();
+}
+function _obKey(e) { if (e.key === 'Escape') obClose(); }
+function _obTarget(t) {
+  if (!t) return null;
+  if (typeof t === 'function') return t();
+  for (const sel of t.split(',')) {
+    const el = document.querySelector(sel.trim());
+    if (el && el.getBoundingClientRect().height >= 24) return el;   // skip empty rows
+  }
+  return null;
 }
 function _obRender() {
   const s = OB_STEPS[_obIdx];
-  const illEl = document.getElementById('ob-illust');
-  if (illEl) illEl.innerHTML = _obIll[s.ill] || '';
+  const card = document.getElementById('ob-card');
+  card.style.opacity = '0';
+  if (s.tab && s.tab !== curTab) showTab(s.tab, true);
+  if (s.tab === 'home' && !s.scroll) document.getElementById('tab-home').scrollTop = 0;
+  const ill = document.getElementById('ob-illust');
+  ill.style.display = s.mascot ? 'flex' : 'none';
+  if (s.mascot && !ill._pm && window.PulseMascot) PulseMascot.mount(ill, { size: 96, mood: 'party' });
+  document.getElementById('ob-count').textContent = (_obIdx + 1) + ' of ' + OB_STEPS.length;
   document.getElementById('ob-title').textContent = s.title;
   document.getElementById('ob-body').textContent  = s.body;
-  document.getElementById('ob-next').textContent  = _obIdx === OB_STEPS.length - 1 ? "Let's Go!" : 'Next';
-  document.getElementById('ob-dots').innerHTML = OB_STEPS.map((_,i) =>
-    `<div style="width:${i===_obIdx?20:6}px;height:6px;border-radius:3px;background:${i===_obIdx?'var(--or)':'var(--border2)'};transition:all .25s"></div>`
+  document.getElementById('ob-next').textContent  = _obIdx === OB_STEPS.length - 1 ? "Let's go" : 'Next';
+  document.getElementById('ob-dots').innerHTML = OB_STEPS.map((_, i) =>
+    `<div style="width:${i === _obIdx ? 18 : 6}px;height:6px;border-radius:3px;background:${i === _obIdx ? 'var(--or)' : 'var(--border2)'};transition:all .25s"></div>`
   ).join('');
-  const card = document.getElementById('ob-card');
-  if (card) card.scrollTop = 0;
+  // Let the tab render (the map needs longer) before measuring the real element
+  clearTimeout(_obTimer);
+  _obTimer = setTimeout(() => {
+    const el = _obTarget(s.target);
+    if (el && s.scroll) el.scrollIntoView({ block: 'center' });
+    _obPlace();
+    card.style.opacity = '1';
+    document.getElementById('ob-next').focus({ preventScroll: true });
+  }, s.tab === 'map' ? 700 : s.tab ? 350 : 0);
+}
+function _obPlace() {
+  const ov = document.getElementById('ob-ov');
+  if (!ov || ov.style.display !== 'block') return;
+  const s = OB_STEPS[_obIdx];
+  const spot = document.getElementById('ob-spot'), ring = document.getElementById('ob-ring');
+  const tabRing = document.getElementById('ob-tabring'), card = document.getElementById('ob-card');
+  const el = _obTarget(s.target);
+  const navH = (document.querySelector('.bn')?.getBoundingClientRect().height) || 70;
+  let r = el ? el.getBoundingClientRect() : null;
+  if (r && (r.bottom < 0 || r.top > innerHeight)) r = null;
+  const pad = 6;
+  if (r) {
+    const L = Math.max(4, r.left - pad), R = Math.min(innerWidth - 4, r.right + pad);
+    const box = { left: L, top: r.top - pad, width: R - L, height: r.height + pad * 2 };
+    for (const k in box) { spot.style[k] = box[k] + 'px'; ring.style[k] = box[k] + 'px'; }
+    ring.style.display = 'block';
+  } else {
+    Object.assign(spot.style, { left: '50%', top: '50%', width: '0px', height: '0px' });
+    ring.style.display = 'none';
+  }
+  // Ring the bottom-nav tab this step is about
+  const nb = s.tab && document.querySelector(`.bn .bb[data-tab="${s.tab}"]`);
+  if (nb) {
+    const b = nb.getBoundingClientRect();
+    Object.assign(tabRing.style, { display: 'block', left: (b.left + 4) + 'px', top: (b.top + 4) + 'px', width: (b.width - 8) + 'px', height: (b.height - 8) + 'px' });
+  } else tabRing.style.display = 'none';
+  // Card sits above the nav, or at the top when the highlighted element is low on screen
+  const cardH = card.offsetHeight || 220;
+  const low = r && r.bottom + cardH + 24 > innerHeight - navH;
+  if (low) { card.style.top = 'calc(env(safe-area-inset-top, 0px) + 12px)'; card.style.bottom = 'auto'; }
+  else if (!r && !s.tab) { card.style.top = '50%'; card.style.bottom = 'auto'; card.style.transform = 'translateY(-50%)'; return; }
+  else { card.style.top = 'auto'; card.style.bottom = (navH + 12) + 'px'; }
+  card.style.transform = 'none';
 }
 function obNext() {
   _obIdx++;
@@ -9889,9 +9960,17 @@ function obNext() {
   _obRender();
 }
 function obClose() {
-  const card = document.getElementById('ob-card');
-  if (card) card.style.transform = 'translateY(100%)';
-  setTimeout(() => { const ov = document.getElementById('ob-ov'); if (ov) ov.style.display = 'none'; }, 350);
+  clearTimeout(_obTimer);
+  window.removeEventListener('resize', _obPlace);
+  document.removeEventListener('keydown', _obKey);
+  const ov = document.getElementById('ob-ov');
+  if (ov) ov.style.display = 'none';
+  // Give the location prompt back only if the tour never opened the map (its load
+  // handler could otherwise prompt right after the tour closes)
+  if (_obLocWas !== null && !mapInited) _mapAutoLocateDone = _obLocWas;
+  _obLocWas = null;
+  if (curTab !== 'home') showTab('home', true);
+  document.getElementById('tab-home').scrollTop = 0;
   localStorage.setItem('p_onboarded', '1');
 }
 

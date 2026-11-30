@@ -164,38 +164,33 @@ function selectType(t) {
   hideMsg();
 }
 
-function getRoleMismatchError(actualRole, selectedType) {
-  if (selectedType === 'user' && actualRole === 'user')           return null;
-  if (selectedType === 'organizer' && actualRole === 'organizer') return null;
-  if (selectedType === 'user' && actualRole === 'organizer')
-    return 'This is an <strong>Organizer</strong> account. Select the Organizer tab to sign in.';
-  if (selectedType === 'user' && actualRole === 'business')
-    return 'This is a <strong>Business</strong> account. <a href="#" onclick="selectType(\'business\');return false;" style="color:var(--or)">Use the Business tab \u2192</a>';
-  if (selectedType === 'organizer' && actualRole === 'user')
-    return 'No organizer account found for this email. <a href="/create-account" style="color:var(--or)">Sign up as an organizer \u2192</a>';
-  if (selectedType === 'organizer' && actualRole === 'business')
-    return 'This is a <strong>Business</strong> account. <a href="#" onclick="selectType(\'business\');return false;" style="color:var(--or)">Use the Business tab \u2192</a>';
-  return null;
-}
+
+// Google/Apple sign-in that failed or took too long comes back as ?error=…
+(function () {
+  const q = new URLSearchParams(location.search + '&' + location.hash.slice(1));
+  if (!q.get('error')) return;
+  const t = sessionStorage.getItem('p_acc_type');      // restore the tab first: selectType() hides messages
+  if (t) { selectType(t); sessionStorage.removeItem('p_acc_type'); }
+  showErr(/expired/i.test(q.get('error_description') || '')
+    ? 'Google sign-in took too long, so it timed out. Please tap Continue with Google again.'
+    : "Sign-in didn't finish. Please try again.");
+  history.replaceState(null, '', location.pathname);
+})();
 
 (async () => {
   const savedType = sessionStorage.getItem('p_acc_type');
   if (savedType) { selectType(savedType); sessionStorage.removeItem('p_acc_type'); }
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return;
-  const profile = await saveSession(session);
-  const mismatch = getRoleMismatchError(profile.role || 'user', _accType);
-  if (mismatch) { await sb.auth.signOut(); showErr(mismatch); return; }
+  await saveSession(session);
   _sessionHandled = true;
-  redirectByRole();
+  redirectByRole();   // the account's real type decides where it goes, whatever tab is selected
 })();
 
 sb.auth.onAuthStateChange(async (event, session) => {
   if (event === 'SIGNED_IN' && session && !_sessionHandled && !_signingIn) {
     _sessionHandled = true;
     const profile = await saveSession(session);
-    const mismatch = getRoleMismatchError(profile.role || 'user', _accType);
-    if (mismatch) { await sb.auth.signOut(); _sessionHandled = false; showErr(mismatch); return; }
     if (!maybeShowOnboarding(profile)) redirectByRole();
   }
 });
@@ -314,9 +309,7 @@ async function doSignIn() {
       return showErr('No account found with that email. <a href="/create-account" style="color:var(--or)">Sign up free \u2192</a>');
     return showErr('Sign-in failed: ' + msg);
   }
-  const profile = await saveSession(data.session);
-  const mismatch = getRoleMismatchError(profile.role || 'user', _accType);
-  if (mismatch) { setLoading(false); await sb.auth.signOut(); return showErr(mismatch); }
+  await saveSession(data.session);
   toast('\u2705 Welcome back!', 'ok');
   setTimeout(() => redirectByRole(), 800);
 }

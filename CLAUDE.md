@@ -312,6 +312,10 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 - Squads: `squads` INSERT/UPDATE, `squad_members` UPDATE and `squad_points` INSERT are API-only (service role). Clients may only join as `role='member'`. One check-in per squad/user/event (`squad_points_one_checkin`), and it needs a confirmed ticket. `db/squad_writes_server_only.sql`.
 - API: plan type must match the caller's role; page post types (`business_update`/`business_event`/`organizer`) only for that role; own-event announcements don't count toward the 5 free posts; `/squad-promos` business_id must be yours; tickets only for active + approved + not-past events; organisers never get buyer email/phone (`/booking/:ref`, `/validate-ticket`); comment/reaction `entity_type` allow-list (the app stores both `event(s)` and `businesses`).
 
+### First-run tour + sign-in (30 Nov 2026)
+- The welcome tour (`OB_STEPS`, `startOnboarding`/`_obRender`/`_obPlace`/`obClose` in index.html) opens the **real** tabs with `showTab(tab, true)` and spotlights real elements by selector — no mock-ups. If you rename/move a targeted element (`.rd-srow`, `#vibe-chip-row`, `#events-feed .fc`, `#map-city-jump`'s row, the Discover Lumi card, `#tab-tickets .stbs`, `#prof-out .fmb`), update its step. Missing targets fall back to no spotlight. The tour suppresses the map splash and the auto-locate prompt.
+- `/signin` never signs anyone out for picking the "wrong" Fan/Organizer/Business tab — the account's real role decides where it goes (`redirectByRole`). OAuth `?error=` returns (e.g. "OAuth state has expired") show a friendly message on `/signin` and `/`.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
