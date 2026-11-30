@@ -1469,26 +1469,28 @@ function openBizLocationSheet() {
 
 // ── Boot ─────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', async () => {
-  let s = localStorage.getItem('biz_session');
+  // Always check the signed-in account's real role in the database; a cached
+  // biz_session from localStorage alone never opens the dashboard.
+  const _cachedBiz = (() => { try { return JSON.parse(localStorage.getItem('biz_session') || 'null'); } catch(e) { return null; } })();
+  localStorage.removeItem('biz_session');
+  let s = null;
   let _sessionUser = null, _sessionRole = null;
-
-  // Bridge: if no biz_session but user has a live Supabase session, create one.
-  // Falls back to localStorage p_user role if RLS blocks the profile query.
-  if (!s) {
+  {
     try {
       const sb = getSB();
       const { data: { session } } = await sb.auth.getSession();
       if (session) {
         _sessionUser = session.user;
-        const { data: profile } = await sb.rpc('my_profile').single();
-        let role = profile?.role;
-        if (!role) {
-          // RLS blocked profile read — try localStorage p_user
-          try { role = JSON.parse(localStorage.getItem('p_user') || '{}').role; } catch(e) {}
+        const { data: profile, error: profErr } = await sb.rpc('my_profile').single();
+        if (profErr) {
+          document.body.innerHTML = '<div style="padding:40px 24px;text-align:center;font-family:sans-serif;color:var(--tx);background:var(--bg);min-height:100vh">Could not load your account. <a href="/business" style="color:var(--or)">Try again</a></div>';
+          return;
         }
+        const role = profile?.role;
         _sessionRole = role || null;
-        if (role && ['business','admin'].includes(role)) {
-          const bridged = {
+        if (role === 'business') {
+          // Keep the name/city/phone saved in this browser (Profile tab) when it's the same account
+          const bridged = _cachedBiz?.id === session.user.id ? { ..._cachedBiz, role } : {
             id: session.user.id, email: session.user.email,
             name: profile?.display_name || profile?.business_name || session.user.email?.split('@')[0] || 'Business',
             role, city: profile?.city || null,
@@ -1632,7 +1634,7 @@ function showNoBusinessAccountGate(user, role) {
         <p style="color:var(--mu);font-size:.9rem;line-height:1.5;margin-bottom:20px">
           You're signed in as <strong>${user.email || 'a user'}</strong> (${roleLabel}). The business dashboard is only available to accounts with the <strong>business</strong> role.
         </p>
-        <button onclick="createBusinessAccount()" style="width:100%;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;border:none;padding:13px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.88rem;font-weight:700;cursor:pointer;margin-bottom:10px">Create a business account</button>
+        <button onclick="doLogoutInline('/business/login')" style="width:100%;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;border:none;padding:13px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.88rem;font-weight:700;cursor:pointer;margin-bottom:10px">Sign out to create a business account</button>
         <button onclick="showTab('home')" style="width:100%;background:var(--surf2);border:1px solid var(--border2);border-radius:50px;padding:11px;font-family:'Syne',sans-serif;font-size:.82rem;color:var(--tx);cursor:pointer;margin-bottom:10px">← Back to Dashboard</button>
         <button onclick="doLogoutInline()" style="background:none;border:none;color:var(--mu);font-size:.78rem;font-family:'Syne',sans-serif;font-weight:700;cursor:pointer;padding:6px">Sign out</button>
       </div>
@@ -1652,10 +1654,10 @@ async function createBusinessAccount() {
     window.location.reload();
   } catch(e) { alert('Network error. Please try again.'); }
 }
-async function doLogoutInline() {
+async function doLogoutInline(dest) {
   try { const sb = getSB(); if (sb) await sb.auth.signOut(); } catch(e) {}
   ['biz_session','p_user','p_profile','p_token'].forEach(k => localStorage.removeItem(k));
-  window.location.href = '/signin';
+  window.location.href = dest || '/signin';
 }
 
 window.addEventListener('popstate', e => {
@@ -4016,7 +4018,7 @@ window.addEventListener('load', async () => {
       if (!session) return;
       // Only show Lumi to accounts this dashboard is for (the page shows a gate screen otherwise)
       const { data: prof } = await c.from('profiles').select('role').eq('id', session.user.id).single();
-      if (!['business', 'admin'].includes(prof?.role)) return;
+      if (prof?.role !== 'business') return;
       LumiPartner.init({
       role: 'business',
       userId: session.user.id,

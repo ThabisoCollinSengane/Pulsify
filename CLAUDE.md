@@ -301,6 +301,12 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 - Breach steps: `docs/data-breach-runbook.md`.
 - **Beta checkout block:** while `feature_flags.paystack_live` is off, every Buy/Checkout tap shows the beta notice and opens no form (`_betaCheckoutBlocked` in index.html, `showBetaBlock` in the menu pages); `/pickup-orders` returns 503 and the `pickup_orders` insert policy requires the flag. Turning the flag on opens tickets, orders and Premium together.
 
+### Account type is fixed at sign-up (30 Nov 2026 — `db/lock_account_roles.sql`)
+- `handle_new_user` sets `role` from sign-up metadata (`organizer`/`business`, else `user`). `guard_profile_write` blocks **every** client role change; only admins/service role can change it.
+- No API route may turn an existing fan into an organizer/business: `PATCH /auth/profile` ignores `role`, `POST /auth/profile` reads it from `user_metadata`, `ensure-business-profile` upgrades only accounts < 1 hour old (new Google sign-ups on /business/login), else 403 `FAN_ACCOUNT`.
+- Dashboards check the role from `my_profile()` only (never localStorage / cached `biz_session`): `/organizer` = `organizer`, `/business` = `business`. Admins use `/admin`. The Me tab shows a dashboard row only to that role.
+- "GrokDurban" had been given `admin` (not by the owner) → set back to `user`.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
