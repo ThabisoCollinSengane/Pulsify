@@ -217,7 +217,11 @@ select.inp option{background:#241652}
     <div class="sec-div">Terms</div>
     <div class="terms-row" id="trow" onclick="togTerms()">
       <div class="chkbox" id="tchk"></div>
-      <div class="terms-txt">I agree to the Pulsefy <a href="/terms" target="_blank" onclick="event.stopPropagation()">Terms of Service</a> and <a href="/terms" target="_blank" onclick="event.stopPropagation()">Privacy Policy</a>. I confirm I am at least 18 years or older.</div>
+      <div class="terms-txt">I agree to the Pulsefy <a href="/terms" target="_blank" onclick="event.stopPropagation()">Terms of Service</a> and <a href="/privacy" target="_blank" onclick="event.stopPropagation()">Privacy Policy</a>. I confirm I am at least 18 years or older.</div>
+    </div>
+    <div class="terms-row" id="mrow" onclick="togMkt()" style="margin-top:8px">
+      <div class="chkbox" id="mchk"></div>
+      <div class="terms-txt">Optional: send me Pulsefy news and offers by email. You can unsubscribe any time.</div>
     </div>
 
     <button class="btn-back" onclick="goStep1()">← Back</button>
@@ -305,6 +309,8 @@ function chkStr(v){
 
 function togChip(el,g){ var idx=genres.indexOf(g); if(idx>-1){genres.splice(idx,1);el.classList.remove('on');}else{genres.push(g);el.classList.add('on');} }
 
+var mktOn = false;
+function togMkt(){ mktOn=!mktOn; document.getElementById('mrow').classList.toggle('on',mktOn); document.getElementById('mchk').textContent=mktOn?'✓':''; }
 function togTerms(){ termsOn=!termsOn; document.getElementById('trow').classList.toggle('on',termsOn); document.getElementById('tchk').textContent=termsOn?'✓':''; }
 
 function showErr(m){ var e=document.getElementById('err'); e.innerHTML=m; e.classList.add('show'); document.getElementById('ok-msg').classList.remove('show'); }
@@ -427,7 +433,8 @@ async function doCreate() {
       options: {
         data: {
           full_name: fn, username: un, role, is_page: isOrg,
-          dob, phone, province: prov, city, genres
+          dob, phone, province: prov, city, genres,
+          marketing_opt_in: mktOn
         },
         emailRedirectTo: window.location.origin + '/'
       }

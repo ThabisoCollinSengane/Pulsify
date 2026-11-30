@@ -3,11 +3,17 @@ const crypto = require('crypto');
 const { sendOrderEmail, unsubToken } = require('../lib/email');
 const { queueEmail } = require('../lib/email-queue');
 const { rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA } = require('../lib/shared');
-const { syncTicketPurchase, syncBusinessRegistration } = require('../lib/hubspot');
+const { syncTicketPurchase, syncBusinessRegistration, deleteContact } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const { SA_BANK_CODES } = require('../lib/payouts');
 // Same shape as the DB checks on events/promotions URLs (db/safe_ids_and_urls.sql).
 const SAFE_URL = /^https?:\/\/[^"'<>\s]+$/;
+// POPIA/GDPR: a buyer only goes to the HubSpot CRM when they opted in to marketing.
+async function marketingConsent(userId) {
+  if (!userId) return false;
+  const { data } = await sb().from('profiles').select('marketing_opt_in').eq('id', userId).maybeSingle();
+  return data?.marketing_opt_in === true;
+}
 
 const SUPA_URL  = process.env.SUPABASE_URL  || 'https://cjzewfvtdayjgjdpdmln.supabase.co';
 const SUPA_ANON = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
@@ -971,7 +977,7 @@ module.exports = async (req, res) => {
       queueEmail('ticket', buyer_email, { buyer_name, event_name: ev.name, event_date: ev.date_local, venue_name: ev.venue_name, venue_city: ev.venue_city, booking_ref, tier_name: tier?.name || null, quantity: qty, total_paid, is_free: unit_price === 0, qr_data }).catch(() => {});
 
       // Sync to HubSpot CRM (awaited — Vercel freezes the function after the response)
-      await syncTicketPurchase({ buyerName: buyer_name, buyerEmail: buyer_email, buyerPhone: buyer_phone || null, eventName: ev.name, totalPaid: total_paid, bookingRef: booking_ref });
+      if (await marketingConsent(buyerId)) await syncTicketPurchase({ buyerName: buyer_name, buyerEmail: buyer_email, buyerPhone: buyer_phone || null, eventName: ev.name, totalPaid: total_paid, bookingRef: booking_ref });
 
       // Notify the buyer if they're a registered user
       const user_id = buyerId;
@@ -1150,7 +1156,7 @@ module.exports = async (req, res) => {
       queueEmail('ticket', confirmed.buyer_email, { buyer_name: confirmed.buyer_name, event_name: confirmed.events?.name, event_date: confirmed.events?.date_local, venue_name: confirmed.events?.venue_name, venue_city: confirmed.events?.venue_city, booking_ref: confirmed.booking_ref, tier_name: confirmed.ticket_tiers?.name, quantity: confirmed.quantity, total_paid: confirmed.total_paid, is_free: confirmed.unit_price === 0, qr_data: confirmed.qr_data }).catch(() => {});
 
       // Sync to HubSpot CRM (awaited — Vercel freezes the function after the response)
-      await syncTicketPurchase({ buyerName: confirmed.buyer_name, buyerEmail: confirmed.buyer_email, buyerPhone: null, eventName: confirmed.events?.name, totalPaid: confirmed.total_paid, bookingRef: confirmed.booking_ref });
+      if (await marketingConsent(confirmed.user_id)) await syncTicketPurchase({ buyerName: confirmed.buyer_name, buyerEmail: confirmed.buyer_email, buyerPhone: null, eventName: confirmed.events?.name, totalPaid: confirmed.total_paid, bookingRef: confirmed.booking_ref });
 
       if (confirmed.user_id) {
         await sb().from('notifications').insert({
@@ -2965,6 +2971,50 @@ module.exports = async (req, res) => {
       return res.status(200).json({ social_links: data.social_links });
     }
 
+    /* ─── GET /account/export ── POPIA s23 / GDPR art. 15+20: a copy of your own data ── */
+    if (url === '/account/export' && req.method === 'GET') {
+      if (rateLimited(req, res, { key: 'export', limit: 5, windowMs: 3600000 })) return;
+      const user = await verifyToken(tokenFrom(req));
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const id = user.id, db = sb();
+      const own = (table, col = 'user_id', cols = '*', limit = 5000) => db.from(table).select(cols).eq(col, id).limit(limit);
+      const parts = {
+        profile: db.from('profiles').select('*').eq('id', id).maybeSingle(),
+        tickets: own('bookings', 'user_id', 'booking_ref,event_id,buyer_name,buyer_email,buyer_phone,quantity,unit_price,commission,total_paid,status,checked_in,checked_in_at,created_at'),
+        payments: own('payments', 'user_id', 'reference,amount,currency,type,status,created_at,completed_at'),
+        pickup_orders: own('pickup_orders', 'user_id', 'order_ref,business_id,customer_name,customer_phone,items,notes,pickup_time,total,status,created_at'),
+        posts: own('posts'),
+        comments: own('comments'),
+        following: own('follows', 'follower_id', 'following_id,created_at'),
+        followers: own('follows', 'following_id', 'follower_id,created_at'),
+        saved: own('saved_items'),
+        events_going: own('event_attendances'),
+        event_likes: own('event_likes'),
+        reactions: own('reactions'),
+        places_visited: own('place_visits', 'user_id', 'place_type,place_id,name,city,visits,first_visited_at,last_visited_at'),
+        mission_rewards: own('mission_claims'),
+        squads: own('squad_members'),
+        squad_messages: own('squad_messages'),
+        notifications: own('notifications', 'user_id', '*', 1000),
+        location_requests: own('location_requests'),
+        verification_documents: own('kyc_documents', 'user_id', 'file_type,original_name,uploaded_at'),
+        events_organised: own('events', 'organiser_id', 'id,name,date_local,venue_name,venue_city,created_at'),
+        businesses_owned: own('businesses', 'owner_id', 'id,name,city,suburb,phone,email,created_at'),
+      };
+      const keys = Object.keys(parts);
+      const results = await Promise.all(keys.map(k => parts[k]));
+      const out = { exported_at: new Date().toISOString(), account_email: user.email, note: 'Your personal data held by Pulsefy. Questions: privacy@pulsefy.co.za' };
+      keys.forEach((k, i) => {
+        const { data, error } = results[i];
+        out[k] = error ? (error.code === '42P01' || error.code === 'PGRST205' ? [] : { error: 'could not load' }) : data;
+      });
+      // Keys and tokens aren't personal information and shouldn't sit in a downloaded file.
+      if (out.profile) for (const k of ['paystack_subaccount_code', 'paystack_recipient_code', 'referral_code']) delete out.profile[k];
+      res.setHeader('Content-Disposition', 'attachment; filename="pulsefy-my-data.json"');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json(out);
+    }
+
     /* ─── POST /account/delete ── anonymise own account (bookings/payments kept) ── */
     if (url === '/account/delete' && req.method === 'POST') {
       const user = await verifyToken(tokenFrom(req));
@@ -2985,6 +3035,7 @@ module.exports = async (req, res) => {
         ['squad_members', 'user_id'], ['squad_messages', 'user_id'], ['squad_plan_rsvps', 'user_id'],
         ['squad_invites', 'inviter_id', 'invitee_id'], ['squad_points', 'user_id'],
         ['notifications', 'user_id', 'from_user_id'],
+        ['place_visits', 'user_id'], ['place_visit_log', 'user_id'],
       ];
       // Remove stored files first (ID docs, face scan, avatar, cover) — best effort, logged.
       const [{ data: prof }, { data: kyc }] = await Promise.all([
@@ -3023,6 +3074,28 @@ module.exports = async (req, res) => {
         if (error && (error.code === '42P01' || error.code === 'PGRST205')) { console.warn('[account/delete] no table', table); continue; }
         if (error) { console.error('[account/delete]', table, error.message); return res.status(500).json({ error: 'Could not delete your account data — please try again' }); }
       }
+
+      // Records we must keep for tax/financial purposes (bookings, payments, orders) stay,
+      // but without the person's name and contact details. Ticket refs/QR stay valid.
+      const oldEmail = user.email;
+      const anon = [
+        db.from('bookings').update({ buyer_name: 'Deleted user', buyer_email: null, buyer_phone: null }).eq('user_id', id),
+        db.from('pickup_orders').update({ customer_name: 'Deleted user', customer_phone: null, notes: null }).eq('user_id', id),
+        db.from('payments').update({ metadata: {} }).eq('user_id', id),
+        // Personal mission rewards go; a squad's shared reward code stays for the other members.
+        db.from('mission_claims').delete().eq('user_id', id).is('squad_id', null),
+      ];
+      if (oldEmail) {
+        anon.push(db.from('siza_orders').update({ customer_name: 'Deleted user', customer_email: null, customer_phone: null }).ilike('customer_email', oldEmail));
+        anon.push(db.from('pending_emails').delete().ilike('recipient_email', oldEmail));
+      }
+      for (const { error } of await Promise.all(anon)) {
+        if (error && !(error.code === '42P01' || error.code === 'PGRST205')) {
+          console.error('[account/delete] anonymise', error.message);
+          return res.status(500).json({ error: 'Could not remove your details from past orders — please try again' });
+        }
+      }
+      if (oldEmail && !(await deleteContact(oldEmail))) console.error('[account/delete] hubspot contact not removed');
 
       const email = `deleted+${id}@deleted.pulsefy.invalid`;
       const { error: pErr } = await db.from('profiles').update({

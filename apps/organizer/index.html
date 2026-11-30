@@ -1081,6 +1081,7 @@ const ORG_FAQ = [
   { q: 'How do I set the map location for my event?', a: 'In the event form, tap <b>📍 Place the pin on the venue</b> and drag the pin onto the exact spot. If you skip it, Pulsefy tries to look the venue up; when it can\'t find the exact place, your event won\'t show on the map until you place the pin. You can move the pin later from <b>Edit</b>. 🗺️' },
   { q: 'What happens if I hit the post limit?', a: 'Free accounts get 5 posts per calendar month. When you reach it you\'ll see a prompt — tap Upgrade for Premium: unlimited posts and events that go live without admin review. Each Premium payment covers 30 days (no automatic debit). Your counter resets on the 1st of each month. 💎' },
   { q: 'How much does an Event Organiser subscription cost?', a: 'The Event Organiser plan is <b>R220/month</b>, and <b>new organiser accounts get it free for the first 3 months</b> — nothing is charged automatically when the free period ends. It gives you instant event publishing (no admin approval wait), unlimited posts and events, ticket sales with QR scanning at the door, and promotion tools. Each payment covers <b>30 days</b> and nothing is debited automatically — pay again to renew. 💎' },
+  { q: 'What attendee information can I see?', a: 'For your own events you see each buyer\'s <b>name</b>, how many tickets they bought and whether they\'ve checked in. Their email and phone number stay private (POPIA). Use attendee names only to run your event. Need to reach buyers about a change or cancellation? Email <a href="mailto:support@pulsefy.co.za" style="color:var(--or)">support@pulsefy.co.za</a> and we\'ll contact them. See our <a href="/privacy" target="_blank" style="color:var(--or)">Privacy Policy</a>. 🔒' },
   { q: 'When do I get paid for ticket sales?', a: 'Add your bank account under <b>⚙️ Settings → Payout Account</b>. You receive the <b>full ticket price</b> — buyers pay Pulsefy\'s 8% booking fee on top. Ticket money is held until your event has taken place, then released to your bank account <b>2 business days after the event</b>. 💳' },
 ];
 function renderOrgFAQ() {
@@ -2927,7 +2928,7 @@ async function loadLumiOrders() {
     if (!uid) { el.innerHTML = '<div class="empty" style="padding:24px;text-align:center;color:var(--mu)">Not signed in</div>'; return; }
     const { data, error } = await sb
       .from('siza_orders')
-      .select('id,event_id,customer_name,customer_email,customer_phone,quantity,total_cents,state,created_at,events!inner(name,organiser_id)')
+      .select('id,event_id,customer_name,quantity,total_cents,state,created_at,events!inner(name,organiser_id)')
       .eq('events.organiser_id', uid)
       .order('created_at', { ascending: false })
       .limit(60);
@@ -2951,7 +2952,7 @@ async function loadLumiOrders() {
             <div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${x(evName)}</div>
             <div style="font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;color:${sc};text-transform:uppercase;flex-shrink:0">${o.state}</div>
           </div>
-          <div style="font-size:.78rem;color:var(--mu2);margin-bottom:4px">${x(o.customer_name || '—')} · ${x(o.customer_email || '—')}</div>
+          <div style="font-size:.78rem;color:var(--mu2);margin-bottom:4px">${x(o.customer_name || '—')}</div>
           <div style="display:flex;gap:16px;font-size:.72rem;color:var(--mu)">
             <span>🎟 ${o.quantity || 1}×</span>
             <span>💰 ${amt}</span>

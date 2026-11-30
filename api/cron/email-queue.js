@@ -3,6 +3,7 @@ const {
   sendTicketEmail, sendPaymentConfirmEmail, sendWelcomeEmail,
   sendVerifApprovedEmail, sendVerifRejectedEmail,
 } = require('../../lib/email');
+const { runRetention } = require('../../lib/retention');
 
 const MAX_ATTEMPTS = 3;
 const BATCH_SIZE   = 50;
@@ -71,5 +72,10 @@ module.exports = async (req, res) => {
     }
   }
 
-  return res.status(200).json({ processed: rows?.length || 0, sent, failed });
+  // Daily personal-data clean-up (POPIA/GDPR retention) — after sending, so it never delays mail.
+  let retention = null;
+  try { retention = await runRetention(sba); }
+  catch (e) { console.error('[email-queue] retention failed:', e.message); retention = { error: e.message }; }
+
+  return res.status(200).json({ processed: rows?.length || 0, sent, failed, retention });
 };

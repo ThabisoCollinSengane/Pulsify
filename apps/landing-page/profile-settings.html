@@ -137,7 +137,9 @@ textarea.inp{resize:none;height:78px;line-height:1.5}
 
     <div class="menu">
       <a class="mrow" href="mailto:support@pulsefy.co.za?subject=Pulsefy%20help"><span class="mico">💬</span><span class="mtxt"><span class="mtitle">Help &amp; support</span><span class="msub">support@pulsefy.co.za</span></span><span class="mchev" aria-hidden="true">›</span></a>
-      <a class="mrow" href="/terms"><span class="mico">📄</span><span class="mtxt"><span class="mtitle">Terms &amp; privacy policy</span></span><span class="mchev" aria-hidden="true">›</span></a>
+      <button class="mrow" type="button" onclick="downloadMyData(this)"><span class="mico">📦</span><span class="mtxt"><span class="mtitle">Download my data</span><span class="msub">A copy of everything Pulsefy holds about you</span></span><span class="mchev" aria-hidden="true">›</span></button>
+      <a class="mrow" href="/privacy"><span class="mico">🛡️</span><span class="mtxt"><span class="mtitle">Privacy policy</span><span class="msub">What we collect, why, and your rights</span></span><span class="mchev" aria-hidden="true">›</span></a>
+      <a class="mrow" href="/terms"><span class="mico">📄</span><span class="mtxt"><span class="mtitle">Terms of service</span></span><span class="mchev" aria-hidden="true">›</span></a>
     </div>
 
     <button class="out-btn" type="button" onclick="logout()">Log out</button>
@@ -523,7 +525,7 @@ async function changePassword() {
   else showToast('Check your email for a reset link', 'ok');
 }
 async function deleteAccount() {
-  const typed = prompt('Delete your account?\n\nYour profile, posts, comments and follows are removed. Ticket records are kept for the organiser. This cannot be undone.\n\nType DELETE to confirm.');
+  const typed = prompt('Delete your account?\n\nYour profile, posts, comments, follows, photos and visits are removed. Ticket and payment records are kept for tax purposes, without your name or contact details. This cannot be undone.\n\nType DELETE to confirm.');
   if (typed === null) return;
   if (typed.trim() !== 'DELETE') { showToast('Type DELETE to confirm', 'err'); return; }
   const { data: { session } } = await sb.auth.getSession();
@@ -535,6 +537,22 @@ async function deleteAccount() {
   } catch (e) { showToast('Network error — try again', 'err'); return; }
   try { await sb.auth.signOut({ scope: 'local' }); } catch (_) {}
   localStorage.clear(); window.location.href = '/signin';
+}
+async function downloadMyData(btn) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { window.location.href = '/signin'; return; }
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/account/export', { headers: { Authorization: 'Bearer ' + session.access_token } });
+    if (!r.ok) { const b = await r.json().catch(() => ({})); showToast(b.error || 'Could not prepare your data', 'err'); return; }
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = 'pulsefy-my-data.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast('Your data is downloading', 'ok');
+  } catch (e) { showToast('Network error — try again', 'err'); }
+  finally { btn.disabled = false; }
 }
 function showToast(msg, type = '') { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast ' + type + ' show'; clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3500); }
 
