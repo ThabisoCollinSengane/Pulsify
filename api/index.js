@@ -137,6 +137,12 @@ function haverBox(lat, lon, km) {
 // The user's coordinates are only used for this check — never stored.
 const PHOTO_RADIUS_M = 150;
 
+// Tickets only for live, approved events that haven't passed (SA date)
+function ticketsOnSale(ev) {
+  const todaySA = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+  return ev.is_active !== false && ev.approved === true && (!ev.date_local || String(ev.date_local) >= todaySA);
+}
+
 // Exempt only roles that are backed by something real: users can set their own role
 // to business/organizer, so require an owned listing / at least one event.
 async function postsFromAnywhere(userId, role) {
@@ -719,24 +725,29 @@ module.exports = async (req, res) => {
       const user  = await verifyToken(token);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-      const { caption, image_url, post_type } = req.body || {};
+      const { caption, image_url } = req.body || {};
       let { event_id, event_name } = req.body || {};
       if (!caption && !image_url) return res.status(400).json({ error: 'caption or image_url required' });
 
-      // Monthly post limit: free organizers/businesses get 5 posts/month during beta
       const { data: poster } = await sb().from('profiles').select('role,subscription_type').eq('id', user.id).single();
-      if (poster?.subscription_type === 'free' && ['organizer', 'business'].includes(poster?.role)) {
-        const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
-        const { count } = await sb().from('posts').select('id', { count: 'exact', head: true })
-          .eq('user_id', user.id).gte('created_at', monthStart.toISOString());
-        if (count >= 5) return res.status(403).json({ error: 'POST_LIMIT_REACHED', limit: 5, used: count, message: "You've used all 5 free posts this month. Upgrade to Premium for unlimited posts." });
-      }
+      // Page post types only for that account type (they notify every follower)
+      const PAGE_TYPES = { business_update: 'business', business_event: 'business', organizer: 'organizer' };
+      const post_type = PAGE_TYPES[req.body?.post_type] && PAGE_TYPES[req.body.post_type] === poster?.role ? req.body.post_type : 'attended_photo';
 
       // An organiser/business announcing their OWN event may post its flyer from anywhere
       let ownEvent = null;
       if (event_id) {
         const { data: ev } = await sb().from('events').select('name,organiser_id').eq('id', event_id).maybeSingle();
         if (ev && ev.organiser_id === user.id) { ownEvent = ev; event_name = ev.name; }
+      }
+
+      // Monthly post limit: free organizers/businesses get 5 posts/month during beta
+      // (announcing your own event doesn't count against it)
+      if (!ownEvent && poster?.subscription_type === 'free' && ['organizer', 'business'].includes(poster?.role)) {
+        const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
+        const { count } = await sb().from('posts').select('id', { count: 'exact', head: true })
+          .eq('user_id', user.id).gte('created_at', monthStart.toISOString());
+        if (count >= 5) return res.status(403).json({ error: 'POST_LIMIT_REACHED', limit: 5, used: count, message: "You've used all 5 free posts this month. Upgrade to Premium for unlimited posts." });
       }
 
       // Photo posts from regular users: must be at a listed venue / event right now
@@ -754,7 +765,7 @@ module.exports = async (req, res) => {
       const { data: post, error } = await sb().from('posts').insert({
         user_id: user.id, caption: caption || null, image_url: image_url || null,
         event_id: event_id || null, event_name: event_name || null,
-        post_type: post_type || 'attended_photo', visibility: 'public',
+        post_type, visibility: 'public',
       }).select().single();
 
       if (error) return res.status(400).json({ error: error.message });
@@ -931,12 +942,13 @@ module.exports = async (req, res) => {
       const { event_id, tier_id, buyer_name, buyer_email, buyer_phone } = v;
 
       const [{ data: ev }, { data: tier }, { count: paidTiers }] = await Promise.all([
-        sb().from('events').select('name,date_local,venue_name,venue_city,commission_rate,is_free,price_min').eq('id', event_id).single(),
+        sb().from('events').select('name,date_local,venue_name,venue_city,commission_rate,is_free,price_min,is_active,approved').eq('id', event_id).single(),
         tier_id ? sb().from('ticket_tiers').select('*').eq('id', tier_id).eq('event_id', event_id).single() : { data: null },
         sb().from('ticket_tiers').select('id', { count: 'exact', head: true }).eq('event_id', event_id).gt('price', 0),
       ]);
 
       if (!ev) return res.status(404).json({ error: 'Event not found' });
+      if (!ticketsOnSale(ev)) return res.status(409).json({ error: "Tickets aren't available for this event." });
       if (tier_id && !tier) return res.status(400).json({ error: 'Ticket type not found for this event' });
 
       const qty         = v.quantity;
@@ -1027,12 +1039,13 @@ module.exports = async (req, res) => {
       const uid = initToken ? (await verifyToken(initToken).catch(() => null))?.id || null : null;
 
       const [{ data: ev }, { data: tier }] = await Promise.all([
-        sb().from('events').select('id,name,date_local,time_local,venue_name,venue_city,organiser_id').eq('id', event_id).single(),
+        sb().from('events').select('id,name,date_local,time_local,venue_name,venue_city,organiser_id,is_active,approved').eq('id', event_id).single(),
         // Scoped to this event: a cheap tier from another event must not price this one.
         tier_id ? sb().from('ticket_tiers').select('*').eq('id', tier_id).eq('event_id', event_id).single() : { data: null },
       ]);
 
       if (!ev) return res.status(404).json({ error: 'Event not found' });
+      if (!ticketsOnSale(ev)) return res.status(409).json({ error: "Tickets aren't available for this event." });
       if (!tier) return res.status(400).json({ error: 'Choose a ticket type' });
 
       const qty        = v.quantity;
@@ -1256,7 +1269,6 @@ module.exports = async (req, res) => {
         success:     true,
         booking_ref: booking.booking_ref,
         buyer_name:  booking.buyer_name,
-        buyer_email: booking.buyer_email,
         quantity:    booking.quantity,
         tier_name:   booking.ticket_tiers?.name  || null,
         event_name:  booking.events?.name        || null,
@@ -1332,13 +1344,17 @@ module.exports = async (req, res) => {
 
       const b = req.body || {};
       const updates = {};
-      if (b.display_name)    updates.display_name            = b.display_name;
-      if (b.username)        updates.username                = b.username;
-      if (b.bio)             updates.bio                     = b.bio;
-      if (b.city)            updates.city                    = b.city;
-      if (b.province)        updates.province                = b.province;
+      if (b.username && !/^[A-Za-z0-9_.]{1,30}$/.test(String(b.username)))
+        return res.status(400).json({ error: 'Usernames can only use letters, numbers, _ and .' });
+      if (b.avatar_url && (typeof b.avatar_url !== 'string' || !SAFE_URL.test(b.avatar_url)))
+        return res.status(400).json({ error: 'Photo must be a web link' });
+      if (b.display_name)    updates.display_name            = String(b.display_name).slice(0, 80);
+      if (b.username)        updates.username                = String(b.username);
+      if (b.bio)             updates.bio                     = String(b.bio).slice(0, 300);
+      if (b.city)            updates.city                    = String(b.city).slice(0, 80);
+      if (b.province)        updates.province                = String(b.province).slice(0, 80);
       if (b.avatar_url)      updates.avatar_url              = b.avatar_url;
-      if (b.genres)          updates.genres                  = b.genres;
+      if (Array.isArray(b.genres)) updates.genres            = b.genres.slice(0, 10).map(g => String(g).slice(0, 40));
       // Role is never changed here: it's set once at sign-up (handle_new_user), so a fan
       // account can't make itself an organizer or business.
       if (b.bank_name && !Object.hasOwn(SA_BANK_CODES, b.bank_name)) return res.status(400).json({ error: "Payouts can't be sent to that bank yet — choose one from the list" });
@@ -1351,6 +1367,7 @@ module.exports = async (req, res) => {
       if (!Object.keys(updates).length) return res.status(400).json({ error: 'No fields to update' });
 
       const { data: updated, error: upErr } = await sb().from('profiles').update(updates).eq('id', user.id).select().single();
+      if (upErr?.code === '23505') return res.status(409).json({ error: 'That username is taken' });
       if (upErr) return res.status(500).json({ error: upErr.message });
 
       // Auto-create or refresh Paystack subaccount
@@ -1575,6 +1592,7 @@ module.exports = async (req, res) => {
 
       const { entity_type, entity_id, type = 'like' } = req.body || {};
       if (!entity_type || !entity_id) return res.status(400).json({ error: 'entity_type and entity_id required' });
+      if (!['post', 'comment', 'event', 'events', 'business', 'businesses'].includes(entity_type)) return res.status(400).json({ error: 'Invalid entity_type' });
       if (entity_type === 'post' && !(await canSeePost(entity_id, user.id))) return res.status(404).json({ error: 'Post not found' });
 
       const userClient = sbAs(token);
@@ -1761,6 +1779,12 @@ module.exports = async (req, res) => {
       const text = (body ?? content ?? '').trim();
       if (!entity_id || !text) return res.status(400).json({ error: 'entity_id and body/content required' });
       if (text.length > 500) return res.status(400).json({ error: 'comment too long (max 500)' });
+      if (!['post', 'event', 'events', 'business', 'businesses'].includes(entity_type)) return res.status(400).json({ error: 'Invalid entity_type' });
+      if (parent_id) {
+        const { data: parent } = await sb().from('comments').select('entity_id,entity_type').eq('id', parent_id).maybeSingle();
+        if (!parent || String(parent.entity_id) !== String(entity_id) || parent.entity_type !== entity_type)
+          return res.status(400).json({ error: 'Reply must be on the same post' });
+      }
 
       if (entity_type === 'post') {
         const block = await postCommentBlock(entity_id, user.id);
@@ -3294,6 +3318,10 @@ module.exports = async (req, res) => {
               valid_from, valid_to, image_url,
               business_id, linked_menu_item_ids } = req.body || {};
       if (!title || !venue_name) return res.status(400).json({ error: 'title and venue_name are required' });
+      if (business_id && role !== 'admin') {
+        const { data: ownBiz } = await sb().from('businesses').select('id').eq('id', business_id).eq('owner_id', auth.user.id).maybeSingle();
+        if (!ownBiz) return res.status(403).json({ error: 'You can only add deals to your own business.' });
+      }
       const safeLinkedIds = Array.isArray(linked_menu_item_ids)
         ? linked_menu_item_ids.filter(id => /^[0-9a-f-]{36}$/i.test(id))
         : [];

@@ -307,6 +307,11 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 - Dashboards check the role from `my_profile()` only (never localStorage / cached `biz_session`): `/organizer` = `organizer`, `/business` = `business`. Admins use `/admin`. The Me tab shows a dashboard row only to that role.
 - "GrokDurban" had been given `admin` (not by the owner) → set back to `user`.
 
+### Security sweep (30 Nov 2026) — keep these true
+- Ranking/engagement numbers are never client-writable: `guard_event_write` (hype_score, like/comment/share/attendance counts), `guard_post_photo_write` (post like/comment/repost counts, user_id), `guard_deal_write` (`deals.is_featured`). Triggers run nested, so `is_client_call()` lets them through.
+- Squads: `squads` INSERT/UPDATE, `squad_members` UPDATE and `squad_points` INSERT are API-only (service role). Clients may only join as `role='member'`. One check-in per squad/user/event (`squad_points_one_checkin`), and it needs a confirmed ticket. `db/squad_writes_server_only.sql`.
+- API: plan type must match the caller's role; page post types (`business_update`/`business_event`/`organizer`) only for that role; own-event announcements don't count toward the 5 free posts; `/squad-promos` business_id must be yours; tickets only for active + approved + not-past events; organisers never get buyer email/phone (`/booking/:ref`, `/validate-ticket`); comment/reaction `entity_type` allow-list (the app stores both `event(s)` and `businesses`).
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 

@@ -40,6 +40,10 @@ module.exports = async (req, res) => {
       if (!data) return res.status(404).json({ error: 'Booking not found' });
       const allowed = data.user_id === auth.user.id || data.events?.organiser_id === auth.user.id || auth.profile.role === 'admin';
       if (!allowed) return res.status(404).json({ error: 'Booking not found' });
+      // Organisers see the ticket, not the buyer's contact details (POPIA — see /privacy)
+      if (data.user_id !== auth.user.id && auth.profile.role !== 'admin') {
+        delete data.buyer_email; delete data.buyer_phone; delete data.qr_data; delete data.qr_token;
+      }
       return res.status(200).json({ booking: data });
     }
 
@@ -135,6 +139,8 @@ module.exports = async (req, res) => {
       const user  = await verifyToken(token);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
+      const { data: cur } = await sb().from('profiles').select('verif_status').eq('id', user.id).single();
+      if (cur?.verif_status === 'approved') return res.status(409).json({ error: 'You are already verified.' });
       const body = req.body || {};
       const { face_scan_url, id_doc_url, ...rest } = body;
       const updatePayload = {
@@ -190,6 +196,9 @@ module.exports = async (req, res) => {
       if (!pv) return;
       if (!await flagEnabled('paystack_live')) return res.status(503).json({ error: 'PAYMENTS_NOT_LIVE', message: "Payments aren't live yet. Pulsefy is in beta, so no real payments are taken. Tickets and subscriptions will open once payments go live." });
       const { type, email } = pv;
+      // Each account type pays its own plan (a business could otherwise pick the cheaper organiser plan)
+      if (type !== 'subscription_' + profile.role)
+        return res.status(403).json({ error: 'This plan is not for your account type.' });
       // The price is set here, never by the browser (a client amount let anyone buy premium for R1).
       const amount = SUBSCRIPTION_PRICES_KOBO[type];
       const entity_id = req.body?.entity_id || null;

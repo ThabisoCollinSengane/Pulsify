@@ -748,6 +748,10 @@ ${text.slice(0, 4000)}`;
       }
       const qtyN = parseInt(quantity, 10);
       if (!Number.isInteger(qtyN) || qtyN < 1 || qtyN > 10) return res.status(400).json({ error: 'quantity must be 1 to 10' });
+      // Only for live, approved events that have Lumi switched on
+      const { data: sizaEv } = await sb().from('events').select('id').eq('id', eventId)
+        .eq('siza_enabled', true).eq('approved', true).eq('is_active', true).maybeSingle();
+      if (!sizaEv) return res.status(404).json({ error: "Tickets aren't available for this event." });
 
       // Load ticket price from knowledge base
       const { data: priceItem } = await sb().from('event_siza_knowledge')
