@@ -746,6 +746,8 @@ ${text.slice(0, 4000)}`;
       if (!eventId || !customerEmail || !quantity) {
         return res.status(400).json({ error: 'eventId, customerEmail and quantity required' });
       }
+      const qtyN = parseInt(quantity, 10);
+      if (!Number.isInteger(qtyN) || qtyN < 1 || qtyN > 10) return res.status(400).json({ error: 'quantity must be 1 to 10' });
 
       // Load ticket price from knowledge base
       const { data: priceItem } = await sb().from('event_siza_knowledge')
