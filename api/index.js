@@ -6,6 +6,8 @@ const { rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flag
 const { syncTicketPurchase, syncBusinessRegistration } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const { SA_BANK_CODES } = require('../lib/payouts');
+// Same shape as the DB checks on events/promotions URLs (db/safe_ids_and_urls.sql).
+const SAFE_URL = /^https?:\/\/[^"'<>\s]+$/;
 
 const SUPA_URL  = process.env.SUPABASE_URL  || 'https://cjzewfvtdayjgjdpdmln.supabase.co';
 const SUPA_ANON = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
@@ -2374,6 +2376,8 @@ module.exports = async (req, res) => {
       } = req.body || {};
 
       if (!title) return res.status(400).json({ error: 'title is required' });
+      if ((image_url && !SAFE_URL.test(image_url)) || (external_url && !SAFE_URL.test(external_url)))
+        return res.status(400).json({ error: 'Image and link must be full web addresses starting with https://' });
       if (!['featured_weekend','feed_inject','both'].includes(placement))
         return res.status(400).json({ error: 'placement must be featured_weekend, feed_inject, or both' });
 
@@ -2428,10 +2432,12 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
       const promoId = promoOwnMatch[1];
-      const { data: existing } = await sb().from('promotions').select('owner_id').eq('id', promoId).single();
+      const { data: existing } = await sb().from('promotions').select('*').eq('id', promoId).single();
       if (!existing) return res.status(404).json({ error: 'Promotion not found' });
       if (auth.profile.role !== 'admin' && existing.owner_id !== auth.user.id)
         return res.status(403).json({ error: 'Not your promotion' });
+      for (const k of ['image_url', 'external_url'])
+        if (req.body?.[k] && !SAFE_URL.test(req.body[k])) return res.status(400).json({ error: 'Image and link must be full web addresses starting with https://' });
       const allowed = ['title','organiser_name','venue_name','venue_city','date_local','time_local',
         'price_min','is_free','image_url','genre','external_url','city_targets','genre_targets',
         'placement','is_active','ends_at'];
@@ -2443,7 +2449,7 @@ module.exports = async (req, res) => {
         if (updates.is_active === true) return res.status(403).json({ error: 'Promotions go live after review' });
         delete updates.ends_at;
         // Changing what an approved promo shows (text, image, link) sends it back for review.
-        if (Object.keys(updates).some(k => k !== 'is_active')) updates.is_active = false;
+        if (Object.keys(updates).some(k => k !== 'is_active' && JSON.stringify(updates[k]) !== JSON.stringify(existing[k]))) updates.is_active = false;
       }
       if (!Object.keys(updates).length) return res.status(400).json({ error: 'No valid fields to update' });
       const { data, error } = await sb().from('promotions').update(updates).eq('id', promoId).select().single();
@@ -3085,8 +3091,8 @@ module.exports = async (req, res) => {
     if (url === '/pickup-orders' && req.method === 'POST') {
       // Sends a notification + an email to a caller-supplied address — cap per IP.
       if (rateLimited(req, res, { key: 'pickup', limit: 10, windowMs: 600000 })) return;
-      const { business_id, customer_name, customer_phone, customer_email, items, notes, pickup_time } = req.body || {};
-      let total = req.body?.total;
+      const { business_id, customer_name, customer_phone, customer_email, notes, pickup_time } = req.body || {};
+      let { items } = req.body || {};
       if (!business_id || !customer_name || !customer_phone || !Array.isArray(items) || !items.length)
         return res.status(400).json({ error: 'business_id, customer_name, customer_phone, items required' });
       if (items.length > 50) return res.status(400).json({ error: 'Too many items' });
@@ -3095,12 +3101,14 @@ module.exports = async (req, res) => {
       // Price every line from this business's menu — never trust the client's prices or total.
       const itemIds = items.map(i => i && i.id).filter(Boolean).map(String);
       const { data: menu } = itemIds.length === items.length
-        ? await sb().from('menu_items').select('id,price').eq('business_id', business_id).in('id', itemIds)
+        ? await sb().from('menu_items').select('id,name,price').eq('business_id', business_id).eq('is_available', true).in('id', itemIds)
         : { data: [] };
-      const priceOf = Object.fromEntries((menu || []).map(m => [String(m.id), +m.price || 0]));
-      if (!items.every(i => i && String(i.id) in priceOf))
+      const menuOf = Object.fromEntries((menu || []).map(m => [String(m.id), m]));
+      if (!items.every(i => i && String(i.id) in menuOf))
         return res.status(400).json({ error: 'Some items are no longer on the menu — refresh and try again' });
-      total = items.reduce((sum, i) => sum + priceOf[String(i.id)] * Math.min(Math.max(parseInt(i.qty, 10) || 1, 1), 50), 0);
+      // Store the lines as the menu says, not as the client sent them.
+      items = items.map(i => { const m = menuOf[String(i.id)]; return { id: m.id, name: m.name, price: +m.price || 0, qty: Math.min(Math.max(parseInt(i.qty, 10) || 1, 1), 50) }; });
+      const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
       const order_ref = 'ORD-' + crypto.randomBytes(5).toString('hex').toUpperCase(); // unguessable: /pickup-order-status is public
       // capture user_id if the caller is authenticated
       let placing_user_id = null, placing_user_email = null;
@@ -3140,6 +3148,7 @@ module.exports = async (req, res) => {
     /* ─── GET /pickup-order-status/:ref ─────────────────── */
     const orderStatusRef = url.match(/^\/pickup-order-status\/([^/]+)$/)?.[1];
     if (orderStatusRef && req.method === 'GET') {
+      if (rateLimited(req, res, { key: 'order-status', limit: 60, windowMs: 600000 })) return;
       const { data, error } = await sb().from('pickup_orders')
         .select('order_ref,status,customer_name,items,total,pickup_time,created_at,business_id')
         .eq('order_ref', orderStatusRef).maybeSingle();

@@ -40,7 +40,7 @@ module.exports = async (req, res) => {
         await sb().from('squads').delete().eq('id', squad.id);
         return res.status(500).json({ error: 'Failed to add creator as member: ' + memErr.message });
       }
-      return res.status(201).json({ squad });
+      return res.status(201).json({ squad: { ...squad, member_count: 1 } }); // row was read before the creator's member row
     }
 
     // GET /squads/leaderboard — top squads by total_points
@@ -101,8 +101,7 @@ module.exports = async (req, res) => {
       await sb().from('squad_invites').delete().eq('id', inviteId);
       const { error } = await sb().from('squad_members').insert({ squad_id: invite.squad_id, user_id: auth.user.id, role: 'member' });
       if (error && !error.message.includes('duplicate')) return res.status(400).json({ error: error.message });
-      const { data: squad } = await sb().from('squads').select('member_count').eq('id', invite.squad_id).single();
-      await sb().from('squads').update({ member_count: (squad?.member_count || 1) + 1 }).eq('id', invite.squad_id);
+      // member_count is kept by the trg_squad_member_count trigger on squad_members.
       return res.status(200).json({ ok: true });
     }
 
@@ -218,7 +217,6 @@ module.exports = async (req, res) => {
       if (!squad.is_public) return res.status(403).json({ error: 'Squad is private' });
       const { error } = await sbAs(token).from('squad_members').insert({ squad_id: squadId, user_id: auth.user.id, role: 'member' });
       if (error) return res.status(400).json({ error: error.message });
-      await sb().from('squads').update({ member_count: squad.member_count + 1 }).eq('id', squadId);
       return res.status(200).json({ ok: true });
     }
 
@@ -228,14 +226,14 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
       const squadId = squadActionMatch[1];
-      const { data: squad } = await sb().from('squads').select('id, member_count, creator_id').eq('id', squadId).single();
+      const { data: squad } = await sb().from('squads').select('id, creator_id').eq('id', squadId).single();
       if (!squad) return res.status(404).json({ error: 'Squad not found' });
       await sbAs(token).from('squad_members').delete().eq('squad_id', squadId).eq('user_id', auth.user.id);
-      const newCount = Math.max(0, squad.member_count - 1);
-      if (newCount === 0) {
+      // Count real members (the trigger keeps member_count; don't adjust it here too).
+      const { count: newCount, error: cntErr } = await sb().from('squad_members').select('user_id', { count: 'exact', head: true }).eq('squad_id', squadId);
+      if (!cntErr && newCount === 0) {
         await sb().from('squads').delete().eq('id', squadId);
       } else {
-        await sb().from('squads').update({ member_count: newCount }).eq('id', squadId);
         if (squad.creator_id === auth.user.id) {
           const { data: nextAdmin } = await sb().from('squad_members').select('user_id').eq('squad_id', squadId).limit(1).single();
           if (nextAdmin) await sb().from('squad_members').update({ role: 'admin' }).eq('squad_id', squadId).eq('user_id', nextAdmin.user_id);
