@@ -6,6 +6,8 @@ const { rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flag
 const { syncTicketPurchase, syncBusinessRegistration } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const { SA_BANK_CODES } = require('../lib/payouts');
+// Same shape as the DB checks on events/promotions URLs (db/safe_ids_and_urls.sql).
+const SAFE_URL = /^https?:\/\/[^"'<>\s]+$/;
 
 const SUPA_URL  = process.env.SUPABASE_URL  || 'https://cjzewfvtdayjgjdpdmln.supabase.co';
 const SUPA_ANON = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
@@ -908,6 +910,8 @@ module.exports = async (req, res) => {
 
     /* ─── POST /ticket/purchase ───────────────────────────── */
     if (url === '/ticket/purchase' && req.method === 'POST') {
+      // No sign-in needed and it emails the buyer — keep it to a few per IP.
+      if (rateLimited(req, res, { key: 'free-ticket', limit: 10, windowMs: 600000 })) return;
       const v = validate(req, res, {
         event_id:    { required: true, maxLen: 64 },
         tier_id:     { maxLen: 64 },
@@ -2372,6 +2376,8 @@ module.exports = async (req, res) => {
       } = req.body || {};
 
       if (!title) return res.status(400).json({ error: 'title is required' });
+      if ((image_url && !(typeof image_url === 'string' && SAFE_URL.test(image_url))) || (external_url && !(typeof external_url === 'string' && SAFE_URL.test(external_url))))
+        return res.status(400).json({ error: 'Image and link must be full web addresses starting with https://' });
       if (!['featured_weekend','feed_inject','both'].includes(placement))
         return res.status(400).json({ error: 'placement must be featured_weekend, feed_inject, or both' });
 
@@ -2426,10 +2432,12 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
       const promoId = promoOwnMatch[1];
-      const { data: existing } = await sb().from('promotions').select('owner_id').eq('id', promoId).single();
+      const { data: existing } = await sb().from('promotions').select('*').eq('id', promoId).single();
       if (!existing) return res.status(404).json({ error: 'Promotion not found' });
       if (auth.profile.role !== 'admin' && existing.owner_id !== auth.user.id)
         return res.status(403).json({ error: 'Not your promotion' });
+      for (const k of ['image_url', 'external_url'])
+        if (req.body?.[k] && !(typeof req.body[k] === 'string' && SAFE_URL.test(req.body[k]))) return res.status(400).json({ error: 'Image and link must be full web addresses starting with https://' });
       const allowed = ['title','organiser_name','venue_name','venue_city','date_local','time_local',
         'price_min','is_free','image_url','genre','external_url','city_targets','genre_targets',
         'placement','is_active','ends_at'];
@@ -2440,6 +2448,8 @@ module.exports = async (req, res) => {
       if (!canPublish) {
         if (updates.is_active === true) return res.status(403).json({ error: 'Promotions go live after review' });
         delete updates.ends_at;
+        // Changing what an approved promo shows (text, image, link) sends it back for review.
+        if (Object.keys(updates).some(k => k !== 'is_active' && JSON.stringify(updates[k]) !== JSON.stringify(existing[k]))) updates.is_active = false;
       }
       if (!Object.keys(updates).length) return res.status(400).json({ error: 'No valid fields to update' });
       const { data, error } = await sb().from('promotions').update(updates).eq('id', promoId).select().single();
@@ -3063,112 +3073,6 @@ module.exports = async (req, res) => {
       });
     }
 
-    /* ─── POST /payments/initiate ─────────────────────────── */
-    if (url === '/payments/initiate' && req.method === 'POST') {
-      const auth = await authUser(req);
-      if (!auth) return res.status(401).json({ error: 'Unauthorized' });
-      const { user, profile } = auth;
-      const { type, entity_id, amount, email } = req.body || {};
-      if (!type || !amount || !email) return res.status(400).json({ error: 'type, amount, and email required' });
-      if (!await flagEnabled('paystack_live')) return res.status(503).json({ error: 'PAYMENTS_NOT_LIVE', message: "Payments aren't live yet. Pulsefy is in beta, so no real payments are taken. Tickets and subscriptions will open once payments go live." });
-      if (!['ticket','subscription_organizer','subscription_business','promotion'].includes(type))
-        return res.status(400).json({ error: 'Invalid payment type' });
-      if (!Number.isInteger(amount) || amount < 1) return res.status(400).json({ error: 'amount must be a positive integer in cents' });
-
-      const psRes = await fetch('https://api.paystack.co/transaction/initialize', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${process.env.PAYSTACK_SECRET_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, amount, currency: 'ZAR', metadata: { user_id: user.id, type, entity_id: entity_id || null, display_name: profile.display_name } }),
-      });
-      if (!psRes.ok) { const b = await psRes.json().catch(() => ({})); return res.status(502).json({ error: b.message || 'Paystack error' }); }
-      const psData = await psRes.json();
-      if (!psData.status) return res.status(502).json({ error: psData.message || 'Paystack error' });
-
-      const { reference, authorization_url } = psData.data;
-      const { error: dbErr } = await sb().from('payments').insert({
-        user_id: user.id, reference, amount, currency: 'ZAR', type,
-        entity_id: entity_id || null, status: 'pending', metadata: { email },
-      });
-      if (dbErr) return res.status(400).json({ error: dbErr.message });
-      return res.status(200).json({ reference, authorization_url });
-    }
-
-    /* ─── GET /payments/verify ────────────────────────────── */
-    if (url === '/payments/verify' && req.method === 'GET') {
-      const auth = await authUser(req);
-      if (!auth) return res.status(401).json({ error: 'Unauthorized' });
-      const { user, profile } = auth;
-      const ref = q.ref || '';
-      if (!ref) return res.status(400).json({ error: 'ref query parameter required' });
-
-      const { data: payment } = await sb().from('payments').select('*').eq('reference', ref).eq('user_id', user.id).single();
-      if (!payment) return res.status(404).json({ error: 'Payment not found' });
-      if (payment.status === 'success') return res.status(200).json({ success: true, payment });
-
-      const psRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(ref)}`, {
-        headers: { 'Authorization': `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
-      });
-      if (!psRes.ok) { const b = await psRes.json().catch(() => ({})); return res.status(502).json({ error: b.message || 'Paystack verify error' }); }
-      const psData = await psRes.json();
-      const newStatus = psData.data?.status === 'success' ? 'success' : 'failed';
-      const now = new Date().toISOString();
-
-      const { data: updated } = await sb().from('payments')
-        .update({ status: newStatus, completed_at: now, metadata: { ...payment.metadata, paystack: psData.data } })
-        .eq('id', payment.id).select().single();
-
-      if (newStatus === 'success') {
-        if (['subscription_organizer','subscription_business'].includes(payment.type)) {
-          await sb().from('profiles').update({ subscription_type: 'premium' }).eq('id', user.id);
-        }
-        await sb().from('notifications').insert({
-          user_id: user.id, type: 'payment', from_user_id: user.id, from_display_name: 'Pulsefy',
-          entity_id: payment.id, entity_type: 'payment',
-          message: `Payment of R${(payment.amount / 100).toFixed(2)} confirmed ✅`,
-        });
-        await logAdminAction(user.id, profile.display_name || user.email, 'payment_success', payment.id,
-          `${payment.type} — R${(payment.amount / 100).toFixed(2)}`, { reference: ref });
-        const userEmail = profile.email || user.email;
-        if (userEmail) queueEmail('payment_confirm', userEmail, { display_name: profile.display_name, amount: payment.amount, payment_type: payment.type }).catch(() => {});
-      }
-      return res.status(200).json({ success: newStatus === 'success', payment: updated });
-    }
-
-    /* ─── POST /payments/webhook ──────────────────────────── */
-    if (url === '/payments/webhook' && req.method === 'POST') {
-      const sig  = req.headers['x-paystack-signature'] || '';
-      const hash = crypto.createHmac('sha512', process.env.PAYSTACK_SECRET_KEY || '')
-        .update(JSON.stringify(req.body)).digest('hex');
-      if (sig !== hash) return res.status(401).json({ error: 'Invalid signature' });
-      res.status(200).json({ received: true });
-
-      if (req.body?.event === 'charge.success') {
-        const ref  = req.body.data?.reference;
-        const meta = req.body.data?.metadata || {};
-        if (!ref) return;
-        const { data: payment } = await sb().from('payments').select('*').eq('reference', ref).maybeSingle();
-        if (!payment || payment.status === 'success') return;
-        const now = new Date().toISOString();
-        await sb().from('payments').update({
-          status: 'success', completed_at: now, metadata: { ...payment.metadata, paystack: req.body.data },
-        }).eq('id', payment.id);
-
-        if (['subscription_organizer','subscription_business'].includes(payment.type)) {
-          await sb().from('profiles').update({ subscription_type: 'premium' }).eq('id', payment.user_id);
-        }
-        await sb().from('notifications').insert({
-          user_id: payment.user_id, type: 'payment', from_user_id: payment.user_id, from_display_name: 'Pulsefy',
-          entity_id: payment.id, entity_type: 'payment',
-          message: `Payment of R${(payment.amount / 100).toFixed(2)} confirmed ✅`,
-        });
-        await logAdminAction(payment.user_id, meta.display_name || 'User', 'payment_success', payment.id,
-          `${payment.type} — R${(payment.amount / 100).toFixed(2)}`, { reference: ref });
-        const { data: prof } = await sb().from('profiles').select('email,display_name').eq('id', payment.user_id).single();
-        if (prof?.email) queueEmail('payment_confirm', prof.email, { display_name: prof.display_name, amount: payment.amount, payment_type: payment.type }).catch(() => {});
-      }
-      return;
-    }
-
     /* ─── GET /businesses/:id/menu ──────────────────────── */
     const menuBizId = url.match(/^\/businesses\/([^/]+)\/menu$/)?.[1];
     if (menuBizId && req.method === 'GET') {
@@ -3187,21 +3091,25 @@ module.exports = async (req, res) => {
     if (url === '/pickup-orders' && req.method === 'POST') {
       // Sends a notification + an email to a caller-supplied address — cap per IP.
       if (rateLimited(req, res, { key: 'pickup', limit: 10, windowMs: 600000 })) return;
-      const { business_id, customer_name, customer_phone, customer_email, items, notes, pickup_time } = req.body || {};
-      let total = req.body?.total;
+      const { business_id, customer_name, customer_phone, customer_email, notes, pickup_time } = req.body || {};
+      let { items } = req.body || {};
       if (!business_id || !customer_name || !customer_phone || !Array.isArray(items) || !items.length)
         return res.status(400).json({ error: 'business_id, customer_name, customer_phone, items required' });
-      // Re-price from the menu when every cart line matches this business's menu
-      // (same rule as the price_pickup_order DB trigger, which skips service-role inserts).
+      if (items.length > 50) return res.status(400).json({ error: 'Too many items' });
+      const { data: bizRow } = await sb().from('businesses').select('id').eq('id', business_id).maybeSingle();
+      if (!bizRow) return res.status(404).json({ error: 'Business not found' });
+      // Price every line from this business's menu — never trust the client's prices or total.
       const itemIds = items.map(i => i && i.id).filter(Boolean).map(String);
-      if (itemIds.length === items.length) {
-        const { data: menu } = await sb().from('menu_items').select('id,price')
-          .eq('business_id', business_id).in('id', itemIds);
-        const priceOf = Object.fromEntries((menu || []).map(m => [String(m.id), +m.price || 0]));
-        if (items.every(i => String(i.id) in priceOf))
-          total = items.reduce((sum, i) => sum + priceOf[String(i.id)] * Math.max(parseInt(i.qty, 10) || 1, 1), 0);
-      }
-      const order_ref = `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+      const { data: menu } = itemIds.length === items.length
+        ? await sb().from('menu_items').select('id,name,price').eq('business_id', business_id).eq('is_available', true).in('id', itemIds)
+        : { data: [] };
+      const menuOf = Object.fromEntries((menu || []).map(m => [String(m.id), m]));
+      if (!items.every(i => i && String(i.id) in menuOf))
+        return res.status(400).json({ error: 'Some items are no longer on the menu — refresh and try again' });
+      // Store the lines as the menu says, not as the client sent them.
+      items = items.map(i => { const m = menuOf[String(i.id)]; return { id: m.id, name: m.name, price: +m.price || 0, qty: Math.min(Math.max(parseInt(i.qty, 10) || 1, 1), 50) }; });
+      const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+      const order_ref = 'ORD-' + crypto.randomBytes(5).toString('hex').toUpperCase(); // unguessable: /pickup-order-status is public
       // capture user_id if the caller is authenticated
       let placing_user_id = null, placing_user_email = null;
       const placingToken = tokenFrom(req);
@@ -3240,6 +3148,7 @@ module.exports = async (req, res) => {
     /* ─── GET /pickup-order-status/:ref ─────────────────── */
     const orderStatusRef = url.match(/^\/pickup-order-status\/([^/]+)$/)?.[1];
     if (orderStatusRef && req.method === 'GET') {
+      if (rateLimited(req, res, { key: 'order-status', limit: 60, windowMs: 600000 })) return;
       const { data, error } = await sb().from('pickup_orders')
         .select('order_ref,status,customer_name,items,total,pickup_time,created_at,business_id')
         .eq('order_ref', orderStatusRef).maybeSingle();
@@ -3391,11 +3300,19 @@ module.exports = async (req, res) => {
       const latN = parseFloat(lat), lonN = parseFloat(lon);
       if (latN < -35 || latN > -22 || lonN < 16 || lonN > 33)
         return res.status(400).json({ error: 'Coordinates must be within South Africa (lat −35 to −22, lon 16 to 33)' });
+      // Only the owner of the business/event may ask to move its pin.
+      if (!['business', 'event'].includes(entity_type)) return res.status(400).json({ error: 'entity_type must be business or event' });
+      const { data: ent } = entity_type === 'business'
+        ? await sb().from('businesses').select('owner_id').eq('id', entity_id).maybeSingle()
+        : await sb().from('events').select('owner_id:organiser_id').eq('id', entity_id).maybeSingle();
+      if (!ent) return res.status(404).json({ error: 'Not found' });
+      if (ent.owner_id !== auth.user.id && auth.profile.role !== 'admin') return res.status(403).json({ error: 'Not yours' });
       const userSb = sbAs(req.headers.authorization?.replace('Bearer ', ''));
-      // Cancel any existing pending request for this entity so there's only one at a time
-      await userSb.from('location_requests')
+      // Cancel this user's earlier pending request for this entity so there's only one at a time
+      const { error: supErr } = await sb().from('location_requests')
         .update({ status: 'rejected', notes: 'Superseded by new request' })
-        .eq('entity_id', entity_id).eq('entity_type', entity_type).eq('status', 'pending');
+        .eq('entity_id', entity_id).eq('entity_type', entity_type).eq('status', 'pending').eq('user_id', auth.user.id);
+      if (supErr) console.error('[location-request] supersede failed:', supErr.message);
       const { data, error } = await userSb.from('location_requests')
         .insert({ entity_type, entity_id, entity_name: entity_name || null, user_id: auth.user.id, lat: latN, lon: lonN })
         .select().single();

@@ -323,7 +323,8 @@ async function placeOrder() {
 
   const items    = Object.entries(CART).map(([id,qty]) => { const m=MENU.find(i=>i.id===id); return m?{id,name:m.name,price:m.price,qty}:null; }).filter(Boolean);
   const total    = +cartTotal().toFixed(2);
-  const orderRef = 'ORD-' + Date.now().toString(36).toUpperCase();
+  // Random, not time-based: the order-status page is public, so refs must not be guessable.
+  const orderRef = 'ORD-' + Array.from(crypto.getRandomValues(new Uint8Array(5)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 
   const { error } = await sb.from('pickup_orders').insert({
     order_ref:     orderRef,

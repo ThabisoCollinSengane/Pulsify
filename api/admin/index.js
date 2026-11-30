@@ -1,4 +1,11 @@
 const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA } = require('../../lib/shared');
+// Scraped/typed image links: fix protocol-relative ones, drop anything the events URL check
+// (db/safe_ids_and_urls.sql) would reject instead of failing the whole save.
+const cleanImg = u => {
+  if (typeof u !== 'string' || !u.trim()) return null;
+  u = u.trim().replace(/^\/\//, 'https://').replace(/ /g, '%20');
+  return /^https?:\/\/[^"'<>\s]+$/.test(u) ? u : null;
+};
 const { upsertContact, pushLead, hubspotStatus } = require('../../lib/hubspot');
 const { sendLeadEmail, sendMarketingEmail, sendEventApprovedEmail, sendEventRejectedEmail, sendClaimLinkEmail, EMAIL_CONFIGURED } = require('../../lib/email');
 const { queueEmail } = require('../../lib/email-queue');
@@ -273,7 +280,7 @@ module.exports = async (req, res) => {
           venue_name: le.venue_name || null, venue_city: venueCity,
           venue_address: le.venue_address || null,
           venue_lat: geo?.lat ?? null, venue_lon: geo?.lon ?? null, location_confidence: geo ? 80 : 0,
-          image_url: le.image_url || null, is_free: le.is_free || false,
+          image_url: cleanImg(le.image_url), is_free: le.is_free || false,
           price_min: le.price_min || null, external_url: le.source_url || null,
           hype_score: 65, is_active: true, is_frontline: false,
           like_count: 0, comment_count: 0, approved: true,
@@ -1236,7 +1243,7 @@ module.exports = async (req, res) => {
       const { data, error } = await sb().from('events').insert({
         id, organiser_id: auth.user.id, name: b.name, date_local: b.date_local, time_local: b.time_local || null,
         venue_name: b.venue_name, venue_city: b.venue_city, venue_lat: lat, venue_lon: lon, location_confidence: 50,
-        genre: b.genre || 'other', description: b.description || null, image_url: b.image_url || null,
+        genre: b.genre || 'other', description: b.description || null, image_url: cleanImg(b.image_url),
         price_min: b.price_min != null && b.price_min !== '' ? Number(b.price_min) : null, is_free: !!b.is_free,
         organiser_name: b.organiser_name || 'Pulsefy', source: 'admin', is_active: true, approved: true,
       }).select().single();

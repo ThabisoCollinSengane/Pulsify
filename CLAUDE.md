@@ -284,6 +284,14 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 - Organisers get the full ticket price; the 8% commission is added on top for the buyer. Pickup orders are pay-on-collection.
 - Client notification inserts: only to yourself, or `order_ready` from the business that owns that pickup order (`db/notifications_insert_scoped.sql`).
 
+### Loophole sweep (30 Nov 2026)
+- DB CHECKs (`db/safe_ids_and_urls.sql`): `events.id` ^[A-Za-z0-9_.:-]{1,120}$; event/promo image and promo link must be `http(s)://` with no quotes/brackets/spaces. APIs return a friendly 400 first (`SAFE_URL`); admin lead/add-event clean image links (`cleanImg`).
+- Landing Discover card escapes `image_url` and uses `jsStr(ev.id)`; `x()` does NOT escape `'` — use `jsStr()` for anything inside an inline JS string.
+- Promo edits by non-trusted owners that change a value send it back to review.
+- `/location-request` only for the owner of the business/event. `/ticket/purchase` and `/pickup-order-status` are rate-limited. Pickup orders store lines priced from `menu_items` (available only). Order refs are random.
+- `squads.member_count` is kept ONLY by `trg_squad_member_count` (default 0) — never adjust it in the API (it was doubled).
+- Removed the dead `/payments/*` copy from api/index.js. `CRON_SECRET` must be set in Vercel (without it, cron routes trust the user agent).
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
