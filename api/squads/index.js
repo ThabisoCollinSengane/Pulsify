@@ -69,7 +69,16 @@ module.exports = async (req, res) => {
         .eq('user_id', auth.user.id)
         .single();
       if (!membership) return res.status(403).json({ error: 'Not a squad member' });
-      await userClient.from('squad_points').insert({ squad_id, user_id: auth.user.id, activity_type: 'squad_checkin', points: 20, event_id: event_id || null });
+      // Points only for an event you have a confirmed ticket for, once per event per squad
+      if (!event_id) return res.status(400).json({ error: 'event_id required' });
+      const { count: tix } = await sb().from('bookings').select('id', { count: 'exact', head: true })
+        .eq('user_id', auth.user.id).eq('event_id', event_id).eq('status', 'confirmed');
+      if (!tix) return res.status(403).json({ error: 'You need a ticket for this event to check in.' });
+      const { count: done } = await sb().from('squad_points').select('id', { count: 'exact', head: true })
+        .eq('squad_id', squad_id).eq('user_id', auth.user.id).eq('event_id', event_id).eq('activity_type', 'squad_checkin');
+      if (done) return res.status(409).json({ error: 'Already checked in with this squad for this event.' });
+      const { error: ptsErr } = await sb().from('squad_points').insert({ squad_id, user_id: auth.user.id, activity_type: 'squad_checkin', points: 20, event_id });
+      if (ptsErr) return res.status(ptsErr.code === '23505' ? 409 : 400).json({ error: ptsErr.code === '23505' ? 'Already checked in with this squad for this event.' : ptsErr.message });
       await userClient.from('squad_activity').insert({ squad_id, user_id: auth.user.id, activity_type: 'squad_checkin', description: 'Squad check-in at event', data: event_id ? { event_id } : null });
       const { data: updated } = await sb().from('squads').select('total_points').eq('id', squad_id).single();
       return res.status(200).json({ ok: true, total_points: updated?.total_points });
@@ -98,9 +107,9 @@ module.exports = async (req, res) => {
       const { data: invite } = await sb().from('squad_invites').select('id, squad_id, status').eq('id', inviteId).eq('invitee_id', auth.user.id).single();
       if (!invite) return res.status(404).json({ error: 'Invite not found' });
       if (invite.status !== 'pending') return res.status(400).json({ error: 'Invite already processed' });
-      await sb().from('squad_invites').delete().eq('id', inviteId);
       const { error } = await sb().from('squad_members').insert({ squad_id: invite.squad_id, user_id: auth.user.id, role: 'member' });
       if (error && !error.message.includes('duplicate')) return res.status(400).json({ error: error.message });
+      await sb().from('squad_invites').delete().eq('id', inviteId);
       // member_count is kept by the trg_squad_member_count trigger on squad_members.
       return res.status(200).json({ ok: true });
     }
@@ -204,6 +213,7 @@ module.exports = async (req, res) => {
     }
 
     const squadDetailMatch = url.match(/^\/squads\/([^/]+)$/);
+    const squadSubMatch = url.match(/^\/squads\/([^/]+)\/(about|public)$/);
     const squadActionMatch = url.match(/^\/squads\/([^/]+)\/(join|leave|invite)$/);
 
     // POST /squads/:id/join
@@ -291,23 +301,23 @@ module.exports = async (req, res) => {
     }
 
     // PATCH /squads/:id/about — admin updates squad description
-    if (squadDetailMatch && url.endsWith('/about') && req.method === 'PATCH') {
+    if (squadSubMatch && squadSubMatch[2] === 'about' && req.method === 'PATCH') {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
-      const squadId = squadDetailMatch[1];
+      const squadId = squadSubMatch[1];
       const { data: mem } = await sb().from('squad_members').select('role').eq('squad_id', squadId).eq('user_id', auth.user.id).single();
       if (!mem || mem.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
       const { description } = req.body || {};
-      const { error } = await sb().from('squads').update({ description: description || null }).eq('id', squadId);
+      const { error } = await sb().from('squads').update({ description: description ? String(description).slice(0, 500) : null }).eq('id', squadId);
       if (error) return res.status(400).json({ error: error.message });
       return res.status(200).json({ ok: true });
     }
 
     // GET /squads/:id/public — unauthenticated preview for invite landing page
-    if (squadDetailMatch && url.endsWith('/public') && req.method === 'GET') {
+    if (squadSubMatch && squadSubMatch[2] === 'public' && req.method === 'GET') {
       const { data } = await sb().from('squads')
         .select('id, name, avatar_url, member_count, is_public')
-        .eq('id', squadDetailMatch[1]).single();
+        .eq('id', squadSubMatch[1]).single();
       return res.status(data ? 200 : 404).json(data || { error: 'Not found' });
     }
 

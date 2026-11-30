@@ -2643,7 +2643,7 @@ async function deleteEvent(id, btn) {
   const { data: { session } } = await sb2.auth.getSession();
   if (!session) { toast('Session expired', 'err'); return; }
   const { error } = await sb2.from('events').delete().eq('id', id).eq('organiser_id', session.user.id);
-  if (error) { toast('Delete failed: ' + error.message, 'err'); return; }
+  if (error) { toast(error.code === '23503' ? "This event has tickets booked, so it can't be deleted. Contact support to cancel it." : 'Delete failed: ' + error.message, 'err'); return; }
   renderEvents(); renderStats(); toast('Event deleted');
 }
 

@@ -340,6 +340,8 @@ module.exports = async (req, res) => {
       const { data: existing } = await sb().from('events').select('organiser_id').eq('id', editEvId).single();
       if (!existing) return res.status(404).json({ error: 'Event not found' });
       if (existing.organiser_id !== auth.user.id) return res.status(403).json({ error: 'Not your event' });
+      const { count: booked } = await sb().from('bookings').select('id', { count: 'exact', head: true }).eq('event_id', editEvId);
+      if (booked) return res.status(409).json({ error: 'This event has tickets booked, so it can\'t be deleted. Contact support to cancel it.' });
 
       const { error } = await sb().from('events').delete().eq('id', editEvId);
       if (error) return res.status(400).json({ error: error.message });
