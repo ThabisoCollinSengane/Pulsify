@@ -269,8 +269,29 @@ function updateCartUI() {
   document.getElementById('cb-total').textContent = 'R' + total.toFixed(2);
 }
 
+// Beta: checkout stops at the first tap — no order form until payments go live (feature flag
+// paystack_live, read from /api/config; the database refuses orders until then too).
+let _ordersLive = false;
+fetch('/api/config').then(r => r.json()).then(d => { _ordersLive = !!d.paidTicketsLive; }).catch(() => {});
+function showBetaBlock() {
+  document.getElementById('beta-block-ov')?.remove();
+  const ov = document.createElement('div');
+  ov.id = 'beta-block-ov';
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:4200;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.innerHTML = '<div style="width:100%;max-width:400px;background:#1C1140;border:1px solid rgba(168,108,255,.32);border-radius:18px;padding:20px 18px;color:#F4EDFF;font-family:inherit">'
+    + '<div role="note" style="display:flex;gap:10px;align-items:flex-start;background:rgba(255,193,7,.14);border:1.5px solid #FFC107;border-radius:12px;padding:11px 13px;margin:0 0 14px;font-size:.8rem;line-height:1.45"><span aria-hidden="true" style="font-size:1.15rem;line-height:1">🧪</span><div><b style="color:#FFC107;letter-spacing:.04em">BETA · PAYMENTS NOT ACCEPTED</b><br>Pulsefy is still in testing. No money is taken and nothing here is a real payment.</div></div>'
+    + '<div style="font-size:.84rem;color:#B09CC8;line-height:1.55;margin-bottom:14px">Ordering opens when Pulsefy leaves beta. Nothing has been ordered or charged.</div>'
+    + '<button type="button" style="width:100%;min-height:46px;border-radius:12px;border:1px solid rgba(168,108,255,.32);background:#241652;color:#F4EDFF;font-weight:700;font-size:.86rem;cursor:pointer">Got it</button></div>';
+  ov.querySelector('button').onclick = () => ov.remove();
+  document.body.appendChild(ov);
+  ov.querySelector('button').focus();
+}
+
 function openSheet(id) {
   if (id === 'checkout-sheet') {
+    if (!_ordersLive) { showBetaBlock(); return; }
     if (cartItemCount() === 0) { toast('Your cart is empty', 'err'); return; }
     buildOrderSummary();
     buildTimeSlots();
@@ -313,6 +334,7 @@ function buildTimeSlots() {
 }
 
 async function placeOrder() {
+  if (!_ordersLive) { showBetaBlock(); return; }
   const name       = document.getElementById('co-name').value.trim();
   const phone      = document.getElementById('co-phone').value.trim();
   const pickupTime = document.getElementById('co-time').value;

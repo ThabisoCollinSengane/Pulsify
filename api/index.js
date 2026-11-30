@@ -3079,15 +3079,18 @@ module.exports = async (req, res) => {
       // but without the person's name and contact details. Ticket refs/QR stay valid.
       const oldEmail = user.email;
       const anon = [
-        db.from('bookings').update({ buyer_name: 'Deleted user', buyer_email: null, buyer_phone: null }).eq('user_id', id),
+        // buyer_email is NOT NULL — a placeholder that can't receive mail.
+        db.from('bookings').update({ buyer_name: 'Deleted user', buyer_email: 'deleted@deleted.pulsefy.invalid', buyer_phone: null }).eq('user_id', id),
         db.from('pickup_orders').update({ customer_name: 'Deleted user', customer_phone: null, notes: null }).eq('user_id', id),
         db.from('payments').update({ metadata: {} }).eq('user_id', id),
         // Personal mission rewards go; a squad's shared reward code stays for the other members.
         db.from('mission_claims').delete().eq('user_id', id).is('squad_id', null),
       ];
       if (oldEmail) {
-        anon.push(db.from('siza_orders').update({ customer_name: 'Deleted user', customer_email: null, customer_phone: null }).ilike('customer_email', oldEmail));
-        anon.push(db.from('pending_emails').delete().ilike('recipient_email', oldEmail));
+        // Exact match (ilike would treat _ and % as wildcards and catch other people's emails).
+        const emails = [...new Set([oldEmail, oldEmail.toLowerCase()])];
+        anon.push(db.from('siza_orders').update({ customer_name: 'Deleted user', customer_email: null, customer_phone: null }).in('customer_email', emails));
+        anon.push(db.from('pending_emails').delete().in('recipient_email', emails));
       }
       for (const { error } of await Promise.all(anon)) {
         if (error && !(error.code === '42P01' || error.code === 'PGRST205')) {
@@ -3095,7 +3098,11 @@ module.exports = async (req, res) => {
           return res.status(500).json({ error: 'Could not remove your details from past orders — please try again' });
         }
       }
-      if (oldEmail && !(await deleteContact(oldEmail))) console.error('[account/delete] hubspot contact not removed');
+      // Before the email is replaced below — afterwards the contact can't be found to retry.
+      if (oldEmail && !(await deleteContact(oldEmail))) {
+        console.error('[account/delete] hubspot contact not removed');
+        return res.status(500).json({ error: 'Could not finish removing your details — please try again in a minute' });
+      }
 
       const email = `deleted+${id}@deleted.pulsefy.invalid`;
       const { error: pErr } = await db.from('profiles').update({
@@ -3164,6 +3171,7 @@ module.exports = async (req, res) => {
     if (url === '/pickup-orders' && req.method === 'POST') {
       // Sends a notification + an email to a caller-supplied address — cap per IP.
       if (rateLimited(req, res, { key: 'pickup', limit: 10, windowMs: 600000 })) return;
+      if (!(await flagEnabled('paystack_live'))) return res.status(503).json({ error: 'PAYMENTS_NOT_LIVE', message: "Pulsefy is in beta — orders and payments aren't open yet. Nothing has been ordered or charged." });
       const { business_id, customer_name, customer_phone, customer_email, notes, pickup_time } = req.body || {};
       let { items } = req.body || {};
       if (!business_id || !customer_name || !customer_phone || !Array.isArray(items) || !items.length)

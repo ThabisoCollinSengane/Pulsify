@@ -4246,7 +4246,28 @@ function _updateCartUI(itemId) {
   if (tot) tot.textContent = 'R' + total.toFixed(2);
 }
 
+// Beta: every checkout stops at the first tap, before any form — nobody fills in details
+// for an order or payment that can't happen. Opens once feature flag paystack_live is on.
+function _betaCheckoutBlocked() {
+  if (_paidTicketsLive) return false;
+  document.getElementById('beta-block-ov')?.remove();
+  const ov = document.createElement('div');
+  ov.id = 'beta-block-ov';
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:4200;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.innerHTML = `<div style="width:100%;max-width:400px;background:var(--bg2);border:1px solid var(--border2);border-radius:18px;padding:20px 18px">
+    ${_BETA_PAY_NOTE}
+    <div style="font-size:.84rem;color:var(--mu2);line-height:1.55;margin-bottom:14px">Orders and ticket sales open when Pulsefy leaves beta. Nothing has been ordered or charged.</div>
+    <button type="button" onclick="document.getElementById('beta-block-ov').remove()" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border2);background:var(--surf);color:var(--tx);font-family:'Syne',sans-serif;font-weight:700;font-size:.86rem;cursor:pointer">Got it</button>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('button').focus();
+  return true;
+}
+
 function _openCartPreview() {
+  if (_betaCheckoutBlocked()) return;
   const total = Object.values(_bizCart).reduce((s, i) => s + i.qty * i.price, 0);
   if (!total) return;
   document.getElementById('menu-cart-preview')?.remove();
@@ -4303,6 +4324,7 @@ function _closeCartPreview() {
 }
 
 async function showPickupOrderForm() {
+  if (_betaCheckoutBlocked()) return;
   const total = Object.values(_bizCart).reduce((s, i) => s + i.qty * i.price, 0);
   if (!total) return;
   const { data: { session } } = await getSB().auth.getSession();
