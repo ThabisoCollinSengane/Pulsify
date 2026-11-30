@@ -416,6 +416,7 @@ module.exports = async (req, res) => {
         face_scan_url: await signOne(row.face_scan_url),
         id_doc_url:    await signOne(row.id_doc_url),
       })));
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'kyc_list_viewed', null, null, { rows: verifications.length });
       return res.status(200).json({ verifications });
     }
 
@@ -1160,6 +1161,9 @@ module.exports = async (req, res) => {
           .from('profiles')
           .select('email, display_name, phone, city, province, role')
           .not('email', 'is', null)
+          // POPIA/GDPR: consumers only with marketing consent; organisers/businesses are our customers.
+          .or('marketing_opt_in.eq.true,role.in.(organizer,business)')
+          .not('suspended', 'is', true)
           .range(page * BATCH, (page + 1) * BATCH - 1);
 
         if (dbErr) return res.status(500).json({ error: dbErr.message, synced, skipped, errors });
@@ -1223,10 +1227,12 @@ module.exports = async (req, res) => {
       if (error) return res.status(400).json({ error: error.message });
       const withSigned = await Promise.all((docs || []).map(async (d) => {
         try {
-          const { data: s } = await sb().storage.from('verification-docs').createSignedUrl(d.storage_path, 86400); // 24h
+          const { data: s } = await sb().storage.from('verification-docs').createSignedUrl(d.storage_path, 3600); // 1h
           return { ...d, signed_url: s?.signedUrl || null };
         } catch { return { ...d, signed_url: null }; }
       }));
+      // POPIA: every look at someone's ID documents is recorded.
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'kyc_viewed', kycMatch[1], null, { documents: withSigned.length });
       return res.status(200).json({ documents: withSigned });
     }
 

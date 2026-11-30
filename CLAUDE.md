@@ -292,6 +292,15 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 - `squads.member_count` is kept ONLY by `trg_squad_member_count` (default 0) — never adjust it in the API (it was doubled).
 - Removed the dead `/payments/*` copy from api/index.js. `CRON_SECRET` must be set in Vercel (without it, cron routes trust the user agent).
 
+### Privacy (POPIA/GDPR) + beta checkout block (30 Nov 2026)
+- `/privacy` (apps/landing-page/privacy.html) is the privacy policy; keep its claims true when changing data flows.
+- `GET /account/export` = "Download my data" (Settings). `POST /account/delete` wipes social data/visits/personal mission claims, anonymises bookings (`buyer_email` is NOT NULL → placeholder), pickup/siza orders and payment metadata, deletes queued emails and the HubSpot contact (must succeed before the email is replaced).
+- Marketing is opt-in: `marketing_opt_in` default false, set from the sign-up checkbox via auth metadata in `handle_new_user`; `marketing_consent_at` stamped by trigger. HubSpot ticket sync only for opted-in buyers; bulk sync = opted-in users + organisers/businesses.
+- Organisers can't read buyer email/phone: column-level SELECT grants on `bookings`/`siza_orders` (`db/popia_consent_and_access.sql`). A client `select('*')` on those tables now fails — list columns.
+- Admin KYC views are logged (`kyc_viewed`, `kyc_list_viewed`), signed URLs 1 h. `lib/retention.js` (daily, from the email-queue cron): sent emails purged after 30 days; ID docs 90 days after the latest decision.
+- Breach steps: `docs/data-breach-runbook.md`.
+- **Beta checkout block:** while `feature_flags.paystack_live` is off, every Buy/Checkout tap shows the beta notice and opens no form (`_betaCheckoutBlocked` in index.html, `showBetaBlock` in the menu pages); `/pickup-orders` returns 503 and the `pickup_orders` insert policy requires the flag. Turning the flag on opens tickets, orders and Premium together.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
