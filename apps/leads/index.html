@@ -109,7 +109,9 @@ body{padding-top:58px}
 .more-btn{display:block;width:100%;max-width:440px;margin:14px auto 0;min-height:48px}
 /* event drafts */
 .dr-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
-.dr-bar .seg{margin:0;flex:1;min-width:0}
+.dr-bar .seg{margin:0;flex:1 1 260px;min-width:0}
+.dr-bar .btn-primary{flex:0 0 auto}
+@media(max-width:600px){.dr-bar .btn-primary{flex:1 1 100%}}
 .dr-card{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--surf);border:1px solid var(--border);border-radius:16px;padding:12px;cursor:pointer;color:var(--tx);font-family:'DM Sans',sans-serif;min-width:0}
 .dr-card:hover{border-color:var(--border2)}
 .dr-img{width:60px;height:60px;border-radius:12px;object-fit:cover;flex-shrink:0;background:rgba(255,92,0,.12);display:flex;align-items:center;justify-content:center;font-size:1.6rem}
@@ -125,6 +127,14 @@ textarea.inp{resize:vertical;min-height:80px}
 .pick-item small{color:var(--mu2)}
 .picked{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 6px 6px 12px;margin-bottom:10px;background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.3);border-radius:10px;font-size:.84rem}
 .picked span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* lead + draft-form modals: header and buttons stay put, the body scrolls */
+#lead-modal .modal,#df-modal .modal{overflow:hidden}
+#lead-modal .modal-body,#df-modal .modal-body{overflow-y:auto;min-height:0}
+@media(max-width:600px){
+  #lead-modal .modal-ftr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:10px 12px}
+  #lead-modal .modal-ftr>button{padding:0 4px;min-height:44px;font-size:.68rem}
+  #lead-modal .ftr-close{display:none}
+}
 @media(prefers-reduced-motion:reduce){.dot{animation:none}*{transition:none!important}}
 /* modal */
 .modal-ov{position:fixed;inset:0;background:rgba(0,0,0,.85);backdrop-filter:blur(14px);z-index:500;display:none;align-items:center;justify-content:center}
@@ -321,9 +331,9 @@ textarea.inp{resize:vertical;min-height:80px}
       <div class="tab-pane" id="tab-followups"><div class="act-empty">Loading…</div></div>
     </div>
     <div class="modal-ftr">
-      <button class="btn-sm" onclick="closeModal('lead-modal')">Close</button>
+      <button class="btn-sm ftr-close" onclick="closeModal('lead-modal')">Close</button>
       <button class="btn-sm" onclick="openTemplatesModal()">📋 Templates</button>
-      <button class="btn-sm" onclick="pushToHubSpot(_activeLead.id,this)">⇪ HubSpot</button>
+      <button class="btn-sm" id="hs-push-btn" onclick="pushToHubSpot(_activeLead.id,this)">⇪ HubSpot</button>
       <button class="btn-sm" onclick="openDraftForm(_activeLead)">+ Event draft</button>
       <button class="btn-sm" id="claim-link-btn" onclick="sendClaimLink()" style="display:none">🔗 Claim Link</button>
       <button class="btn-primary" onclick="openEmailForActive()">✉️ Send Email</button>
@@ -518,15 +528,36 @@ const SUPA_URL = 'https://cjzewfvtdayjgjdpdmln.supabase.co';
 const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
 const sbAuth = supabase.createClient(SUPA_URL, SUPA_KEY);
 
-const COLS = ['new','contacted','converted','ignored'];
-const COL_OFFSETS = { new: 0, contacted: 0, converted: 0, ignored: 0 };
-const COL_LIMIT = 30;
+const ST_KEYS  = ['new','contacted','converted','ignored'];
+const ST_LABEL = { new:'To contact', contacted:'Contacted', converted:'Signed up', ignored:'Not a fit' };
+const TYPES = [
+  { key:'all',     label:'All',         cats:null },
+  { key:'org',     label:'Organisers',  cats:['event_organizer','organizer'] },
+  { key:'event',   label:'Event posts', cats:['event'] },
+  { key:'food',    label:'Food places', cats:['food'] },
+  { key:'creator', label:'Creators',    cats:['creator'] },
+  { key:'venue',   label:'Venues',      cats:['venue','business','club','bar','bnb','hotel','shisanyama'] },
+];
+const CAT_LABEL = { event_organizer:'Organiser', organizer:'Organiser', event:'Event post', food:'Food place', creator:'Creator', venue:'Venue', business:'Business', club:'Club', bar:'Bar', bnb:'B&B', hotel:'Hotel', shisanyama:'Shisanyama' };
+const PAGE_LIMIT = 30;
+const UI_KEY = 'pf_leads_ui';
+// Remembered view / tab / filters (search is not remembered).
+let _ui = { view:'leads', status:'new', type:'all', source:'all', sort:'best', contact:false, drafts:'pending' };
+try { Object.assign(_ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch {}
+if (!ST_KEYS.includes(_ui.status)) _ui.status = 'new';
+if (!TYPES.some(t => t.key === _ui.type)) _ui.type = 'all';
+if (!['pending','approved','rejected'].includes(_ui.drafts)) _ui.drafts = 'pending';
+function saveUi() { try { localStorage.setItem(UI_KEY, JSON.stringify(_ui)); } catch {} }
+
 let _cache = {};        // id → lead
 let _selected = new Set();
+let _sendIds = [];      // leads the email / WhatsApp modal is for
 let _activeLead = null;
 let _templates = [];
 let _searchTimer = null;
-let _statusFilter = 'all';
+let _total = 0, _reqSeq = 0;
+let _byStatus = null, _byCat = null;
+let _selectMode = false;
 
 function getToken() { return localStorage.getItem('p_token') || sessionStorage.getItem('p_token') || ''; }
 function authHeaders() {
@@ -570,36 +601,99 @@ async function checkAuth() {
     localStorage.removeItem('p_token'); sessionStorage.removeItem('p_token');
   }
 }
+// Keep the stored API token fresh: Supabase refreshes the session every hour.
+sbAuth.auth.onAuthStateChange((event, session) => {
+  if (session?.access_token) localStorage.setItem('p_token', session.access_token);
+  else if (event === 'SIGNED_OUT') { localStorage.removeItem('p_token'); sessionStorage.removeItem('p_token'); }
+});
+async function switchAccount() {
+  try { await sbAuth.auth.signOut(); } catch {}
+  localStorage.removeItem('p_token'); sessionStorage.removeItem('p_token');
+  document.getElementById('auth-gate').style.display = '';
+}
 checkAuth();
 
 // ── Init ─────────────────────────────────────────────────────────────────────
+let _inited = false;
 async function init() {
+  if (_inited) return; _inited = true;
+  syncControls();
+  renderStatusTabs(); renderTypeChips();
+  reloadList();
+  setView(_ui.view);
   checkEmailStatus();
+  loadDraftsBadge();
   await loadTemplates();
-  reloadKanban();
 }
 
+// ── Tools menu ───────────────────────────────────────────────────────────────
+function toggleTools() {
+  const m = document.getElementById('tools-menu');
+  const open = !m.classList.contains('open');
+  m.classList.toggle('open', open);
+  document.getElementById('tools-btn').setAttribute('aria-expanded', String(open));
+}
+function closeTools() {
+  document.getElementById('tools-menu').classList.remove('open');
+  document.getElementById('tools-btn').setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('click', e => { if (!e.target.closest('#tools-menu,#tools-btn')) closeTools(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTools(); });
+
+let _emailOk = null;
 async function checkEmailStatus() {
   const banner = document.getElementById('email-status-banner');
-  if (!banner) return;
+  const sub = document.getElementById('tm-email-sub');
+  sub.textContent = 'Checking…';
   try {
     const r = await fetch(`${API}/admin/email-status`, { headers: authHeaders() });
-    if (!r.ok) return;
-    const { configured, provider, from } = await r.json();
+    if (!r.ok) { sub.textContent = 'Could not check — tap to retry'; return; }
+    const { configured, provider, from } = await safeJson(r);
+    _emailOk = !!configured;
     if (configured) {
-      banner.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 20px;background:rgba(198,255,74,.07);border-bottom:1px solid rgba(198,255,74,.2);font-family:\'Syne\',sans-serif;font-size:.75rem;font-weight:700;color:#C6FF4A';
-      banner.innerHTML = `<span>✅ Email delivery active</span><span style="font-weight:400;color:rgba(198,255,74,.6)">${provider === 'resend' ? 'Resend' : 'SMTP'} · sending from ${from || 'unknown'}</span><button onclick="sendTestEmail()" style="margin-left:auto;background:rgba(198,255,74,.12);border:1px solid rgba(198,255,74,.3);color:#C6FF4A;padding:4px 14px;border-radius:50px;font-family:\'Syne\',sans-serif;font-size:.7rem;font-weight:700;cursor:pointer">Send Test →</button>`;
+      banner.style.display = 'none';
+      sub.textContent = `Active · ${provider === 'resend' ? 'Resend' : 'SMTP'} · from ${from || 'unknown'} — tap to send a test`;
     } else {
-      banner.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 20px;background:rgba(255,45,120,.07);border-bottom:1px solid rgba(255,45,120,.2);font-family:\'Syne\',sans-serif;font-size:.75rem;font-weight:700;color:#FF2D78';
+      sub.textContent = 'Not set up — bulk email is off';
+      banner.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 16px;background:rgba(255,45,120,.07);border-bottom:1px solid rgba(255,45,120,.2);font-family:\'Syne\',sans-serif;font-size:.75rem;font-weight:700;color:#FF2D78';
       banner.innerHTML = `<span>⚠️ Email not configured</span><span style="font-weight:400;color:rgba(255,45,120,.7)">Add RESEND_API_KEY to Vercel env vars — bulk email is disabled until then.</span>`;
     }
-  } catch(e) {}
+  } catch(e) { sub.textContent = 'Could not check — tap to retry'; }
+}
+function emailToolClick() {
+  if (_emailOk) { closeTools(); sendTestEmail(); }
+  else checkEmailStatus();
+}
+async function sendTestEmail() {
+  toast('Sending a test email…');
+  const r = await fetch(`${API}/admin/test-email`, { method: 'POST', headers: authHeaders() });
+  const j = await safeJson(r);
+  toast(r.ok ? `✅ Test email sent to ${j.to}` : `❌ ${j.error || 'Send failed'}`, r.ok);
 }
 
-async function sendTestEmail() {
-  const r = await fetch(`${API}/admin/test-email`, { method: 'POST', headers: authHeaders() });
-  const j = await r.json();
-  showToast(r.ok ? `✅ Test email sent to ${j.to}` : `❌ ${j.error}`, r.ok ? 'ok' : 'err');
+// ── Last scan line ───────────────────────────────────────────────────────────
+const SA_TZ = 'Africa/Johannesburg';
+function nextScanLabel() {
+  // The weekly scrape runs Monday 05:00 UTC = 07:00 SAST.
+  const now = new Date(), n = new Date(now);
+  n.setUTCHours(5, 0, 0, 0);
+  n.setUTCDate(n.getUTCDate() + (8 - n.getUTCDay()) % 7);
+  if (n <= now) n.setUTCDate(n.getUTCDate() + 7);
+  const sameDay = n.toLocaleDateString('en-ZA', { timeZone: SA_TZ }) === now.toLocaleDateString('en-ZA', { timeZone: SA_TZ });
+  return (sameDay ? 'today' : 'Monday') + ' 07:00';
+}
+function renderScanLine(j) {
+  const el = document.getElementById('scan-line');
+  const next = nextScanLabel();
+  const ls = j && j.last_scan;
+  if (ls && ls.at) {
+    const day = new Date(ls.at).toLocaleDateString('en-GB', { timeZone: SA_TZ, day: 'numeric', month: 'short' });
+    el.textContent = `Last Instagram/TikTok scan: ${day} · ${ls.count || 0} leads · next scan ${next}`;
+  } else if (j && 'last_scan' in j) {
+    el.textContent = `No Instagram/TikTok scan yet · next scan ${next}`;
+  } else {
+    el.textContent = `Next Instagram/TikTok scan ${next}`;
+  }
 }
 
 // ── Templates ─────────────────────────────────────────────────────────────────
@@ -608,73 +702,133 @@ async function loadTemplates() {
   if (r.ok) { const j = await safeJson(r); _templates = j.templates || []; }
 }
 
-// ── Kanban ───────────────────────────────────────────────────────────────────
-function reloadKanban() {
-  COLS.forEach(s => { COL_OFFSETS[s] = 0; document.getElementById('cards-'+s).innerHTML = '<div class="kb-empty">Loading…</div>'; });
-  clearSelection();
-  Promise.all(COLS.map(s => loadCol(s, true))).then(updateStatsFromCache);
+// ── Leads list ───────────────────────────────────────────────────────────────
+function syncControls() {
+  const src = document.getElementById('flt-source'), sort = document.getElementById('flt-sort');
+  src.value = _ui.source;  if (src.value !== _ui.source) { _ui.source = 'all'; src.value = 'all'; }
+  sort.value = _ui.sort;   if (sort.value !== _ui.sort) { _ui.sort = 'best'; sort.value = 'best'; }
+  _ui.contact = !!_ui.contact;
+  document.getElementById('flt-contact').setAttribute('aria-pressed', String(_ui.contact));
 }
-
-async function loadCol(status, replace = false) {
-  const prov = document.getElementById('flt-province').value;
-  const cat  = document.getElementById('flt-category').value;
-  const src  = document.getElementById('flt-source').value;
-  const srch = document.getElementById('srch').value.trim();
-  const params = new URLSearchParams({ page: Math.floor(COL_OFFSETS[status]/COL_LIMIT)+1, limit: COL_LIMIT, status });
-  if (prov && prov !== 'all') params.append('province', prov);
-  if (cat  && cat  !== 'all') params.append('category', cat);
-  if (src  && src  !== 'all') params.append('source', src);
-  if (srch) params.append('search', srch);
-
-  const r = await fetch(`${API}/leads?${params}`, { headers: authHeaders() });
-  if (!r.ok) { document.getElementById('cards-'+status).innerHTML = '<div class="kb-empty">Error loading</div>'; return; }
-  const { leads, total, stats } = await safeJson(r);
-
-  if (stats) updateStats(stats);
-  const sorted = (leads || []).slice().sort((a, b) => (b.follower_count || 0) - (a.follower_count || 0));
-  sorted.forEach(l => { _cache[l.id] = l; });
-
-  const container = document.getElementById('cards-'+status);
-  const html = sorted.map(cardHtml).join('');
-  if (replace) container.innerHTML = html || '<div class="kb-empty">No leads</div>';
-  else container.innerHTML = container.innerHTML.replace(/<button[^>]*kb-load-more[^>]*>.*?<\/button>/s,'') + html;
-
-  // "Load more" button
-  const shown = COL_OFFSETS[status] + (leads||[]).length;
-  if (shown < (total||0)) {
-    container.insertAdjacentHTML('beforeend', `<button class="kb-load-more" onclick="loadMoreCol('${status}')">Load ${Math.min(COL_LIMIT,(total||0)-shown)} more ↓</button>`);
-  }
-  document.getElementById('cnt-'+status).textContent = total || 0;
+function onFilter() {
+  _ui.source = document.getElementById('flt-source').value;
+  _ui.sort   = document.getElementById('flt-sort').value;
+  saveUi(); reloadList();
 }
-
-async function loadMoreCol(status) {
-  COL_OFFSETS[status] += COL_LIMIT;
-  await loadCol(status, false);
+function toggleContactFilter() {
+  _ui.contact = !_ui.contact; saveUi();
+  document.getElementById('flt-contact').setAttribute('aria-pressed', String(_ui.contact));
+  reloadList();
 }
-
-function updateStats(s) {
-  document.getElementById('sn-total').textContent     = s.total || 0;
-  document.getElementById('sn-new').textContent       = s.new || 0;
-  document.getElementById('sn-contacted').textContent = s.contacted || 0;
-  document.getElementById('sn-converted').textContent = s.converted || 0;
-  document.getElementById('sn-ignored').textContent   = s.ignored || 0;
+function setStatusTab(s) { if (!ST_KEYS.includes(s)) return; _ui.status = s; saveUi(); renderStatusTabs(); reloadList(); }
+function setType(t) { if (!TYPES.some(x => x.key === t)) return; _ui.type = t; saveUi(); renderTypeChips(); reloadList(); }
+function clearFilters() {
+  Object.assign(_ui, { type:'all', source:'all', sort:'best', contact:false }); saveUi();
+  document.getElementById('srch').value = '';
+  syncControls(); renderTypeChips(); reloadList();
 }
-function updateStatsFromCache() {}
-
-function filterStatus(s) {
-  _statusFilter = s;
-  document.querySelectorAll('.stat-card').forEach(c => c.classList.toggle('active', c.dataset.col === s));
-  const kanban = document.getElementById('kanban');
-  if (s === 'all') {
-    COLS.forEach(col => document.getElementById('col-'+col).style.display = '');
-  } else {
-    COLS.forEach(col => document.getElementById('col-'+col).style.display = col === s ? '' : 'none');
-  }
-}
-
 function schedSearch() {
   clearTimeout(_searchTimer);
-  _searchTimer = setTimeout(reloadKanban, 420);
+  _searchTimer = setTimeout(reloadList, 420);
+}
+
+function leadParams(page, limit) {
+  const p = new URLSearchParams({ status: _ui.status, sort: _ui.sort, page: String(page), limit: String(limit) });
+  const t = TYPES.find(x => x.key === _ui.type);
+  if (t && t.cats) p.set('category', t.cats.join(','));
+  if (_ui.source !== 'all') p.set('source', _ui.source);
+  const q = document.getElementById('srch').value.trim();
+  if (q) p.set('search', q);
+  if (_ui.contact) p.set('has_contact', '1');
+  return p;
+}
+
+function shownCount() { return document.querySelectorAll('#lead-list .lc').length; }
+function reloadList() {
+  clearSelection();
+  document.getElementById('lead-list').innerHTML = '<div class="list-msg">Loading…</div>';
+  document.getElementById('more-btn').style.display = 'none';
+  loadPage(true);
+}
+function loadMore() { loadPage(false); }
+
+async function loadPage(replace) {
+  const seq = ++_reqSeq;
+  const list = document.getElementById('lead-list');
+  const more = document.getElementById('more-btn');
+  // Cards moved to another status shift the server's offsets, so ask for the page that
+  // contains the next unseen row and drop the ones already on screen.
+  const page = replace ? 1 : Math.floor(shownCount() / PAGE_LIMIT) + 1;
+  if (!replace) { more.disabled = true; more.textContent = 'Loading…'; }
+  let r = null, j = {};
+  try { r = await fetch(`${API}/leads?${leadParams(page, PAGE_LIMIT)}`, { headers: authHeaders() }); j = await safeJson(r); } catch {}
+  if (seq !== _reqSeq) return;
+  more.disabled = false;
+  if (!r || !r.ok) {
+    if (r && (r.status === 401 || r.status === 403)) {
+      list.innerHTML = adminOnlyHtml(); more.style.display = 'none';
+      document.getElementById('scan-line').textContent = '';
+      return;
+    }
+    if (replace) list.innerHTML = `<div class="list-msg"><b>Couldn't load leads</b>${escH(j.error || 'Check your connection and try again.')}<br><button class="btn-sm" data-act="retry">Try again</button></div>`;
+    else { more.textContent = 'Load more'; toast('Could not load more', false); }
+    return;
+  }
+  const leads = j.leads || [];
+  leads.forEach(l => { _cache[l.id] = l; });
+  _total = j.total || 0;
+  if (j.by_status || j.stats) _byStatus = Object.assign({}, j.by_status || j.stats);
+  if (j.by_category) _byCat = Object.assign({}, j.by_category);
+  if (replace) {
+    list.innerHTML = leads.map(cardHtml).join('') || emptyHtml();
+    renderScanLine(j);
+  } else {
+    const have = new Set([...list.querySelectorAll('.lc')].map(e => e.dataset.id));
+    list.insertAdjacentHTML('beforeend', leads.filter(l => !have.has(String(l.id))).map(cardHtml).join(''));
+  }
+  renderStatusTabs(); renderTypeChips(); updateMore();
+}
+function updateMore() {
+  const more = document.getElementById('more-btn');
+  const left = Math.max(0, _total - shownCount());
+  more.style.display = left > 0 && shownCount() > 0 ? '' : 'none';
+  more.textContent = `Load more (${left} left)`;
+}
+
+function renderStatusTabs() {
+  document.getElementById('st-tabs').innerHTML = ST_KEYS.map(s => {
+    const on = _ui.status === s;
+    const n = _byStatus ? (_byStatus[s] || 0) : '–';
+    return `<button class="st-tab${on ? ' active' : ''}" data-st="${s}" role="tab" aria-selected="${on}"><span class="n">${n}</span><span class="l">${ST_LABEL[s]}</span></button>`;
+  }).join('');
+}
+function typeCount(t) {
+  if (!_byCat) return null;
+  return Object.entries(_byCat).reduce((n, [k, v]) => n + ((!t.cats || t.cats.includes(k)) ? (+v || 0) : 0), 0);
+}
+function renderTypeChips() {
+  document.getElementById('type-chips').innerHTML = TYPES.map(t => {
+    const c = typeCount(t);
+    return `<button class="chip${_ui.type === t.key ? ' active' : ''}" data-type="${t.key}">${t.label}${c === null ? '' : `<span class="c">${c}</span>`}</button>`;
+  }).join('');
+}
+
+function emptyHtml() {
+  const filtered = _ui.type !== 'all' || _ui.source !== 'all' || _ui.contact || _ui.sort === 'upcoming' || document.getElementById('srch').value.trim();
+  if (filtered) {
+    const why = _ui.sort === 'upcoming' ? '“Upcoming events” only shows leads with an event date from today on.' : 'Try another type or source.';
+    return `<div class="list-msg"><b>No leads match these filters</b>${why}<br><button class="btn-sm" data-act="clear-filters">Clear filters</button></div>`;
+  }
+  const msg = {
+    new:       ['Nobody left to contact', 'New Instagram and TikTok leads arrive every Monday morning.'],
+    contacted: ['No one contacted yet', 'After you message a lead, tap “✓ Contacted” and it moves here.'],
+    converted: ['No sign-ups yet', 'When a lead creates a Pulsefy account, tap “Signed up” on it.'],
+    ignored:   ['Nothing marked “Not a fit”', 'Leads you skip land here, in case you change your mind.'],
+  }[_ui.status];
+  return `<div class="list-msg"><b>${msg[0]}</b>${msg[1]}</div>`;
+}
+function adminOnlyHtml() {
+  return `<div class="list-msg"><b>This page is for Pulsefy admins</b>The account you're signed in with doesn't have admin access.<br><button class="btn-sm" data-act="switch-account">Sign in with another account</button></div>`;
 }
 
 function srcClass(src) {
@@ -682,49 +836,181 @@ function srcClass(src) {
   return m[src] || 'src-manual';
 }
 function srcLabel(src) {
-  const m = { facebook:'FB', instagram:'IG', tiktok:'TT', osm:'OSM', google:'G', manual:'Manual' };
-  return m[src] || src || '?';
+  const m = { facebook:'FB', instagram:'IG', tiktok:'TikTok', osm:'Map', google:'Google', manual:'Manual' };
+  return m[src] || escH(src || '?');
 }
 function fmtNum(n) { return n >= 1000 ? (n/1000).toFixed(1)+'k' : String(n); }
 
+const WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MO = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fmtEvDate(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`;
+}
+function sastToday() { return new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); }
+// Post text = the part of the description after "Post: " (the bio comes first, if any).
+function postText(desc) {
+  const s = String(desc || '');
+  const k = s.indexOf('\n\nPost: ');
+  return (k >= 0 ? s.slice(k + 8) : s.startsWith('Post: ') ? s.slice(6) : s).replace(/\s+/g, ' ').trim();
+}
+function cleanHandle(h) {
+  return String(h || '').trim().replace(/^https?:\/\/(www\.)?(instagram|tiktok)\.com\/@?/i, '').replace(/[/?#].*$/, '').replace(/^@/, '');
+}
+function profileUrl(l) {
+  const ig = cleanHandle(l.instagram), tt = cleanHandle(l.tiktok);
+  if (tt && (l.source === 'tiktok' || !ig)) return `https://www.tiktok.com/@${encodeURIComponent(tt)}`;
+  if (ig) return `https://www.instagram.com/${encodeURIComponent(ig)}/`;
+  return '';
+}
+// wa.me needs the international number: 082… → 2782…
+function waPhone(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.length === 10 && d.startsWith('0')) d = '27' + d.slice(1);
+  return d.length >= 9 ? d : '';
+}
+function waHref(l, tpl) {
+  const t = tpl || document.getElementById('wa-msg').value.trim() || WA_DEFAULT;
+  return `https://wa.me/${waPhone(l.phone)}?text=${encodeURIComponent(t.replace(/\{\{name\}\}/g, l.name || '').replace(/\{\{city\}\}/g, l.city || ''))}`;
+}
+function safeUrl(u) { const s = String(u || '').trim(); return /^https?:\/\//i.test(s) ? s : ''; }
+
 function cardHtml(l) {
-  const ig  = l.instagram ? `https://instagram.com/${l.instagram.replace('@','')}` : null;
-  const tt  = l.tiktok    ? `https://www.tiktok.com/@${l.tiktok.replace('@','')}` : null;
-  const wa  = l.phone ? `https://wa.me/${l.phone.replace(/\D/g,'')}` : null;
-  const catLabel = { event_organizer:'Organiser', venue:'Venue', business:'Business', organizer:'Organiser', food:'Food place', event:'Event post', creator:'Creator' };
-  return `<div class="kb-card" data-id="${l.id}" onclick="openLead('${l.id}')">
-    <div class="kb-card-top">
-      <input type="checkbox" class="kb-check" data-id="${l.id}" onclick="event.stopPropagation()" onchange="toggleSelect('${l.id}',this.checked)"/>
-      <span class="kb-src ${srcClass(l.source)}">${srcLabel(l.source)}</span>
+  const post = /^https:\/\//i.test(l.post_url || '') ? l.post_url : '';
+  const prof = profileUrl(l);
+  const hasScore = l.score !== null && l.score !== undefined && l.score !== '' && isFinite(l.score);
+  const score = hasScore ? Math.round(+l.score) : null;
+  const meta = [];
+  if (l.follower_count) meta.push(`<span>👥 ${fmtNum(+l.follower_count)}</span>`);
+  const ev = fmtEvDate(l.event_date);
+  if (ev) {
+    const past = String(l.event_date).slice(0, 10) < sastToday();
+    meta.push(`<span${past ? ' class="past" title="This event date has passed"' : ''}>📅 ${ev}</span>`);
+  }
+  if (l.city || l.province) meta.push(`<span>📍 ${escH(l.city || l.province)}</span>`);
+  const snip = postText(l.description);
+  const acts = [];
+  if (post) acts.push(`<a class="la" href="${escH(post)}" target="_blank" rel="noopener">↗ Open post</a>`);
+  if (prof) acts.push(`<a class="la" href="${escH(prof)}" target="_blank" rel="noopener" title="Open their profile to send a DM">👤 Profile</a>`);
+  if (waPhone(l.phone)) acts.push(`<a class="la wa" href="${escH(waHref(l))}" target="_blank" rel="noopener" data-act="wa">💬 WhatsApp</a>`);
+  if (l.email) acts.push(`<button class="la" data-act="email">✉️ Email</button>`);
+  const st = ST_KEYS.includes(l.status) ? l.status : _ui.status;
+  const mv = (to, label, go) => `<button class="ls${go ? ' go' : ''}" data-act="move" data-to="${to}">${label}</button>`;
+  const stBtns = st === 'new' ? mv('contacted', '✓ Contacted', 1) + mv('ignored', 'Not a fit')
+               : st === 'contacted' ? mv('converted', '✓ Signed up', 1) + mv('ignored', 'Not a fit')
+               : mv('new', '↩ Move back to To contact');
+  return `<article class="lc" data-id="${escH(l.id)}">
+    <div class="lc-main" data-act="open">
+      <label class="lc-check" data-act="check"><input type="checkbox" data-act="check" aria-label="Select ${escH(l.name)}"/></label>
+      <div class="lc-info">
+        <div class="lc-top">
+          <div class="lc-name" title="${escH(l.name)}">${escH(l.name || 'Unnamed')}</div>
+          ${score === null ? '' : `<span class="lc-score${score >= 70 ? ' hi' : score >= 40 ? ' mid' : ''}" title="Match score out of 100">${score}<small>/100</small></span>`}
+        </div>
+        <div class="lc-tags">${l.category ? `<span class="tag">${escH(CAT_LABEL[l.category] || l.category)}</span>` : ''}<span class="kb-src ${srcClass(l.source)}">${srcLabel(l.source)}</span></div>
+        ${meta.length ? `<div class="lc-meta">${meta.join('')}</div>` : ''}
+        ${snip ? `<p class="lc-snip">${escH(snip)}</p>` : ''}
+      </div>
     </div>
-    <div class="kb-name" title="${escH(l.name)}">${escH(l.name)}</div>
-    ${l.category ? `<div style="font-size:.62rem;font-family:'Syne',sans-serif;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin-bottom:3px">${catLabel[l.category]||l.category}</div>` : ''}
-    ${l.city ? `<div class="kb-city">${escH(l.city)}${l.province ? ', '+escH(l.province) : ''}</div>` : ''}
-    ${l.follower_count ? `<div class="kb-followers">👥 ${fmtNum(l.follower_count)}</div>` : ''}
-    ${l.event_date ? `<div class="kb-followers">📅 ${escH(l.event_date)}</div>` : ''}
-    <div class="kb-actions">
-      ${l.email ? `<a class="kb-act" href="mailto:${escH(l.email)}" onclick="event.stopPropagation()" title="Email">✉️</a>` : `<span class="kb-act dim">✉️</span>`}
-      ${wa ? `<a class="kb-act" href="${wa}" target="_blank" onclick="event.stopPropagation();logWa('${l.id}')" title="WhatsApp">💬</a>` : `<span class="kb-act dim">💬</span>`}
-      ${ig ? `<a class="kb-act" href="${ig}" target="_blank" onclick="event.stopPropagation()" title="Instagram">📸</a>` : `<span class="kb-act dim">📸</span>`}
-      ${tt ? `<a class="kb-act" href="${tt}" target="_blank" onclick="event.stopPropagation()" title="TikTok" style="font-size:.7rem;font-weight:700;color:#fff">TT</a>` : ''}
-<button class="kb-act" onclick="event.stopPropagation();pushToHubSpot('${l.id}',this)" title="Push to HubSpot CRM" style="font-size:.65rem;font-weight:700;font-family:'Syne',sans-serif;color:var(--or)">HS</button>
-    </div>
-  </div>`;
+    ${acts.length ? `<div class="lc-acts">${acts.join('')}</div>` : ''}
+    <div class="lc-st">${stBtns}</div>
+  </article>`;
+}
+
+// One click handler for the list: data-act says what was tapped.
+document.getElementById('lead-list').addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act;
+  if (act === 'clear-filters') return clearFilters();
+  if (act === 'switch-account') return switchAccount();
+  if (act === 'retry') return reloadList();
+  const card = a.closest('.lc'); if (!card) return;
+  const id = card.dataset.id;
+  if (act === 'check') return;                       // the checkbox's change event handles it
+  if (act === 'open') {
+    if (_selectMode) { const cb = card.querySelector('.lc-check input'); cb.checked = !cb.checked; toggleSelect(id, cb.checked); }
+    else openLead(id);
+    return;
+  }
+  if (act === 'wa') return logWa(id);                // the link itself opens WhatsApp
+  if (act === 'email') return emailLead(id);
+  if (act === 'move') return setLeadStatus(id, a.dataset.to, a);
+});
+document.getElementById('lead-list').addEventListener('change', e => {
+  if (e.target.matches('.lc-check input')) toggleSelect(e.target.closest('.lc').dataset.id, e.target.checked);
+});
+document.getElementById('st-tabs').addEventListener('click', e => { const b = e.target.closest('.st-tab'); if (b) setStatusTab(b.dataset.st); });
+document.getElementById('type-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) setType(b.dataset.type); });
+
+// ── Status changes ───────────────────────────────────────────────────────────
+async function setLeadStatus(id, to, btn, opts = {}) {
+  const l = _cache[id]; if (!l || !ST_KEYS.includes(to)) return false;
+  const from = l.status;
+  if (from === to) return true;
+  if (btn) btn.disabled = true;
+  let r = null;
+  try { r = await fetch(`${API}/leads/${encodeURIComponent(id)}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ status: to }) }); } catch {}
+  if (!r || !r.ok) {
+    if (btn) btn.disabled = false;
+    const j = r ? await safeJson(r) : {};
+    toast('Could not update: ' + (j.error || 'network error'), false);
+    return false;
+  }
+  l.status = to;
+  if (_activeLead && _activeLead.id === id) _activeLead.status = to;
+  applyMove(l, from, to);
+  if (!opts.silent) toast(`${l.name ? l.name.slice(0, 28) + ' → ' : 'Moved to '}${ST_LABEL[to]}`, true,
+    opts.noUndo ? null : () => setLeadStatus(id, from, null, { noUndo: true }));
+  return true;
+}
+// Update the list and the counts after a lead changed status (no refetch).
+function applyMove(l, from, to) {
+  if (_byStatus) {
+    if (ST_KEYS.includes(from)) _byStatus[from] = Math.max(0, (_byStatus[from] || 0) - 1);
+    _byStatus[to] = (_byStatus[to] || 0) + 1;
+  }
+  if (to === _ui.status && from !== _ui.status) { reloadList(); return; }   // e.g. Undo: bring it back in place
+  if (from === _ui.status) {
+    const card = document.querySelector(`#lead-list .lc[data-id="${CSS.escape(String(l.id))}"]`);
+    if (card) {
+      card.remove();
+      _total = Math.max(0, _total - 1);
+      if (_byCat && l.category in _byCat) _byCat[l.category] = Math.max(0, _byCat[l.category] - 1);
+      if (_selected.delete(String(l.id))) updateBulkBar();
+    }
+    if (!shownCount()) { if (_total > 0) reloadList(); else document.getElementById('lead-list').innerHTML = emptyHtml(); }
+  }
+  renderStatusTabs(); renderTypeChips(); updateMore();
+}
+function changeStatusFromModal(to) {
+  if (!_activeLead) return;
+  setLeadStatus(_activeLead.id, to).then(ok => { if (!ok) renderDetails(); });
 }
 
 // ── Selection ─────────────────────────────────────────────────────────────────
+function toggleSelectMode() {
+  _selectMode = !_selectMode;
+  document.getElementById('lead-list').classList.toggle('selecting', _selectMode);
+  const b = document.getElementById('sel-mode-btn');
+  b.setAttribute('aria-pressed', String(_selectMode));
+  b.textContent = _selectMode ? 'Done' : 'Select';
+  if (!_selectMode) clearSelection();
+}
 function toggleSelect(id, checked) {
   checked ? _selected.add(id) : _selected.delete(id);
-  document.querySelector(`.kb-card[data-id="${id}"]`)?.classList.toggle('selected', checked);
-  const bar = document.getElementById('bulk-bar');
-  bar.classList.toggle('show', _selected.size > 0);
+  document.querySelector(`.lc[data-id="${CSS.escape(id)}"]`)?.classList.toggle('selected', checked);
+  updateBulkBar();
+}
+function updateBulkBar() {
+  document.getElementById('bulk-bar').classList.toggle('show', _selected.size > 0);
   document.getElementById('bulk-count').textContent = `${_selected.size} selected`;
 }
 function clearSelection() {
   _selected.clear();
-  document.querySelectorAll('.kb-card.selected').forEach(c => c.classList.remove('selected'));
-  document.querySelectorAll('.kb-check').forEach(c => c.checked = false);
-  document.getElementById('bulk-bar').classList.remove('show');
+  document.querySelectorAll('.lc.selected').forEach(c => c.classList.remove('selected'));
+  document.querySelectorAll('.lc-check input').forEach(c => c.checked = false);
+  updateBulkBar();
 }
 
 // ── Lead Detail Modal ─────────────────────────────────────────────────────────
@@ -733,6 +1019,7 @@ function openLead(id) {
   _activeLead = l;
   document.getElementById('modal-title').textContent = l.name;
   document.getElementById('claim-link-btn').style.display = l.email ? '' : 'none';
+  const hs = document.getElementById('hs-push-btn'); hs.textContent = '⇪ HubSpot'; hs.disabled = false; hs.style.color = '';
   showTab('details');
   document.getElementById('lead-modal').classList.add('open');
 }
@@ -750,32 +1037,32 @@ function renderDetails() {
   const l = _activeLead; if (!l) return;
   document.getElementById('tab-details').innerHTML = `
     <div class="dl"><div class="dl-label">Status</div><div class="dl-val">
-      <select class="status-sel" onchange="updateStatus('${l.id}',this.value)">
-        ${['new','contacted','converted','ignored'].map(s=>`<option${l.status===s?' selected':''}>${s}</option>`).join('')}
+      <select class="status-sel" onchange="changeStatusFromModal(this.value)">
+        ${ST_KEYS.map(s=>`<option value="${s}"${l.status===s?' selected':''}>${ST_LABEL[s]}</option>`).join('')}
       </select>
     </div></div>
-    <div class="dl"><div class="dl-label">Category</div><div class="dl-val">${escH(l.category||'—')}</div></div>
+    <div class="dl"><div class="dl-label">Category</div><div class="dl-val">${escH(CAT_LABEL[l.category]||l.category||'—')}</div></div>
     <div class="dl"><div class="dl-label">Location</div><div class="dl-val">${escH([l.city,l.province].filter(Boolean).join(', ')||'—')}</div></div>
     <div class="dl"><div class="dl-label">Source</div><div class="dl-val"><span class="kb-src ${srcClass(l.source)}">${srcLabel(l.source)}</span></div></div>
     ${l.email    ? `<div class="dl"><div class="dl-label">Email</div><div class="dl-val"><a href="mailto:${escH(l.email)}">${escH(l.email)}</a></div></div>` : ''}
     ${l.phone    ? `<div class="dl"><div class="dl-label">Phone</div><div class="dl-val"><a href="tel:${escH(l.phone)}">${escH(l.phone)}</a></div></div>` : ''}
-    ${l.website  ? `<div class="dl"><div class="dl-label">Website</div><div class="dl-val"><a href="${escH(l.website)}" target="_blank">${escH(l.website)}</a></div></div>` : ''}
-    ${l.instagram? `<div class="dl"><div class="dl-label">Instagram</div><div class="dl-val"><a href="https://instagram.com/${escH(l.instagram.replace('@',''))}" target="_blank">@${escH(l.instagram.replace('@',''))}</a></div></div>` : ''}
-    ${l.tiktok   ? `<div class="dl"><div class="dl-label">TikTok</div><div class="dl-val"><a href="https://www.tiktok.com/@${escH(l.tiktok.replace('@',''))}" target="_blank">@${escH(l.tiktok.replace('@',''))}</a></div></div>` : ''}
-    ${l.facebook ? `<div class="dl"><div class="dl-label">Facebook</div><div class="dl-val"><a href="${escH(l.facebook)}" target="_blank">${escH(l.facebook)}</a></div></div>` : ''}
+    ${safeUrl(l.website) ? `<div class="dl"><div class="dl-label">Website</div><div class="dl-val"><a href="${escH(safeUrl(l.website))}" target="_blank" rel="noopener">${escH(l.website)}</a></div></div>` : ''}
+    ${cleanHandle(l.instagram) ? `<div class="dl"><div class="dl-label">Instagram</div><div class="dl-val"><a href="https://www.instagram.com/${encodeURIComponent(cleanHandle(l.instagram))}/" target="_blank" rel="noopener">@${escH(cleanHandle(l.instagram))}</a></div></div>` : ''}
+    ${cleanHandle(l.tiktok) ? `<div class="dl"><div class="dl-label">TikTok</div><div class="dl-val"><a href="https://www.tiktok.com/@${encodeURIComponent(cleanHandle(l.tiktok))}" target="_blank" rel="noopener">@${escH(cleanHandle(l.tiktok))}</a></div></div>` : ''}
+    ${safeUrl(l.facebook) ? `<div class="dl"><div class="dl-label">Facebook</div><div class="dl-val"><a href="${escH(safeUrl(l.facebook))}" target="_blank" rel="noopener">${escH(l.facebook)}</a></div></div>` : ''}
     ${l.follower_count ? `<div class="dl"><div class="dl-label">Followers</div><div class="dl-val">👥 ${fmtNum(l.follower_count)}</div></div>` : ''}
-    ${l.event_date ? `<div class="dl"><div class="dl-label">Event date</div><div class="dl-val">📅 ${escH(l.event_date)}</div></div>` : ''}
+    ${l.event_date ? `<div class="dl"><div class="dl-label">Event date</div><div class="dl-val">📅 ${escH(fmtEvDate(l.event_date) || l.event_date)}</div></div>` : ''}
     ${/^https:\/\//.test(l.post_url||'') ? `<div class="dl"><div class="dl-label">Post</div><div class="dl-val"><a href="${escH(l.post_url)}" target="_blank" rel="noopener">Open the post</a></div></div>` : ''}
-    ${l.description ? `<div class="dl"><div class="dl-label">Description</div><div class="dl-val">${escH(l.description)}</div></div>` : ''}`;
+    ${l.description ? `<div class="dl"><div class="dl-label">Description</div><div class="dl-val" style="white-space:pre-wrap">${escH(l.description)}</div></div>` : ''}`;
 }
 
 function renderNotes() {
   const l = _activeLead; if (!l) return;
   const notes = Array.isArray(l.notes) ? l.notes : [];
   document.getElementById('tab-notes').innerHTML = `
-    <div id="notes-list">${notes.map(n=>`<div class="note-item"><div class="note-text">${escH(n.text||n)}</div><div class="note-meta">${n.date||''}</div></div>`).join('') || '<div class="act-empty">No notes yet</div>'}</div>
+    <div id="notes-list">${notes.map(n=>`<div class="note-item"><div class="note-text">${escH(n.text||n)}</div><div class="note-meta">${escH(n.date||'')}</div></div>`).join('') || '<div class="act-empty">No notes yet</div>'}</div>
     <textarea class="txt-area" id="note-inp" placeholder="Add a note…" rows="3"></textarea>
-    <button class="btn-primary" onclick="addNote('${l.id}')">Add Note</button>`;
+    <button class="btn-primary" onclick="addNote('${jsStr(l.id)}')">Add Note</button>`;
 }
 
 async function loadActivity() {
@@ -798,10 +1085,10 @@ async function loadFollowups() {
   if (!r.ok) { document.getElementById('tab-followups').innerHTML = '<div class="act-empty">Failed to load</div>'; return; }
   const { followups } = await safeJson(r);
   const mine = (followups||[]).filter(f => f.lead_id === l.id);
-  const listHtml = mine.map(f => `<div class="fu-item" id="fu-${f.id}">
-    <div class="fu-date">📅 ${f.due_date}</div>
+  const listHtml = mine.map(f => `<div class="fu-item" id="fu-${escH(f.id)}">
+    <div class="fu-date">📅 ${escH(f.due_date)}</div>
     <div class="fu-note">${escH(f.note||'Follow-up')}</div>
-    <button class="fu-done" onclick="markFuDone('${f.id}')">Done ✓</button>
+    <button class="fu-done" onclick="markFuDone('${jsStr(f.id)}')">Done ✓</button>
   </div>`).join('') || '<div class="act-empty" style="margin-bottom:14px">No pending follow-ups</div>';
 
   document.getElementById('tab-followups').innerHTML = listHtml + `
@@ -809,7 +1096,7 @@ async function loadFollowups() {
       <div class="dl-label" style="margin-bottom:6px">Schedule Follow-up</div>
       <input type="date" id="fu-date" class="fu-due-inp" min="${new Date().toISOString().slice(0,10)}"/>
       <textarea class="txt-area" id="fu-note" placeholder="What to follow up on…" rows="2"></textarea>
-      <button class="btn-primary" onclick="scheduleFollowup('${l.id}')">Schedule 📅</button>
+      <button class="btn-primary" onclick="scheduleFollowup('${jsStr(l.id)}')">Schedule 📅</button>
     </div>`;
 }
 
@@ -828,17 +1115,6 @@ async function markFuDone(fuId) {
   else toast('Error', false);
 }
 
-// ── Status update ─────────────────────────────────────────────────────────────
-async function updateStatus(id, status) {
-  const r = await fetch(`${API}/leads/${id}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ status }) });
-  if (r.ok) {
-    toast('Status updated');
-    if (_cache[id]) _cache[id].status = status;
-    if (_activeLead?.id === id) _activeLead.status = status;
-    reloadKanban();
-  } else { toast('Error: '+(await r.text()), false); }
-}
-
 async function addNote(id) {
   const text = document.getElementById('note-inp').value.trim(); if (!text) return;
   const l = _cache[id]; const notes = Array.isArray(l?.notes) ? [...l.notes] : [];
@@ -851,11 +1127,16 @@ async function addNote(id) {
 // ── Email ─────────────────────────────────────────────────────────────────────
 function openEmailForActive() {
   if (!_activeLead) return;
-  _selected.clear(); _selected.add(_activeLead.id);
-  openBulkEmail();
+  emailLead(_activeLead.id);
 }
+function emailLead(id) { _sendIds = [id]; openEmailModal(); }
 function openBulkEmail() {
-  const ids = [..._selected];
+  _sendIds = [..._selected];
+  if (!_sendIds.length) { toast('Select some leads first', false); return; }
+  openEmailModal();
+}
+function openEmailModal() {
+  const ids = _sendIds;
   const leads = ids.map(id => _cache[id]).filter(Boolean);
   document.getElementById('email-modal-title').textContent = ids.length === 1 ? `📧 Email — ${leads[0]?.name||''}` : `📧 Bulk Email (${ids.length})`;
   document.getElementById('email-recipients').innerHTML = leads.map(l => `<span style="display:inline-block;background:var(--surf);border-radius:50px;padding:2px 10px;margin:2px;font-size:.72rem">${escH(l.name)}${l.email ? '' : ' <span style="color:var(--pk)">no email</span>'}</span>`).join('');
@@ -866,19 +1147,19 @@ function openBulkEmail() {
 }
 function renderTemplateButtons() {
   document.getElementById('tpl-btns').innerHTML = _templates.map(t =>
-    `<button class="tpl-btn" onclick="applyTemplate('${t.key}')">${escH(t.name)}</button>`
+    `<button class="tpl-btn" onclick="applyTemplate('${jsStr(t.key)}')">${escH(t.name)}</button>`
   ).join('');
 }
 function applyTemplate(key) {
   const t = _templates.find(t => t.key === key); if (!t) return;
   document.querySelectorAll('.tpl-btn').forEach(b => b.classList.toggle('active', b.textContent.trim() === t.name));
-  const l = _activeLead || (_selected.size === 1 ? _cache[[..._selected][0]] : null);
+  const l = _activeLead || (_sendIds.length === 1 ? _cache[_sendIds[0]] : null);
   const fill = s => s.replace(/\{\{name\}\}/g, l?.name||'').replace(/\{\{business_name\}\}/g, l?.name||'').replace(/\{\{city\}\}/g, l?.city||'');
   document.getElementById('email-subject').value = fill(t.subject);
   document.getElementById('email-body').value    = fill(t.body);
 }
 async function sendEmail() {
-  const ids = [..._selected];
+  const ids = [..._sendIds];
   if (!ids.length) { toast('No leads selected', false); return; }
   const subject = document.getElementById('email-subject').value.trim();
   const body    = document.getElementById('email-body').value.trim();
@@ -894,7 +1175,7 @@ async function sendEmail() {
         .then(() => { if (_cache[id]) _cache[id].status = 'contacted'; })
         .catch(() => {})
     ));
-    closeModal('email-modal'); clearSelection(); reloadKanban();
+    closeModal('email-modal'); clearSelection(); reloadList();
   } else toast('Error: '+(j.error||'send failed'), false);
 }
 const QUICK_FILLS = {
@@ -913,7 +1194,7 @@ const QUICK_FILLS = {
 };
 function quickFill(key) {
   const t = QUICK_FILLS[key]; if (!t) return;
-  const l = _activeLead || (_selected.size === 1 ? _cache[[..._selected][0]] : null);
+  const l = _activeLead || (_sendIds.length === 1 ? _cache[_sendIds[0]] : null);
   const fill = s => s.replace(/\{\{name\}\}/g, l?.name||'').replace(/\{\{business_name\}\}/g, l?.name||'').replace(/\{\{city\}\}/g, l?.city||'your area');
   document.getElementById('email-subject').value = fill(t.subject);
   document.getElementById('email-body').value    = fill(t.body);
@@ -933,33 +1214,33 @@ async function saveTplModal() {
 // ── WhatsApp ──────────────────────────────────────────────────────────────────
 function openWaForActive() {
   if (!_activeLead) return;
-  _selected.clear(); _selected.add(_activeLead.id);
-  openBulkWhatsApp();
+  _sendIds = [_activeLead.id];
+  openWaModal();
 }
 const WA_DEFAULT = "Hi {{name}}, I came across your page and thought Pulsefy would be a great fit. It's SA's fastest-growing event platform — free to list. Interested?";
 function openBulkWhatsApp() {
-  const leads = [..._selected].map(id => _cache[id]).filter(Boolean);
+  _sendIds = [..._selected];
+  if (!_sendIds.length) { toast('Select some leads first', false); return; }
+  openWaModal();
+}
+function openWaModal() {
+  const leads = _sendIds.map(id => _cache[id]).filter(Boolean);
   const waEl = document.getElementById('wa-msg');
   if (!waEl.value.trim()) waEl.value = WA_DEFAULT;
   const msgTpl = waEl.value;
   document.getElementById('wa-list').innerHTML = leads.map(l => {
-    const phone = l.phone?.replace(/\D/g,'');
-    const msg   = encodeURIComponent(msgTpl.replace(/\{\{name\}\}/g, l.name).replace(/\{\{city\}\}/g, l.city||''));
+    const phone = waPhone(l.phone);
     return `<div class="wa-row">
       <div class="wa-name">${escH(l.name)}${l.city ? `<br><small style="color:var(--mu)">${escH(l.city)}</small>` : ''}</div>
-      ${phone ? `<a class="wa-btn" href="https://wa.me/${phone}?text=${msg}" target="_blank" onclick="logWa('${l.id}')">Open WhatsApp</a>`
+      ${phone ? `<a class="wa-btn" href="${escH(waHref(l, msgTpl))}" target="_blank" rel="noopener" onclick="logWa('${jsStr(l.id)}')">Open WhatsApp</a>`
               : `<span class="wa-no-phone">No phone number</span>`}
     </div>`;
   }).join('');
   document.getElementById('wa-modal').classList.add('open');
 }
 async function logWa(leadId) {
-  fetch(`${API}/leads/${leadId}/activity`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ type:'whatsapp_sent', summary:'WhatsApp message opened' }) }).catch(()=>{});
-  if (_cache[leadId]?.status === 'new') {
-    fetch(`${API}/leads/${leadId}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ status:'contacted' }) })
-      .then(() => { if (_cache[leadId]) _cache[leadId].status = 'contacted'; })
-      .catch(()=>{});
-  }
+  fetch(`${API}/leads/${encodeURIComponent(leadId)}/activity`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ type:'whatsapp_sent', summary:'WhatsApp message opened' }) }).catch(()=>{});
+  if (_cache[leadId]?.status === 'new') setLeadStatus(leadId, 'contacted');
 }
 
 // ── HubSpot CRM push ──────────────────────────────────────────────────────────
@@ -997,18 +1278,34 @@ async function openScrapeModal() {
   const cities = prompt('Scrape OSM cities (comma-separated):', 'Durban,Umhlanga,Ballito,Pinetown,Amanzimtoti,Pietermaritzburg'); if (!cities) return;
   const r = await fetch(`${API}/admin/scrape?cities=${encodeURIComponent(cities)}`, { method:'POST', headers:authHeaders() });
   const j = await safeJson(r);
-  if (r.ok) { toast(`Scraped: ${j.inserted} new, ${j.skipped} skipped`); reloadKanban(); }
+  if (r.ok) { toast(`Scraped: ${j.inserted} new, ${j.skipped} skipped`); reloadList(); }
   else toast('Scrape error: '+(j.error||''), false);
 }
 
 // ── Export ────────────────────────────────────────────────────────────────────
-function exportToCSV() {
-  const leads = Object.values(_cache);
-  if (!leads.length) { toast('Load leads first', false); return; }
-  const cols = ['name','category','province','city','email','phone','website','instagram','tiktok','facebook','source','status','event_date','post_url'];
-  const rows = [cols.join(','), ...leads.map(l => cols.map(c => `"${(l[c]||'').toString().replace(/"/g,'""')}"`).join(','))];
+// Exports every lead matching the current tab + filters (all pages, not just what's loaded).
+async function exportToCSV() {
+  toast('Preparing CSV…');
+  const byId = new Map();
+  for (let page = 1; page <= 100; page++) {
+    let r = null, j = {};
+    try { r = await fetch(`${API}/leads?${leadParams(page, 100)}`, { headers: authHeaders() }); j = await safeJson(r); } catch {}
+    if (!r || !r.ok) { toast('Export failed: ' + (j.error || 'network error'), false); return; }
+    const rows = j.leads || [];
+    rows.forEach(l => byId.set(l.id, l));
+    const hasNext = j.has_next !== undefined ? j.has_next : page * 100 < (j.total || 0);
+    if (!hasNext || !rows.length) break;
+  }
+  const leads = [...byId.values()];
+  if (!leads.length) { toast('Nothing to export with these filters', false); return; }
+  const cols = ['name','category','province','city','email','phone','website','instagram','tiktok','facebook','source','status','score','follower_count','event_date','post_url'];
+  // Stop spreadsheet apps from running a cell as a formula (phone numbers like +27… stay as they are).
+  const cell = v => { let s = (v ?? '').toString(); if (/^[=+\-@\t\r]/.test(s) && !/^\+?\d[\d\s()-]*$/.test(s)) s = "'" + s; return `"${s.replace(/"/g,'""')}"`; };
+  const rows = [cols.join(','), ...leads.map(l => cols.map(c => cell(l[c])).join(','))];
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type:'text/csv' }));
-  a.download = `pulsefy-leads-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+  a.download = `pulsefy-leads-${_ui.status}-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`Exported ${leads.length} leads`);
 }
 
 // ── Claim link ────────────────────────────────────────────────────────────────
@@ -1021,8 +1318,7 @@ async function sendClaimLink() {
   btn.textContent = '🔗 Claim Link'; btn.disabled = false;
   if (r.ok) {
     toast(`Claim link sent to ${j.to} ✓`);
-    if (_cache[l.id]) _cache[l.id].status = 'contacted';
-    reloadKanban();
+    if (l.status === 'new') { l.status = 'contacted'; applyMove(l, 'new', 'contacted'); }
   } else {
     toast('Error: ' + (j.error || 'send failed'), false);
   }
@@ -1236,17 +1532,288 @@ function copyTpl(idx) {
   });
 }
 
+// ── Views ─────────────────────────────────────────────────────────────────────
+function setView(v) {
+  _ui.view = v === 'drafts' ? 'drafts' : 'leads'; saveUi();
+  const drafts = _ui.view === 'drafts';
+  document.getElementById('seg-leads').classList.toggle('active', !drafts);
+  document.getElementById('seg-drafts').classList.toggle('active', drafts);
+  document.getElementById('view-leads').style.display = drafts ? 'none' : '';
+  document.getElementById('view-drafts').style.display = drafts ? '' : 'none';
+  if (drafts) { clearSelection(); loadDrafts(); }
+}
+
+// ── Event drafts (lead_events) ────────────────────────────────────────────────
+let _drafts = {};
+let _curDraft = null;
+const DR_EMPTY = {
+  pending:  ['No drafts waiting', 'Open a lead and tap “+ Event draft” to turn their post into a Pulsefy event.'],
+  approved: ['Nothing posted yet', 'Drafts you post to Pulsefy show up here.'],
+  rejected: ['No rejected drafts', ''],
+};
+function setDraftFilter(s) { _ui.drafts = s; saveUi(); loadDrafts(); }
+async function loadDrafts() {
+  const st = _ui.drafts;
+  document.querySelectorAll('#dr-filter .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.st === st));
+  const el = document.getElementById('dr-list');
+  el.innerHTML = '<div class="list-msg">Loading…</div>';
+  let r = null, j = {};
+  try { r = await fetch(`${API}/admin/lead-events?status=${encodeURIComponent(st)}`, { headers: authHeaders() }); j = await safeJson(r); } catch {}
+  if (st !== _ui.drafts) return;
+  if (!r || !r.ok) {
+    el.innerHTML = r && (r.status === 401 || r.status === 403) ? adminOnlyHtml()
+      : `<div class="list-msg"><b>Couldn't load drafts</b>${escH(j.error || 'Check your connection and try again.')}</div>`;
+    return;
+  }
+  const evs = j.events || [];
+  _drafts = {}; evs.forEach(ev => { _drafts[ev.id] = ev; });
+  if (st === 'pending') setDraftsBadge(evs.length);
+  if (!evs.length) { const m = DR_EMPTY[st]; el.innerHTML = `<div class="list-msg"><b>${m[0]}</b>${m[1]}</div>`; return; }
+  const col = { pending:'var(--cy)', approved:'var(--li)', rejected:'var(--pk)' };
+  const lbl = { pending:'Waiting for review', approved:'Posted to Pulsefy', rejected:'Rejected' };
+  el.innerHTML = evs.map(ev => {
+    const lead = ev.scraped_leads || {};
+    const img = safeUrl(ev.image_url);
+    const meta = [fmtEvDate(ev.event_date) || 'Date TBC', ev.venue_city, ev.genre].filter(Boolean).map(escH).join(' · ');
+    return `<button class="dr-card" data-id="${escH(ev.id)}">
+      ${img ? `<img class="dr-img" src="${escH(img)}" alt="" loading="lazy"/>` : '<span class="dr-img">🎟</span>'}
+      <span style="flex:1;min-width:0;display:block">
+        <span class="dr-t" style="display:block">${escH(ev.title || 'Untitled')}</span>
+        <span class="dr-m" style="display:block">${meta}<br>Lead: <b>${escH(lead.name || ev.organiser_name || '—')}</b>${lead.city ? ' · ' + escH(lead.city) : ''}</span>
+        <span class="dr-s" style="display:block;color:${col[ev.status] || 'var(--mu2)'}">${lbl[ev.status] || escH(ev.status)}</span>
+      </span>
+    </button>`;
+  }).join('');
+}
+document.getElementById('dr-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="switch-account"]'); if (b) return switchAccount();
+  const c = e.target.closest('.dr-card'); if (c) openDraft(c.dataset.id);
+});
+function setDraftsBadge(n) {
+  const b = document.getElementById('drafts-badge');
+  b.textContent = n ? `${n} pending` : '';
+  b.style.display = n ? '' : 'none';
+}
+async function loadDraftsBadge() {
+  try {
+    const r = await fetch(`${API}/admin/lead-events?status=pending`, { headers: authHeaders() });
+    if (r.ok) setDraftsBadge(((await safeJson(r)).events || []).length);
+  } catch {}
+}
+
+function openDraft(id) {
+  const ev = _drafts[id]; if (!ev) return;
+  _curDraft = id;
+  const img = safeUrl(ev.image_url);
+  document.getElementById('dr-modal-img').innerHTML = img ? `<img src="${escH(img)}" alt="" style="width:100%;height:100%;object-fit:cover"/>` : '🎟';
+  document.getElementById('dr-modal-title').textContent = ev.title || 'Untitled';
+  document.getElementById('dr-modal-genre').textContent = ev.genre || '—';
+  const date = ev.event_date ? new Date(ev.event_date + 'T00:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'long', year:'numeric' }) : 'Date TBC';
+  const time = ev.event_time ? String(ev.event_time).slice(0, 5) : '';
+  const price = ev.is_free ? 'Free entry' : ev.price_min ? `From R${escH(ev.price_min)}` : 'Price TBC';
+  document.getElementById('dr-modal-meta').innerHTML = `📅 ${escH(date)}${time ? ' · 🕐 ' + escH(time) : ''}<br>📍 ${escH([ev.venue_name, ev.venue_city].filter(Boolean).join(' · ') || 'Venue TBC')}<br>🎟 ${price}`;
+  document.getElementById('dr-modal-desc').textContent = ev.description || 'No description provided.';
+  const lead = ev.scraped_leads || {};
+  const ig = cleanHandle(lead.instagram);
+  const links = [
+    ig ? `<a href="https://www.instagram.com/${encodeURIComponent(ig)}/" target="_blank" rel="noopener" style="color:var(--pk)">📸 Instagram</a>` : '',
+    safeUrl(lead.facebook) ? `<a href="${escH(safeUrl(lead.facebook))}" target="_blank" rel="noopener" style="color:var(--cy)">👤 Facebook</a>` : '',
+    safeUrl(lead.website) ? `<a href="${escH(safeUrl(lead.website))}" target="_blank" rel="noopener" style="color:var(--or)">🌐 Website</a>` : '',
+  ].filter(Boolean).join(' &nbsp; ');
+  document.getElementById('dr-modal-lead').innerHTML = `<strong>${escH(lead.name || ev.organiser_name || '—')}</strong>${lead.category ? ' · ' + escH(CAT_LABEL[lead.category] || lead.category) : ''}${lead.city ? ' · ' + escH(lead.city) : ''}
+    ${lead.phone || lead.email ? '<br>' : ''}${lead.phone ? '📞 ' + escH(lead.phone) + ' &nbsp; ' : ''}${lead.email ? `✉️ <a href="mailto:${escH(lead.email)}" style="color:var(--or)">${escH(lead.email)}</a>` : ''}
+    ${links ? '<br>' + links : ''}`;
+  const src = safeUrl(ev.source_url);
+  document.getElementById('dr-modal-src').innerHTML = src ? `<a href="${escH(src)}" target="_blank" rel="noopener" style="color:var(--cy)">🔗 View original post →</a>` : '';
+  const pending = ev.status === 'pending';
+  document.getElementById('dr-modal-actions').style.display = pending ? '' : 'none';
+  document.querySelectorAll('#dr-modal-actions button').forEach(b => { b.disabled = false; });
+  document.getElementById('dr-modal-note').value = ev.admin_notes || '';
+  document.getElementById('dr-modal-done').innerHTML = pending ? ''
+    : ev.status === 'approved'
+      ? `✅ Posted to Pulsefy${ev.published_event_id ? ` — <a href="/e/${encodeURIComponent(ev.published_event_id)}" target="_blank" rel="noopener" style="color:var(--cy)">view event</a>` : ''}${ev.admin_notes ? '<br>Note: ' + escH(ev.admin_notes) : ''}`
+      : `Rejected${ev.admin_notes ? ' — ' + escH(ev.admin_notes) : ''}`;
+  document.getElementById('dr-modal').classList.add('open');
+}
+async function decideDraft(action, btn) {
+  if (!_curDraft) return;
+  const note = document.getElementById('dr-modal-note').value.trim() || null;
+  document.querySelectorAll('#dr-modal-actions button').forEach(b => { b.disabled = true; });
+  let r = null, j = {};
+  try {
+    r = await fetch(`${API}/admin/lead-events/${encodeURIComponent(_curDraft)}`, {
+      method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ action, admin_notes: note }),
+    });
+    j = await safeJson(r);
+  } catch {}
+  if (!r || !r.ok) {
+    document.querySelectorAll('#dr-modal-actions button').forEach(b => { b.disabled = false; });
+    toast(j.error || 'Something went wrong', false);
+    return;
+  }
+  closeModal('dr-modal');
+  toast(action === 'approve' ? (j.on_map === false ? '✅ Posted — no map pin found for the venue' : '✅ Event posted to Pulsefy') : 'Draft rejected');
+  loadDrafts();
+  if (_ui.drafts !== 'pending') loadDraftsBadge();
+}
+
+// Add-draft form. `lead` prefills it (from the lead modal); null = pick a lead by search.
+let _dfLead = null, _dfImgUrl = null, _dfUpload = null, _pickTimer = null, _pickSeq = 0;
+function openDraftForm(lead) {
+  if (lead) closeModal('lead-modal');
+  const v = (id, val) => { document.getElementById(id).value = val || ''; };
+  ['df-title','df-desc','df-date','df-time','df-venue','df-city','df-price','df-src','df-org','df-lead-q','df-img-file'].forEach(id => v(id, ''));
+  document.getElementById('df-genre').value = 'nightlife';
+  document.getElementById('df-free').checked = false;
+  document.getElementById('df-price').style.display = '';
+  document.getElementById('df-img-thumb').style.display = 'none';
+  document.getElementById('df-img-btn').textContent = '📷 Choose image';
+  document.getElementById('df-pick-list').innerHTML = '';
+  _dfImgUrl = null; _dfUpload = null;
+  const save = document.getElementById('df-save'); save.disabled = false; save.textContent = 'Save draft';
+  pickDraftLead(lead);
+  if (lead) {
+    if (/^\d{4}-\d{2}-\d{2}/.test(lead.event_date || '')) v('df-date', lead.event_date.slice(0, 10));
+    if (/^https:\/\//i.test(lead.post_url || '')) v('df-src', lead.post_url);
+    v('df-desc', postText(lead.description).slice(0, 1000));
+    if (lead.category === 'food') document.getElementById('df-genre').value = 'food';
+  }
+  document.getElementById('df-modal').classList.add('open');
+}
+function pickDraftLead(lead) {
+  _dfLead = lead || null;
+  document.getElementById('df-picked').style.display = lead ? '' : 'none';
+  document.getElementById('df-pick-wrap').style.display = lead ? 'none' : '';
+  if (lead) {
+    document.getElementById('df-picked-name').textContent = lead.name + (lead.city ? ' · ' + lead.city : '');
+    const org = document.getElementById('df-org'), city = document.getElementById('df-city');
+    if (!org.value) org.value = lead.name || '';
+    if (!city.value) city.value = lead.city || '';
+  } else {
+    document.getElementById('df-pick-list').innerHTML = '';
+  }
+}
+function schedLeadPick() { clearTimeout(_pickTimer); _pickTimer = setTimeout(searchLeadsForPick, 300); }
+async function searchLeadsForPick() {
+  const q = document.getElementById('df-lead-q').value.trim();
+  const list = document.getElementById('df-pick-list');
+  if (q.length < 2) { list.innerHTML = ''; return; }
+  const seq = ++_pickSeq;
+  let leads = [];
+  try {
+    const r = await fetch(`${API}/leads?${new URLSearchParams({ search: q, limit: '8', sort: 'best' })}`, { headers: authHeaders() });
+    if (r.ok) leads = (await safeJson(r)).leads || [];
+  } catch {}
+  if (seq !== _pickSeq) return;
+  leads.forEach(l => { _cache[l.id] = l; });
+  list.innerHTML = leads.map(l => `<button class="pick-item" data-id="${escH(l.id)}">${escH(l.name)}<br><small>${escH([CAT_LABEL[l.category] || l.category, l.city, ST_LABEL[l.status]].filter(Boolean).join(' · '))}</small></button>`).join('')
+    || '<div class="act-empty">No leads found</div>';
+}
+document.getElementById('df-pick-list').addEventListener('click', e => {
+  const b = e.target.closest('.pick-item'); if (b) pickDraftLead(_cache[b.dataset.id]);
+});
+function pickDraftImage(input) {
+  const f = input.files[0]; if (!f) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { toast('Use a JPG, PNG or WebP image', false); input.value = ''; return; }
+  const thumb = document.getElementById('df-img-thumb'), btn = document.getElementById('df-img-btn');
+  thumb.src = URL.createObjectURL(f); thumb.style.display = '';
+  btn.textContent = 'Uploading…';
+  _dfImgUrl = null;
+  const p = _dfUpload = uploadDraftImage(f).then(url => {
+    if (_dfUpload === p) { _dfImgUrl = url; btn.textContent = '📷 Change image ✓'; }
+    return url;
+  }, err => {
+    if (_dfUpload === p) { _dfUpload = null; thumb.style.display = 'none'; btn.textContent = '📷 Choose image'; input.value = ''; toast('Image upload failed: ' + err.message, false); }
+    return null;
+  });
+}
+// Same as the admin page: compress, then a timestamped path in the 'uploads' bucket (never upsert).
+async function uploadDraftImage(file) {
+  file = await compressImage(file);
+  if (file.size > 5 * 1024 * 1024) throw new Error('image is over 5 MB');
+  const ext = ({ 'image/webp':'webp', 'image/png':'png', 'image/jpeg':'jpg' })[file.type] || 'jpg';
+  const path = `lead-events/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+  const { data, error } = await sbAuth.storage.from('uploads').upload(path, file, { upsert: false, contentType: file.type });
+  if (error) throw new Error(error.message);
+  return sbAuth.storage.from('uploads').getPublicUrl(data.path).data.publicUrl;
+}
+async function compressImage(file, maxDim = 1600, quality = 0.82) {
+  try {
+    if (!file || !file.type || !file.type.startsWith('image/')) return file;
+    if (file.size <= 150 * 1024) return file;
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch { bmp = await createImageBitmap(file); }
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const base = (file.name || 'image').replace(/\.[^.]+$/, '');
+    let blob = await new Promise(r => canvas.toBlob(r, 'image/webp', quality));
+    let type = 'image/webp', ext = 'webp';
+    if (!blob) { blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', quality)); type = 'image/jpeg'; ext = 'jpg'; }
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], base + '.' + ext, { type });
+  } catch { return file; }
+}
+async function submitDraft() {
+  const val = id => document.getElementById(id).value.trim();
+  if (!_dfLead) { toast('Pick a lead first', false); return; }
+  const title = val('df-title');
+  if (!title) { toast('Add an event title', false); document.getElementById('df-title').focus(); return; }
+  const src = val('df-src');
+  if (src && !safeUrl(src)) { toast('Source URL must start with https://', false); return; }
+  const save = document.getElementById('df-save');
+  save.disabled = true;
+  if (_dfUpload) { save.textContent = 'Uploading image…'; await _dfUpload; }
+  save.textContent = 'Saving…';
+  const free = document.getElementById('df-free').checked;
+  const body = {
+    title, description: val('df-desc') || null,
+    genre: document.getElementById('df-genre').value,
+    event_date: val('df-date') || null, event_time: val('df-time') || null,
+    venue_name: val('df-venue') || null, venue_city: val('df-city') || null,
+    image_url: _dfImgUrl || null, source_url: src || null,
+    organiser_name: val('df-org') || null,
+    is_free: free, price_min: free ? null : (val('df-price') || null),
+  };
+  let r = null, j = {};
+  try {
+    r = await fetch(`${API}/leads/${encodeURIComponent(_dfLead.id)}/events`, { method:'POST', headers:authHeaders(), body:JSON.stringify(body) });
+    j = await safeJson(r);
+  } catch {}
+  if (!r || !r.ok) { save.disabled = false; save.textContent = 'Save draft'; toast(j.error || 'Could not save the draft', false); return; }
+  closeModal('df-modal');
+  toast('Draft saved — it’s waiting under Event drafts');
+  _ui.drafts = 'pending';
+  setView('drafts');
+}
+
 // ── Utilities ─────────────────────────────────────────────────────────────────
 function closeModal(id) {
   document.getElementById(id).classList.remove('open');
   if (id === 'lead-modal') _activeLead = null;
 }
-function toast(msg, ok=true) {
+let _toastTimer = null;
+function toast(msg, ok=true, undo=null) {
   const el = document.getElementById('toast');
-  el.textContent = msg; el.className = 'toast show' + (ok ? ' ok' : '');
-  setTimeout(() => { el.className = 'toast'; }, 3000);
+  el.textContent = '';
+  const span = document.createElement('span'); span.textContent = msg; el.appendChild(span);
+  if (undo) {
+    const b = document.createElement('button'); b.className = 'toast-undo'; b.textContent = 'Undo';
+    b.onclick = () => { clearTimeout(_toastTimer); el.className = 'toast'; undo(); };
+    el.appendChild(b);
+  }
+  el.className = 'toast show' + (ok ? ' ok' : '') + (undo ? ' has-undo' : '');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { el.className = 'toast'; }, undo ? 5000 : 3000);
 }
 function escH(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// For a value inside a single-quoted JS string in a double-quoted onclick="fn('…')" attribute.
+function jsStr(s) { return String(s ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[\r\n\u2028\u2029]/g,' '); }
 function fmtDate(ts) {
   if (!ts) return '';
   const d = new Date(ts);
