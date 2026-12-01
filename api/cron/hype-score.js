@@ -1,5 +1,4 @@
 const { sb, CORS, cronAuthorized } = require('../../lib/shared');
-const { refreshOutdoorPois } = require('../../lib/outdoor');
 
 module.exports = async (req, res) => {
   Object.entries(CORS).forEach(([k, v]) => res.setHeader(k, v));
@@ -10,11 +9,8 @@ module.exports = async (req, res) => {
   try {
     const { error } = await sb().rpc('recompute_hype_scores');
     if (error) return res.status(400).json({ error: error.message });
-    // Map Outdoors layer (OpenStreetMap beaches/parks/viewpoints): weekly, one Overpass request ≤ 20 s.
-    let outdoor = null;
-    try { outdoor = await refreshOutdoorPois(); }
-    catch (e) { console.error('[hype-score] outdoor refresh failed:', e.message); outdoor = { error: e.message }; }
-    return res.status(200).json({ ok: true, outdoor });
+    // The map Outdoors import runs in the database (pg_cron + pg_net, db/outdoor_pois_pgnet.sql).
+    return res.status(200).json({ ok: true });
   } catch (e) {
     return res.status(500).json({ error: e.message });
   }

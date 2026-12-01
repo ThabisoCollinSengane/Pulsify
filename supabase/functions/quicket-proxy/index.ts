@@ -1,15 +1,20 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 // Quicket events for the home feed (called by the browser; Quicket blocks Vercel's IPs).
-// Results are kept in public.quicket_cache per (city|genre): served while fresh (< 10 min) so
-// a page view doesn't fire 14 Quicket requests, and served stale when Quicket is down so the
-// feed never goes blank.
+//
+// Quicket's /api/events ignores location/date filters and returns every listing (~3000) sorted
+// by start date, oldest first, so the first pages are long-running "evergreen" listings that
+// started months ago. We read every page, keep events starting in the next 90 days, and keep
+// that one list in public.quicket_cache (key 'all'). Requests filter it by city/province/genre.
+// A copy older than 30 minutes is still served at once and refreshed in the background.
 
 const QUICKET_KEY = Deno.env.get('QUICKET_API_KEY') || '203a3a6d9893a2e30cd626badb5644ec';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || 'https://cjzewfvtdayjgjdpdmln.supabase.co';
-const SUPABASE_ANON = Deno.env.get('SUPABASE_ANON_KEY') || '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-const CACHE_FRESH_MS = 10 * 60 * 1000;
+const CACHE_KEY = 'all';
+const FRESH_MS = 30 * 60 * 1000;
+const HORIZON_DAYS = 90;
+const MAX_LENGTH_DAYS = 14;   // longer than this = a season pass / permit, not an event
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -17,211 +22,215 @@ const CORS = {
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
 };
 
-const GENRE_MAP: Record<string, string> = {
-  music:'house', concert:'house', amapiano:'amapiano', gqom:'gqom',
-  hiphop:'hiphop', rap:'hiphop', house:'house',
-  afrobeats:'afrobeats', afrohouse:'afrohouse', rock:'rock', gospel:'gospel',
-  jazz:'jazz', maskandi:'maskandi', kwaito:'kwaito', reggae:'reggae',
-  comedy:'comedy', sport:'sport', festival:'festival', nightlife:'nightlife',
-  theatre:'theatre', outdoor:'outdoor', workshop:'workshop', food:'food',
-  cultural:'cultural', business:'business', fashion:'fashion', wellness:'wellness',
-  art:'art', market:'market', kids:'kids', tech:'tech', film:'film', dance:'dance',
+// Quicket category -> app genre tokens
+const CAT_TAGS: Record<string, string[]> = {
+  'music': ['music'], 'food & drink': ['food'], 'arts & culture': ['art', 'cultural'],
+  'health & wellness': ['wellness'], 'sports & fitness': ['sport'], 'community': ['social'],
+  'charity & causes': ['charity'], 'family & education': ['kids'], 'travel & outdoor': ['outdoor'],
+  'faith & spirituality': ['gospel'], 'science & technology': ['tech'],
+  'business & industry': ['business'], 'film & media': ['film'], 'hobbies & interests': ['social'],
+  'holiday & seasonal': ['festival'],
+};
+// words in the event name that add a genre token
+const NAME_TAGS: [RegExp, string][] = [
+  [/amapiano/i, 'amapiano'], [/gqom/i, 'gqom'], [/\bhouse\b/i, 'house'], [/jazz/i, 'jazz'],
+  [/gospel/i, 'gospel'], [/comedy|stand.?up/i, 'comedy'], [/festival|fest\b/i, 'festival'],
+  [/market/i, 'market'], [/\bclub\b|party|rave/i, 'nightlife'], [/hip.?hop|rap\b/i, 'hiphop'],
+  [/maskandi/i, 'maskandi'], [/theatre|theater|musical/i, 'theatre'], [/braai|shisa/i, 'food'],
+];
+// a request for one of these also matches plain "music" events
+const MUSICY = new Set(['nightlife', 'club', 'festival', 'house', 'music', 'concert']);
+
+const PROVINCES: Record<string, string> = {
+  KZN: 'KwaZulu-Natal', GP: 'Gauteng', WC: 'Western Cape', EC: 'Eastern Cape', FS: 'Free State',
+  LP: 'Limpopo', MP: 'Mpumalanga', NW: 'North West', NC: 'Northern Cape',
+};
+// [lat, lon, radius km] for cities whose events sit in many suburbs
+const CITY_AREA: Record<string, [number, number, number]> = {
+  durban: [-29.86, 31.02, 35], johannesburg: [-26.15, 28.04, 30], 'cape town': [-33.95, 18.48, 40],
+  pretoria: [-25.75, 28.21, 25], pietermaritzburg: [-29.60, 30.38, 20], gqeberha: [-33.93, 25.57, 25],
+  'port elizabeth': [-33.93, 25.57, 25], bloemfontein: [-29.12, 26.21, 20], 'east london': [-33.02, 27.90, 20],
 };
 
+const km = (a: number, b: number, c: number, d: number) => {
+  const r = Math.PI / 180, x = (d - b) * r * Math.cos(((a + c) / 2) * r), y = (c - a) * r;
+  return Math.sqrt(x * x + y * y) * 6371;
+};
+const saToday = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
 const svcHeaders = () => ({ 'apikey': SERVICE_KEY, 'Authorization': `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' });
 
-async function readCache(key: string): Promise<{ events: any[]; fetched_at: string } | null> {
+// copy kept in this worker between requests, so a warm worker skips the ~1 MB cache read
+let mem: { events: any[]; fetched_at: string } | null = null;
+
+async function readCache(): Promise<{ events: any[]; fetched_at: string } | null> {
+  if (mem && Date.now() - Date.parse(mem.fetched_at) < FRESH_MS) return mem;
   if (!SERVICE_KEY) return null;
   try {
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/quicket_cache?key=eq.${encodeURIComponent(key)}&select=events,fetched_at`, {
-      headers: svcHeaders(), signal: AbortSignal.timeout(4000),
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/quicket_cache?key=eq.${CACHE_KEY}&select=events,fetched_at`, {
+      headers: svcHeaders(), signal: AbortSignal.timeout(5000),
     });
     if (!r.ok) return null;
     const rows = await r.json();
+    if (Array.isArray(rows) && rows[0]) mem = rows[0];
     return Array.isArray(rows) && rows[0] ? rows[0] : null;
   } catch { return null; }
 }
 
-async function writeCache(key: string, events: any[]) {
+async function writeCache(events: any[]) {
+  mem = { events, fetched_at: new Date().toISOString() };
   if (!SERVICE_KEY) return;
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/quicket_cache?on_conflict=key`, {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/quicket_cache?on_conflict=key`, {
       method: 'POST',
       headers: { ...svcHeaders(), 'Prefer': 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ key, events, fetched_at: new Date().toISOString() }),
-      signal: AbortSignal.timeout(4000),
+      body: JSON.stringify({ key: CACHE_KEY, events, fetched_at: new Date().toISOString() }),
+      signal: AbortSignal.timeout(8000),
     });
+    if (!r.ok) console.log(`[quicket-cache] write ${r.status}: ${(await r.text()).slice(0, 200)}`);
   } catch (e: any) { console.log(`[quicket-cache] write failed: ${e.message}`); }
+}
+
+async function fetchPage(page: number): Promise<{ results: any[]; pages: number }> {
+  const p = new URLSearchParams({ api_key: QUICKET_KEY, pageSize: '500', page: String(page) });
+  const r = await fetch(`https://api.quicket.co.za/api/events?${p}`, {
+    headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(60000),   // ~2 MB a page, slow
+  });
+  if (!r.ok) throw new Error(`Quicket ${r.status} on page ${page}`);
+  const j = await r.json();
+  return { results: Array.isArray(j?.results) ? j.results : [], pages: Number(j?.pages) || 1 };
+}
+
+function normalize(item: any, today: string, horizon: string) {
+  const id = item.id, title = item.name, start = String(item.startDate || '');
+  if (!id || !title || !start) return null;
+  const date = start.slice(0, 10);
+  if (date < today || date > horizon) return null;
+  const end = Date.parse(item.endDate || start);
+  if (end - Date.parse(start) > MAX_LENGTH_DAYS * 864e5) return null;
+
+  const prices = (Array.isArray(item.tickets) ? item.tickets : [])
+    .filter((t: any) => !t.donation)
+    .map((t: any) => Number(t.price)).filter((n: number) => Number.isFinite(n) && n >= 0);
+  const priceMin = prices.length ? Math.min(...prices) : 0;
+  const venue = item.venue || {}, loc = item.locality || {};
+  let lat = Number(venue.latitude) || null, lon = Number(venue.longitude) || null;
+  if (lat == null || lon == null || lat < -35 || lat > -22 || lon < 16 || lon > 33) { lat = null; lon = null; }
+  const cat = String(item.categories?.[0]?.name || '').toLowerCase();
+  const tags = new Set(CAT_TAGS[cat] || []);
+  for (const [re, tag] of NAME_TAGS) if (re.test(title)) tags.add(tag);
+  const tagList = [...tags];
+  return {
+    id: `qkt_${id}`,
+    name: String(title).trim(),
+    date_local: date,
+    time_local: start.slice(11, 16) || null,
+    venue_name: String(venue.name || '').trim(),
+    venue_city: loc.levelThree || '',
+    province: loc.levelTwo || '',
+    venue_lat: lat,
+    venue_lon: lon,
+    image_url: item.imageUrl ? String(item.imageUrl).replace(/^\/\//, 'https://') : null,
+    genre: tagList.find(t => t !== 'music') || tagList[0] || 'other',
+    tags: tagList,
+    is_free: priceMin === 0,
+    price_min: priceMin,
+    hype_score: 65,
+    organiser_name: item.organiser?.name || null,
+    external_url: item.url || `https://www.quicket.co.za/events/${id}`,
+    source: 'quicket',
+  };
+}
+
+// One refresh at a time per worker; concurrent callers share it.
+let refreshing: Promise<any[]> | null = null;
+function refresh(): Promise<any[]> {
+  refreshing ??= doRefresh().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+// Reads every Quicket page and returns the upcoming events, soonest first.
+async function doRefresh(): Promise<any[]> {
+  const first = await fetchPage(1);
+  const pages = Math.min(first.pages, 12);
+  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => fetchPage(i + 2)));
+  const today = saToday();
+  const horizon = new Date(Date.parse(today) + HORIZON_DAYS * 864e5).toISOString().slice(0, 10);
+  const seen = new Set<string>(), events: any[] = [];
+  for (const item of [first, ...rest].flatMap(p => p.results)) {
+    const ev = normalize(item, today, horizon);
+    if (!ev || seen.has(ev.id)) continue;
+    seen.add(ev.id);
+    events.push(ev);
+  }
+  events.sort((a, b) => (a.date_local + (a.time_local || '')).localeCompare(b.date_local + (b.time_local || '')));
+  console.log(`[quicket-proxy] refreshed: ${events.length} upcoming of ${first.pages} pages`);
+  if (events.length) await writeCache(events);
+  return events;
+}
+
+function matchesPlace(ev: any, city: string, province: string) {
+  if (province && province !== 'all') {
+    const name = (PROVINCES[province.toUpperCase()] || province).toLowerCase();
+    if (String(ev.province).toLowerCase() !== name) return false;
+  }
+  if (!city || city === 'all') return true;
+  const c = city.toLowerCase();
+  if (c === 'kzn') return String(ev.province).toLowerCase() === 'kwazulu-natal';
+  if (c === 'jhb') return String(ev.province).toLowerCase() === 'gauteng';
+  const area = CITY_AREA[c];
+  if (area && ev.venue_lat != null) return km(area[0], area[1], ev.venue_lat, ev.venue_lon) <= area[2];
+  return String(ev.venue_city).toLowerCase() === c;
+}
+
+function matchesGenre(ev: any, genre: string) {
+  if (!genre || genre === 'all') return true;
+  const want = genre.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+  const tags: string[] = ev.tags || [];
+  return want.some(w => tags.includes(w) || (MUSICY.has(w) && tags.includes('music')));
 }
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
 
   const url = new URL(req.url);
-  const city  = url.searchParams.get('city')  || 'all';
+  const city = url.searchParams.get('city') || 'all';
+  const province = url.searchParams.get('province') || 'all';
   const genre = url.searchParams.get('genre') || 'all';
-  const free  = url.searchParams.get('free')  === '1';
-  const limit = Math.min(parseInt(url.searchParams.get('limit') || '200'), 500);
-
-  const KZN = ['Durban', 'Pietermaritzburg', 'Umhlanga'];
-  const JHB = ['Johannesburg', 'Sandton', 'Pretoria'];
-  const CPT = ['Cape Town'];
-  let cities: string[];
-  if (!city || city === 'all')                         cities = [...KZN, ...JHB, ...CPT];
-  else if (city === 'kzn')                             cities = KZN;
-  else if (city === 'jhb' || city === 'johannesburg')  cities = JHB;
-  else if (city === 'durban')                          cities = ['Durban'];
-  else                                                 cities = [city];
-
-  const today = new Date().toISOString().split('T')[0];
-
-  const fetchPage = async (fetchCity: string, page: number): Promise<any[]> => {
-    // Quicket API: auth via api_key query param, pageSize (capital S), results array
-    const p = new URLSearchParams({
-      api_key: QUICKET_KEY,
-      pageSize: '50',
-      page: String(page),
-      location: fetchCity,
-      country: 'ZA',
-      startDate: today,
-    });
-    if (genre && genre !== 'all' && genre !== 'free') p.append('search', genre);
-    const apiUrl = `https://api.quicket.co.za/api/events?${p}`;
-    try {
-      const r = await fetch(apiUrl, {
-        headers: { 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(8000),
-      });
-      const text = await r.text();
-      let json: any;
-      try { json = JSON.parse(text); } catch { json = null; }
-      if (fetchCity === cities[0] && page === 1) {
-        console.log(`[quicket] city=${fetchCity} status=${r.status} keys=${json ? Object.keys(json).join(',') : 'null'} preview=${text.slice(0, 300)}`);
-      }
-      if (!r.ok || !json) return [];
-      // Response format: { statusCode: 0, results: [...], pages: N }
-      const rows = json?.results || json?.data || json?.events || json?.items || (Array.isArray(json) ? json : []);
-      if (rows.length > 0) console.log(`[quicket] city=${fetchCity} page=${page} got ${rows.length} events`);
-      return rows;
-    } catch (e: any) {
-      console.log(`[quicket] error city=${fetchCity} page=${page}: ${e.message}`);
-      return [];
-    }
-  };
-
-  const normalize = (item: any, fetchCity: string) => {
-    const id = item.id || item.event_id || item.EventId;
-    const title = item.name || item.title || item.EventName;
-    if (!id || !title) return null;
-    const start = item.startDate || item.start_date || item.StartDate || '';
-    // Price from tickets array — find minimum
-    let priceNum = 0;
-    if (Array.isArray(item.tickets) && item.tickets.length > 0) {
-      const prices = item.tickets.map((t: any) => parseFloat(t.price ?? t.minPrice ?? t.Price ?? 0) || 0).filter((p: number) => p >= 0);
-      if (prices.length) priceNum = Math.min(...prices);
-    } else {
-      const raw = item.minPrice ?? item.min_price ?? item.price ?? 0;
-      priceNum = typeof raw === 'number' ? raw : parseFloat(raw) || 0;
-    }
-    const catRaw = (item.category || item.categories?.[0]?.name || item.genre || '').toLowerCase().replace(/\s+/g, '');
-    const venue = item.venue || {};
-    return {
-      id: `qkt_${id}`,
-      name: title,
-      date_local: start ? start.split('T')[0] : '',
-      venue_name: venue.name || item.venueName || item.location || '',
-      venue_city: venue.locality?.name || venue.city || item.city || item.venueCity || fetchCity,
-      venue_lat: parseFloat(venue.latitude || item.latitude || 0) || null,
-      venue_lon: parseFloat(venue.longitude || item.longitude || 0) || null,
-      image_url: item.imageUrl || item.bannerUrl || item.image_url || null,
-      genre: GENRE_MAP[catRaw] || catRaw || 'other',
-      is_free: priceNum === 0 || item.isFree === true,
-      price_min: priceNum,
-      hype_score: 65,
-      organiser_name: item.organiserName || item.organiser?.name || null,
-      external_url: item.url || `https://www.quicket.co.za/events/${id}`,
-      source: 'quicket',
-    };
-  };
-
-  const fetchSupabaseEvents = async (): Promise<any[]> => {
-    if (!SUPABASE_ANON) return [];
-    try {
-      let q = `select=id,name,date_local,venue_name,venue_city,venue_lat,venue_lon,image_url,genre,is_free,price_min,hype_score,external_url,source,organiser_name,time_local&date_local=gte.${today}&order=date_local.asc&limit=${limit}`;
-      if (genre && genre !== 'all') q += `&genre=ilike.*${encodeURIComponent(genre)}*`;
-      if (city && city !== 'all' && city !== 'kzn' && city !== 'jhb') q += `&venue_city=ilike.*${encodeURIComponent(city)}*`;
-      const r = await fetch(`${SUPABASE_URL}/rest/v1/events?${q}`, {
-        headers: { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}`, 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!r.ok) return [];
-      const rows = await r.json();
-      console.log(`[supabase-fallback] got ${Array.isArray(rows) ? rows.length : 0} events`);
-      return Array.isArray(rows) ? rows : [];
-    } catch (e: any) {
-      console.log(`[supabase-fallback] error: ${e.message}`);
-      return [];
-    }
-  };
+  const free = url.searchParams.get('free') === '1';
+  const limit = Math.min(parseInt(url.searchParams.get('limit') || '200') || 200, 500);
 
   try {
-    const cacheKey = `${city}|${genre}`;
-    const upcoming = (evs: any[]) => evs.filter((e: any) => !e.date_local || e.date_local >= today);
-    const cached = await readCache(cacheKey);
-    let events: any[] = [];
-    let source = 'quicket-edge';
+    const cached = await readCache();
+    let all: any[] = [];
+    let source = 'quicket-cache';
+    const age = cached ? Date.now() - Date.parse(cached.fetched_at) : Infinity;
 
-    if (cached && cached.events?.length && Date.now() - Date.parse(cached.fetched_at) < CACHE_FRESH_MS) {
-      events = upcoming(cached.events);
-      source = 'quicket-cache';
+    if (cached?.events?.length && age < FRESH_MS) {
+      all = cached.events;
+    } else if (cached?.events?.length) {
+      // serve the old copy now, refresh after the response is sent
+      all = cached.events;
+      source = 'quicket-cache-stale';
+      if (!refreshing) {
+        // @ts-ignore EdgeRuntime is provided by Supabase
+        EdgeRuntime.waitUntil(refresh().catch((e: any) => console.log(`[quicket-proxy] refresh failed: ${e.message}`)));
+      }
     } else {
-      const tasks: Promise<any[]>[] = [];
-      for (const c of cities) {
-        for (let p = 1; p <= 2; p++) tasks.push(fetchPage(c, p));
-      }
-      const batches = await Promise.all(tasks);
-      const seen = new Set<string>();
-      for (const batch of batches) {
-        for (const item of batch) {
-          const norm = normalize(item, cities[0]);
-          if (!norm || seen.has(norm.id)) continue;
-          seen.add(norm.id);
-          events.push(norm);
-        }
-      }
-      if (events.length) {
-        await writeCache(cacheKey, events);
-      } else if (cached?.events?.length) {
-        console.log(`[quicket-proxy] Quicket returned nothing — serving cache from ${cached.fetched_at}`);
-        events = upcoming(cached.events);
-        source = 'quicket-cache-stale';
-      }
+      all = await refresh();
+      source = 'quicket';
     }
 
-    if (events.length === 0) {
-      console.log('[quicket-proxy] 0 events from Quicket — falling back to Supabase');
-      const sbEvents = await fetchSupabaseEvents();
-      if (sbEvents.length > 0) {
-        events = sbEvents;
-        source = 'supabase-fallback';
-      }
-    }
-
-    if (free) events = events.filter((e: any) => e.is_free);
-    if (source !== 'supabase-fallback') {
-      events.sort((a: any, b: any) => {
-        if (a.is_free !== b.is_free) return a.is_free ? -1 : 1;
-        return new Date(a.date_local).getTime() - new Date(b.date_local).getTime();
-      });
-    }
+    const today = saToday();
+    let events = all.filter(e => e.date_local >= today && matchesPlace(e, city, province) && matchesGenre(e, genre));
+    if (free) events = events.filter(e => e.is_free);
     events = events.slice(0, limit);
 
-    console.log(`[quicket-proxy] returning ${events.length} events (source: ${source})`);
-
-    return new Response(JSON.stringify({ events, total: events.length, source, cities_tried: cities }), {
+    console.log(`[quicket-proxy] city=${city} province=${province} genre=${genre}: ${events.length} events (${source})`);
+    return new Response(JSON.stringify({ events, total: events.length, source }), {
       headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
     });
   } catch (e: any) {
+    console.log(`[quicket-proxy] failed: ${e.message}`);
     return new Response(JSON.stringify({ error: e.message, events: [], total: 0 }), {
       status: 502,
       headers: { ...CORS, 'Content-Type': 'application/json' },
