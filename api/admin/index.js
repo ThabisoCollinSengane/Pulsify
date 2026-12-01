@@ -68,49 +68,83 @@ module.exports = async (req, res) => {
       const limit    = Math.min(100, parseInt(q.limit || '20'));
       const offset   = (page - 1) * limit;
       const status   = q.status   || '';
-      const category = q.category || '';
       const source   = q.source   || '';
       const province = q.province || '';
-      const search   = q.search   || '';
+      const sort     = q.sort     || 'newest';
+      const hasContact = q.has_contact === '1';
+      // Comma list of categories, [a-z_] only; 'all' or nothing valid = no filter.
+      const cats = (q.category && q.category !== 'all' ? q.category.split(',') : [])
+        .map(c => c.trim()).filter(c => /^[a-z_]+$/.test(c)).slice(0, 20);
+      // Strip PostgREST .or() syntax and ilike wildcards before interpolating.
+      const search = (q.search || '').replace(/[,()%*\\'"`]/g, '').trim().slice(0, 100);
+      const today  = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
 
-      let query = sbAs(token).from('scraped_leads')
-        .select('*', { count: 'exact' })
-        .order('created_at', { ascending: false })
-        .range(offset, offset + limit - 1);
+      let query = sbAs(token).from('scraped_leads').select('*', { count: 'exact' });
+      if (sort === 'best') {
+        query = query.order('score', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
+      } else if (sort === 'upcoming') {
+        query = query.gte('event_date', today).order('event_date', { ascending: true, nullsFirst: false });
+      } else if (sort === 'followers') {
+        query = query.order('follower_count', { ascending: false, nullsFirst: false });
+      } else {
+        query = query.order('created_at', { ascending: false });
+      }
+      query = query.order('id').range(offset, offset + limit - 1);
 
       if (status   && status   !== 'all') query = query.eq('status',   status);
-      if (category && category !== 'all') query = query.eq('category', category);
+      if (cats.length)                    query = query.in('category', cats);
       if (source   && source   !== 'all') query = query.eq('source',   source);
       if (province && province !== 'all') query = query.eq('province', province);
-      if (search) query = query.or(`name.ilike.%${search}%,city.ilike.%${search}%,email.ilike.%${search}%`);
+      if (hasContact) query = query.or('email.not.is.null,phone.not.is.null');
+      if (search) query = query.or(['name', 'city', 'email', 'instagram', 'tiktok', 'description'].map(c => `${c}.ilike.%${search}%`).join(','));
 
-      const { data, error, count } = await query;
-      if (error) return res.status(400).json({ error: error.message });
-
-      const [
-        { count: newCount },
-        { count: contactedCount },
-        { count: convertedCount },
-        { count: ignoredCount },
-      ] = await Promise.all([
-        sbAs(token).from('scraped_leads').select('id', { count: 'exact', head: true }).eq('status', 'new'),
-        sbAs(token).from('scraped_leads').select('id', { count: 'exact', head: true }).eq('status', 'contacted'),
-        sbAs(token).from('scraped_leads').select('id', { count: 'exact', head: true }).eq('status', 'converted'),
-        sbAs(token).from('scraped_leads').select('id', { count: 'exact', head: true }).eq('status', 'ignored'),
+      // One light select of every lead (newest first) for the counts, tallied below.
+      const facetCols = 'status,category,source,created_at,province,email,phone,event_date' + (search ? ',name,city,instagram,tiktok,description' : '');
+      const [{ data, error, count }, { data: rows, error: fErr }] = await Promise.all([
+        query,
+        sbAs(token).from('scraped_leads').select(facetCols).order('created_at', { ascending: false }).range(0, 4999),
       ]);
+      if (error) return res.status(400).json({ error: error.message });
+      if (fErr)  return res.status(400).json({ error: fErr.message });
+
+      // Same filters as the list, in JS. ilike '_' matches any one character.
+      const re = search ? new RegExp(search.replace(/[.+?^${}|[\]]/g, '\\$&').replace(/_/g, '.'), 'i') : null;
+      const base = r =>
+        (!source   || source   === 'all' || r.source   === source) &&
+        (!province || province === 'all' || r.province === province) &&
+        (!hasContact || r.email != null || r.phone != null) &&
+        (sort !== 'upcoming' || (r.event_date && r.event_date >= today)) &&
+        (!re || ['name', 'city', 'email', 'instagram', 'tiktok', 'description'].some(c => r[c] != null && re.test(r[c])));
+
+      const STATUSES = ['new', 'contacted', 'converted', 'ignored'];
+      const stats = { total: 0, new: 0, contacted: 0, converted: 0, ignored: 0 };   // global, like before
+      const by_status = { new: 0, contacted: 0, converted: 0, ignored: 0 };         // ignores the status filter
+      const by_category = {};                                                       // ignores the category filter
+      let scanAt = null;
+      for (const r of rows || []) {
+        if (STATUSES.includes(r.status)) { stats[r.status]++; stats.total++; }
+        if (!scanAt && (r.source === 'instagram' || r.source === 'tiktok')) scanAt = r.created_at;
+        if (!base(r)) continue;
+        if (STATUSES.includes(r.status) && (!cats.length || cats.includes(r.category))) by_status[r.status]++;
+        if (r.category && (!status || status === 'all' || r.status === status)) by_category[r.category] = (by_category[r.category] || 0) + 1;
+      }
+      // Last social scan = newest Instagram/TikTok lead; the run = social leads up to 2 h before it.
+      let last_scan = null;
+      if (scanAt) {
+        const end = new Date(scanAt).getTime();
+        last_scan = {
+          at: scanAt,
+          count: (rows || []).filter(r => (r.source === 'instagram' || r.source === 'tiktok') &&
+            new Date(r.created_at).getTime() >= end - 2 * 3600 * 1000).length,
+        };
+      }
 
       return res.status(200).json({
         leads: data || [],
         total: count || 0,
         page, limit,
         has_next: offset + limit < (count || 0),
-        stats: {
-          total: (newCount || 0) + (contactedCount || 0) + (convertedCount || 0) + (ignoredCount || 0),
-          new: newCount || 0,
-          contacted: contactedCount || 0,
-          converted: convertedCount || 0,
-          ignored: ignoredCount || 0,
-        },
+        stats, by_status, by_category, last_scan,
       });
     }
 
