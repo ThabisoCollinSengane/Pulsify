@@ -3,9 +3,10 @@
    PulseMascot.mount(el, {size, mood, message, side}) -> {el, btn, mood, setMood, say, react}
    PulseMascot.scan(root)      mounts [data-pulse-mascot="<mood>"] (+ data-size, data-msg)
    PulseMascot.celebrate(msg)  non-blocking cheer pop-up, gone after ~2.5s
-   PulseMascot.buddy(slot, o)  the header Dot: rests in `slot` next to the wordmark, rides beside the
-                               feed while it scrolls (o.scroller = selector), can be grabbed and thrown,
-                               and always flies back. -> {say, setMood}
+   PulseMascot.buddy(slot, o)  the header Dot: rests in `slot` next to the wordmark and stays there.
+                               Reacts in place to app moments, hops out for big ones, can be grabbed
+                               and thrown, always flies back. -> {say, setMood, react}
+   PulseMascot.notify(kind)    app moment for the header Dot: like | save | follow | going | ticket
    Moods: idle | party | sleepy | cheer. Reactions: power | party | cheer | spin | burst.
    side: top | left | bottom (speech bubble). */
 (function () {
@@ -20,7 +21,12 @@
     power: ['Power up! \u26A1', 'Full charge \u26A1', "Let's goooo \u26A1"],
     party: ['Party mode \uD83D\uDE0E', "Who's going out? \uD83E\uDEA9", 'Turn it up \uD83D\uDD0A'],
     cheer: ['Yebo! \uD83C\uDF89', 'Weekend loading \uD83C\uDF89', 'Sharp sharp \uD83D\uDE4C'],
-    spin: ['Wheee! \uD83C\uDF00']
+    spin: ['Wheee! \uD83C\uDF00'],
+    like: ['Love that \u2764\uFE0F', 'Good taste \uD83D\uDE0E', 'Adding that to the vibe \u2764\uFE0F'],
+    save: ['Saved for later \uD83D\uDD16', 'On the list \uD83D\uDD16'],
+    follow: ['Squad growing \uD83D\uDD25', 'New connection \uD83D\uDD25'],
+    going: ["You're going! \uD83C\uDF89", 'See you there \uD83C\uDF89'],
+    ticket: ['Ticket secured! \uD83C\uDF9F\uFE0F', "You're in! \uD83C\uDF89"]
   };
   var CYCLE = ['power', 'party', 'cheer', 'spin'];
   var DUR = { power: 1500, party: 2600, cheer: 2000, spin: 900, burst: 1800 };
@@ -36,7 +42,7 @@
 '.pdot{position:absolute;left:0;top:0;width:600px;height:720px;transform:scale(var(--k));transform-origin:0 0;pointer-events:none}' +
 '.pdot>*,.pd-sp>*,.pd-bob>*,.pd-fx>*{position:absolute;left:0;top:0;width:600px;height:720px}' +
 '.pdot img{-webkit-user-drag:none;user-select:none}' +
-'.pd-sp{transform-origin:300px 450px}.pdot.spin .pd-sp{animation:pdSp .85s cubic-bezier(.5,0,.3,1)}' +
+'.pd-sp{transform-origin:300px 450px}.pdot.spin .pd-sp{animation:pdSp .85s cubic-bezier(.5,0,.3,1)}.pdot.wig .pd-sp{animation:pdWig .7s ease-in-out}' +
 /* soft flame tips: the flames fade out towards their ends */
 '.pd-fx{transform-origin:300px 450px;-webkit-mask-image:radial-gradient(circle 460px at 300px 450px,#000 52%,rgba(0,0,0,.25) 90%,transparent 100%);mask-image:radial-gradient(circle 460px at 300px 450px,#000 52%,rgba(0,0,0,.25) 90%,transparent 100%)}' +
 '.pd-fx>img{transform-origin:300px 450px;animation:pdFl 1.25s ease-in-out infinite alternate}' +
@@ -126,11 +132,12 @@
 '.pm-bud{position:fixed;left:0;top:0;width:600px;height:720px;z-index:801;pointer-events:none;transform-origin:0 0;will-change:transform}' +
 '.pm-bud>.pdw{width:600px;height:720px}' +
 '.pm-hit{position:fixed;left:0;top:0;z-index:802;padding:0;margin:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}' +
-'.pm-hit.off{pointer-events:none}.pm-hit:active{cursor:grabbing}' +
+'.pm-hit:active{cursor:grabbing}' +
 '.pm-cap{position:fixed;left:0;top:0;z-index:802;max-width:230px;padding:7px 12px;border-radius:14px;background:#F4EDFF;color:#1A0933;font:700 .72rem/1.3 Syne,sans-serif;box-shadow:0 6px 18px rgba(10,0,30,.45);pointer-events:none;white-space:nowrap}' +
 '.pm-cap.pop{animation:pmSay .3s cubic-bezier(.3,1.5,.5,1)}' +
 '.pm-cap::after{content:"";position:absolute;width:10px;height:10px;background:inherit;border-radius:2px;transform:rotate(45deg)}' +
 '.pm-cap.b::after{top:-4px;left:14px}.pm-cap.l::after{right:-4px;top:50%;margin-top:-5px}.pm-cap.r::after{left:-4px;top:50%;margin-top:-5px}' +
+'@keyframes pdWig{20%{transform:rotate(-13deg)}40%{transform:rotate(11deg)}60%{transform:rotate(-7deg)}80%{transform:rotate(4deg)}}' +
 '@keyframes pdSp{from{transform:perspective(1600px) rotateY(0)}to{transform:perspective(1600px) rotateY(360deg)}}' +
 '@keyframes pmP{0%{opacity:1;transform:translate(-50%,-50%) scale(.3)}65%{opacity:1;transform:translate(calc(var(--x) - 50%),calc(var(--y) - 50%)) rotate(var(--r))}to{opacity:0;transform:translate(calc(var(--x)*1.15 - 50%),calc(var(--y) - 50% + 26px)) rotate(var(--r)) scale(.9)}}' +
 '@keyframes pmSay{from{opacity:0;transform:scale(.7)}}' +
@@ -216,7 +223,7 @@
     var root = host.querySelector('.pdot');
     if (RM.matches) host.querySelectorAll('svg').forEach(function (s) { if (s.pauseAnimations) s.pauseAnimations(); });
     function paint() {
-      var keep = ['hot', 'power', 'spin'].filter(function (c) { return root.classList.contains(c); });
+      var keep = ['hot', 'power', 'spin', 'wig'].filter(function (c) { return root.classList.contains(c); });
       root.className = 'pdot ' + (tmp || base) + ' ' + keep.join(' ');
     }
     var c = {
@@ -359,28 +366,16 @@
     return inst;
   }
 
-  // What Dot says about the event card next to it, from what the card shows.
-  var VIBES = [
-    [/gqom/, 'Gqom tonight? Say less \uD83D\uDD0A'], [/amapiano|piano/, 'Log drum is calling \uD83E\uDD41'],
-    [/house|techno|electronic|edm/, 'Deep house mood \uD83C\uDFA7'], [/jazz|soul/, 'A smooth one \uD83C\uDFB7'],
-    [/comedy|stand.?up/, 'Need a laugh? \uD83D\uDE02'], [/hip.?hop|rap/, 'Bars incoming \uD83C\uDFA4'],
-    [/r&b|rnb/, 'R&B and chill \uD83D\uDC9C'], [/braai|shisa|food|wine|brunch/, 'Braai smoke spotted \uD83C\uDF56'],
-    [/beach|outdoor|hike|surf|picnic/, "Sun's out, let's go \uD83C\uDF0A"], [/festival/, 'Festival mode \uD83C\uDFAA'],
-    [/market/, 'Market day \uD83D\uDECD\uFE0F'], [/gospel|church|praise/, 'Sunday praise \uD83D\uDE4F'],
-    [/sport|soccer|football|rugby|cricket|marathon/, 'Game on \u26BD'], [/art|theatre|theater|culture|exhibit/, 'Culture fix \uD83C\uDFA8'],
-    [/kids|family/, 'Family day out \uD83C\uDF88']
-  ];
-  function vibeLine(card) {
-    if (card.querySelector('.fwhen.tn')) return "It's tonight! \u23F0";
-    if (card.querySelector('.bff')) return "Going fast, don't sleep \u26A1";
-    var t = ((card.getAttribute('data-genre') || '') + ' ' + ((card.querySelector('.ft2') || {}).textContent || '')).toLowerCase();
-    for (var i = 0; i < VIBES.length; i++) if (VIBES[i][0].test(t)) return VIBES[i][1];
-    if (card.querySelector('.fp.fr')) return 'Free entry? Say less \uD83D\uDE4C';
-    return 'This one looks good \uD83D\uDC40';
-  }
-
-  // Orb sizes (as a scale of the 600x720 canvas, orb = 422 wide): home in the top bar, riding, hopping out, held.
-  var KH = 26 / 422, KR = 46 / 422, KS = 62 / 422, KD = 56 / 422;
+  // Orb sizes (as a scale of the 600x720 canvas, orb = 422 wide): resting in the top bar, popping in
+  // place for a reaction, hopping out for a big moment, held or thrown.
+  var KH = 26 / 422, KP = 40 / 422, KS = 62 / 422, KD = 56 / 422;
+  // App moments the header Dot reacts to. Small ones play in place next to the wordmark; `out` ones
+  // hop out below the top bar, celebrate, and fly back.
+  var MOMENTS = {
+    like: { face: 'cheer' }, save: { face: 'party' }, follow: { face: 'cheer' },
+    going: { face: 'power', out: 1 }, ticket: { face: 'power', out: 1 }
+  };
+  var bud = null;
 
   function buddy(slot, o) {
     if (!slot) return null;
@@ -397,11 +392,16 @@
     var dot = makeDot(lay, 1, o.mood || '');
 
     var st = 'home', P = homeP(), V = { x: 0, y: 0 }, k = KH, kT = KH, tilt = 0, frameId = 0, last = 0, away = false, on = true;
-    var idle = 0, said = false, freeT = 0, stageT = 0, stageDur = 0, lastTop = null, vel = 0, down = null, capSide = '', tCap, n = 0, noClick = false;
+    var freeT = 0, popT = 0, popDur = 0, down = null, capSide = '', tCap, n = 0, noClick = false, pending = null, tWait = 0, lastAct = 0;
 
     function homeP() { var r = slot.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
-    function scroller() { return o.scroller ? document.querySelector(o.scroller) : null; }
     function shown(el) { return !!(el && el.getClientRects().length); }
+    // Can people see Dot's spot right now? (A sheet or popup covering the top bar hides it.)
+    function visible() {
+      if (!on) return false;
+      var h = homeP(), el = document.elementFromPoint(h.x, h.y);
+      return !!el && (el === hit || bar.contains(el));
+    }
 
     // Only rest in the top bar when it has room for Dot; otherwise keep the plain orange dot.
     function fit() {
@@ -424,7 +424,7 @@
     function placeCap() {
       if (cap.hidden) return;
       var r = 211 * k, w = cap.offsetWidth, h = cap.offsetHeight, x, y, side;
-      if (st === 'home' && !away) { side = 'b'; x = P.x - 20; y = P.y + r + 14; }
+      if ((st === 'home' || st === 'pop') && !away) { side = 'b'; x = P.x - 20; y = P.y + r + 14; }
       else if (P.x > innerWidth * 0.55) { side = 'l'; x = P.x - r - 14 - w; y = P.y - h / 2; }
       else { side = 'r'; x = P.x + r + 14; y = P.y - h / 2; }
       x = clamp(x, 8, innerWidth - w - 8); y = clamp(y, 8, innerHeight - h - 8);
@@ -442,41 +442,23 @@
 
     function leave() { if (!away) { away = true; slot.classList.add('away'); } }
     function arrive() {
-      away = false; slot.classList.remove('away'); hit.classList.remove('off');
+      away = false; slot.classList.remove('away');
       bar.classList.add('pm-snap'); setTimeout(function () { bar.classList.remove('pm-snap'); }, 450);
     }
-    function goHome() { st = 'home'; hit.classList.remove('off'); wake(); }
+    function goHome() { st = 'home'; wake(); }
     function wake() { if (!frameId && on) { last = performance.now(); frameId = requestAnimationFrame(frame); } }
-
-    function rideX(sc) {
-      var r = sc.getBoundingClientRect(), edge = r.right - (parseFloat(getComputedStyle(sc).paddingRight) || 0);
-      return r.right - edge > 90 ? edge + 44 : innerWidth - 30;
-    }
-    function sayVibe(sc) {
-      var best = null, bd = 1e9, cards = sc.querySelectorAll(o.cards || '.fc');
-      for (var i = 0; i < cards.length; i++) {
-        var r = cards[i].getBoundingClientRect();
-        if (r.bottom < 0 || r.top > innerHeight) continue;
-        var d = Math.abs(r.top + r.height / 2 - P.y);
-        if (d < bd) { bd = d; best = cards[i]; }
-      }
-      if (best) say(vibeLine(best), 1700);
-    }
 
     function frame(now) {
       frameId = 0;
       var dt = Math.min(0.05, (now - last) / 1000); last = now;
-      var T = null, sc = scroller();
-      if (st === 'ride' && !shown(sc)) goHome();
+      var T = null;
       if (st === 'home') { T = homeP(); kT = KH; }
-      else if (st === 'stage') {
+      else if (st === 'pop') {
+        var h0 = homeP(); T = { x: h0.x, y: h0.y + 4 }; kT = KP;
+        popT += dt; if (popT > popDur) goHome();
+      } else if (st === 'stage') {
         var h = homeP(); T = { x: h.x + 30, y: h.y + 78 }; kT = KS;
-        stageT += dt; if (stageT > stageDur) goHome();
-      } else if (st === 'ride') {
-        T = { x: rideX(sc), y: innerHeight * 0.42 + clamp(vel * 0.06, -70, 70) }; kT = KR;
-        vel *= Math.pow(0.03, dt); idle += dt;
-        if (idle > 0.7 && !said) { said = true; sayVibe(sc); }
-        if (idle > 2.8) goHome();
+        popT += dt; if (popT > popDur) goHome();
       } else if (st === 'drag') { kT = KD; }
       else if (st === 'free') {
         freeT += dt; kT = KD;
@@ -494,8 +476,7 @@
         P.x += V.x * dt; P.y += V.y * dt;
       }
       k += (kT - k) * (1 - Math.exp(-dt * 9));
-      var tT = st === 'ride' ? clamp(vel * 0.02, -14, 14) : st === 'free' ? clamp(V.x * 0.012, -22, 22) : 0;
-      tilt += (tT - tilt) * (1 - Math.exp(-dt * 10));
+      tilt += ((st === 'free' ? clamp(V.x * 0.012, -22, 22) : 0) - tilt) * (1 - Math.exp(-dt * 10));
       if (st === 'home' && T && Math.hypot(T.x - P.x, T.y - P.y) < 0.6 && Math.hypot(V.x, V.y) < 10 && Math.abs(k - KH) < 0.0004 && Math.abs(tilt) < 0.2) {
         P = T; V = { x: 0, y: 0 }; k = KH; tilt = 0; place();
         if (away) arrive();
@@ -505,16 +486,45 @@
       frameId = requestAnimationFrame(frame);
     }
 
-    function tap() {
-      var kind = CYCLE[n++ % CYCLE.length], t = dot.react(kind);
-      if (!RM.matches && (st === 'home' || st === 'stage')) {
-        st = 'stage'; stageT = 0; stageDur = DUR[kind] / 1000 + 0.3; leave(); wake();
+    // Play a reaction: an app moment (like, save, follow, going, ticket) or a tap power-up.
+    function play(kind) {
+      var m = MOMENTS[kind], face = m ? m.face : kind, ms = DUR[face] || 1800;
+      var t = m ? line(kind) : dot.react(kind);
+      if (m) dot.react(face);
+      if (face !== 'power' && face !== 'spin') dot.flash('wig', 750);
+      if (!RM.matches && st !== 'drag' && st !== 'free') {
+        if (m && m.out) { st = 'stage'; leave(); burst(hit, 14); }
+        else if (st !== 'stage') st = 'pop';
+        popT = 0; popDur = ms / 1000 + (m && m.out ? 0.6 : 0.2);
+        wake();
       }
-      say(t, DUR[kind] + 400);
-      burst(hit, 10);
+      say(t, ms + 400);
+    }
+    // App moments: shown at once when Dot is on screen, otherwise kept (bigger moments win) and played
+    // as soon as the sheet covering the top bar closes. Small ones are rate-limited.
+    function react(kind) {
+      if (!on || !MOMENTS[kind]) return api;
+      var big = !!MOMENTS[kind].out;
+      if (!visible()) {
+        if (!pending || big) pending = kind;
+        if (!tWait) {
+          var tries = 0;
+          tWait = setInterval(function () {
+            if (!visible() && ++tries < 240) return;
+            clearInterval(tWait); tWait = 0;
+            var p = pending; pending = null;
+            if (p && tries < 240) { lastAct = Date.now(); play(p); }
+          }, 500);
+        }
+        return api;
+      }
+      if (!big && Date.now() - lastAct < 1200) return api;
+      lastAct = Date.now();
+      play(kind);
+      return api;
     }
 
-    // Grab and throw. A tap (no drag) plays the next power-up.
+    // Grab and throw. A tap (no drag) plays the next power-up in place.
     hit.addEventListener('pointerdown', function (e) {
       if (e.button) return;
       try { hit.setPointerCapture(e.pointerId); } catch (_) {}
@@ -530,7 +540,7 @@
       down.hist.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
       while (down.hist.length > 2 && e.timeStamp - down.hist[0].t > 90) down.hist.shift();
     });
-    function release(e) {
+    function release() {
       if (!down) return;
       var d = down; down = null;
       if (!d.moved) return;
@@ -545,33 +555,26 @@
     }
     hit.addEventListener('pointerup', release);
     hit.addEventListener('pointercancel', release);
-    hit.addEventListener('click', function () { if (noClick) { noClick = false; return; } tap(); });
-
-    // Ride along beside the feed while it scrolls; fly home when it stops or reaches the top.
-    document.addEventListener('scroll', function (e) {
-      var sc = scroller();
-      if (!sc || e.target !== sc || !on) return;
-      var top = sc.scrollTop, d = lastTop == null ? 0 : top - lastTop;
-      lastTop = top;
-      if (RM.matches || st === 'drag' || st === 'free') return;
-      if (top < 40) { if (st === 'ride') goHome(); return; }
-      vel = vel * 0.5 + d * 30;
-      if (st !== 'ride') { st = 'ride'; leave(); hit.classList.add('off'); }
-      idle = 0; said = false; wake();
-    }, true);
+    hit.addEventListener('click', function () {
+      if (noClick) { noClick = false; return; }
+      lastAct = Date.now(); play(CYCLE[n++ % CYCLE.length]); burst(hit, 10);
+    });
 
     function settle() { fit(); if (st === 'home' && !frameId) { P = homeP(); place(); } }
     addEventListener('resize', settle);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
-    var api = { say: say, setMood: dot.setMood };
-    slot._pmb = api;
+    var api = { say: say, setMood: dot.setMood, react: react };
+    slot._pmb = bud = api;
     live.push({ el: lay, btn: hit, face: dot.face });
     ptr();
     fit(); place();
     return api;
   }
 
-  window.PulseMascot = { mount: mount, scan: scan, celebrate: celebrate, buddy: buddy };
+  // Tell the header Dot about an app moment: like | save | follow | going | ticket. No-op without one.
+  function notify(kind) { if (bud) bud.react(kind); }
+
+  window.PulseMascot = { mount: mount, scan: scan, celebrate: celebrate, buddy: buddy, notify: notify };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { scan(); });
   else scan();
 })();
