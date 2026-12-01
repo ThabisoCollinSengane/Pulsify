@@ -1,8 +1,17 @@
 # Leads Dashboard — Pulsify
 
 ## Files
-- `index.html` — admin lead triage UI (593 lines).
+- `index.html` — admin lead triage UI, the only place to work leads (the admin dashboard no longer shows them).
 - `leads.html` — legacy alternate view; largely superseded by `index.html`.
+
+## UI (`index.html`, phone-first, reorganised 1 Dec 2026)
+- Header: "Leads" + last Instagram/TikTok scan line (`last_scan` from GET /leads; next scan = Monday 07:00 SAST) + **Tools** menu (outreach templates, CSV export of the current filtered list (all pages, 100 per request), sync all to HubSpot, OSM scrape (often returns 0), email status / test email).
+- Two views: **Leads** | **Event drafts** (`lead_events`, moved here from the admin dashboard).
+- Leads view: status tabs To contact (`new`) / Contacted / Signed up (`converted`) / Not a fit (`ignored`), type chips (`TYPES` maps a chip to a `category=a,b` list), search, source, sort (`best|upcoming|newest|followers`), "Has email/phone" (`has_contact=1`). One card list, 30 per page; "Load more" asks for the page that holds the next unseen row and skips ids already shown (cards leave the list when their status changes).
+- Card taps use `data-act` delegation (no ids inside inline JS). Status buttons PATCH `/leads/:id`, remove the card, adjust counts locally and offer Undo. Tapping the card body opens the lead modal (Details/Notes/Activity/Follow-ups, HubSpot push, "+ Event draft").
+- Email/WhatsApp modals send to `_sendIds` (one card, or the selection from Select mode).
+- Filters/tab/view live in `localStorage.pf_leads_ui`. `onAuthStateChange` keeps `p_token` fresh; a 401/403 shows "This page is for Pulsefy admins".
+- Draft images upload with the page's `sbAuth` client to `uploads/lead-events/<timestamp>-<rand>.<ext>`, `upsert:false`.
 
 ## Routing
 All `/api/leads/*` and `/api/admin/*` requests are served by **`api/admin/index.js`**
@@ -13,12 +22,12 @@ All `/api/leads/*` and `/api/admin/*` requests are served by **`api/admin/index.
 | Method | Path | Notes |
 |---|---|---|
 | `POST` | `/api/leads/ingest` | Bulk insert via `x-ingest-key` header |
-| `GET` | `/api/leads` | List + filter; returns status `stats` |
+| `GET` | `/api/leads` | List + filter (`status, category=a,b, source, search, sort, has_contact, page, limit`); returns `stats`, `by_status`, `by_category`, `last_scan`, `has_next` |
 | `PATCH` | `/api/leads/:id` | Update `status` / `notes` |
 | `GET` | `/api/leads/:id/events` | Lead_event drafts for a lead |
 | `POST` | `/api/leads/:id/events` | Create a lead_event draft |
 | `GET` | `/api/admin/lead-events` | All drafts (joins scraped_leads) |
-| `PATCH` | `/api/admin/lead-events/:id` | `action: approve\|reject`; approve upserts into `events` |
+| `PATCH` | `/api/admin/lead-events/:id` | `action: approve\|reject`, optional `admin_notes`; approve upserts into `events` |
 | `POST` | `/api/admin/scrape` | On-demand OSM Overpass scraper |
 
 ## Database
