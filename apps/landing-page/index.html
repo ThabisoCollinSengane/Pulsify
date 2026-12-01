@@ -2652,7 +2652,7 @@ function buildCard(ev, idx) {
   const srcClr   = { eventbrite: '#F05537', ticketmaster: '#026CDF', quicket: '#00C89C', organizer: '#FF5C00', business: '#B026FF' }[ev.source] || '';
   const srcIco   = { organizer: '📢', business: '🏢' }[ev.source] || '🎟';
   const btnLbl   = gl.includes('march') ? 'Join March' : (iF ? 'RSVP Free' : 'Get Tickets');
-  return `<div class="fc rv" data-evid="${x(ev.id)}" data-date="${x(ev.date_local)}" data-hype="${hp}" data-genre="${x(gl)}" onclick="openEv('${x(ev.id)}')">
+  return `<div class="fc rv" data-evid="${x(ev.id)}" data-date="${x(ev.date_local)}" data-hype="${hp}" onclick="openEv('${x(ev.id)}')">
     <div class="fb" style="background:${bg};position:relative">
       <span class="fb-emo">${emo}</span>
       ${ev.image_url ? `<img src="${x(iU(ev.image_url, 500))}" alt="${x(ev.name || 'Event')}" loading="lazy" decoding="async" width="500" height="234" onload="this.style.opacity=1" onerror="this.style.display='none'" style="z-index:1;opacity:0;transition:opacity .45s ease"/>` : ''}
@@ -3696,6 +3696,7 @@ async function toggleEvLike(evId, btn) {
     btn.classList.toggle('act', liked);
     btn.querySelector('.ri').textContent = liked ? '❤️' : '🤍';
     const c = btn.querySelector('.rl'); if (c) c.textContent = fn(like_count);
+    if (liked) window.PulseMascot?.notify?.('like');
   } catch(e) { showToast(e.message || 'Could not like event'); }
 }
 
@@ -3706,6 +3707,7 @@ async function rsvpEv(evId, btn) {
     btn.classList.toggle('act', going);
     const c = btn.querySelector('.rl'); if (c) c.textContent = fn(attendance_count);
     showToast(going ? 'RSVP confirmed! See you there 🎉' : 'RSVP cancelled', going ? 'ok' : '');
+    if (going) window.PulseMascot?.notify?.('going');
   } catch(e) { showToast(e.message || 'Could not RSVP'); }
 }
 
@@ -6819,7 +6821,7 @@ async function toggleLike(btn, entityId, entityType = 'event') {
   const cntEl = btn.querySelector('span:last-child');
   const currentNum = parseInt(cntEl.textContent.replace('k','')) * (cntEl.textContent.includes('k') ? 1000 : 1);
   ico.textContent = liked ? '❤️' : '🤍';
-  if (liked) { ico.style.animation = 'none'; void ico.offsetWidth; ico.style.animation = 'likePop .4s ease'; }
+  if (liked) { ico.style.animation = 'none'; void ico.offsetWidth; ico.style.animation = 'likePop .4s ease'; window.PulseMascot?.notify?.('like'); }
   cntEl.textContent = fn(liked ? currentNum + 1 : Math.max(0, currentNum - 1));
 
   try {
@@ -6838,7 +6840,7 @@ async function toggleSave(type, id, btn) {
   const lsKey = type === 'ev' ? 'p_sev' : 'p_sbiz';
   const i = arr.indexOf(id);
   const adding = i === -1;
-  if (adding) { arr.push(id); showToast('🔖 Saved!'); } else { arr.splice(i, 1); showToast('Removed'); }
+  if (adding) { arr.push(id); showToast('🔖 Saved!'); window.PulseMascot?.notify?.('save'); } else { arr.splice(i, 1); showToast('Removed'); }
   localStorage.setItem(lsKey, JSON.stringify(arr));
   if (btn) btn.querySelector('.ri,.ai').textContent = arr.includes(id) ? '🔖' : '🏷';
   const sb = getSB(); if (!sb) return;
@@ -6916,7 +6918,7 @@ async function toggleFollow(targetId, btn) {
     } else {
       await sb.from('follows').insert({ follower_id: currentUser.id, following_id: targetId });
       _squadFollowing.add(targetId);
-      btn.className='vb cd'; btn.textContent='✓ Following'; showToast('🔥 Following!');
+      btn.className='vb cd'; btn.textContent='✓ Following'; showToast('🔥 Following!'); window.PulseMascot?.notify?.('follow');
     }
   } catch(e) { showToast('Error: '+e.message); console.error(e); }
   btn.disabled = false;
@@ -7744,6 +7746,7 @@ async function showTicketConfirm(booking) {
   document.getElementById('tc-qr').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${qrData}&bgcolor=090D1A&color=FF5C00&margin=2`;
   document.getElementById('ticket-confirm-modal').style.display = 'flex';
   if (window.PulseMascot) PulseMascot.mount(document.getElementById('tc-mascot'), { mood: 'cheer', size: 76 }).react('burst');
+  window.PulseMascot?.notify?.('ticket'); // header Dot celebrates once this confirmation closes
   const evId = booking.event_id || '';
   if (_mySquads.length) {
     showSquadCheckinBar(evId);
@@ -8326,8 +8329,8 @@ async function initSupabaseSession() {
 }
 document.addEventListener('DOMContentLoaded', initSupabaseSession);
 
-/* ── Dot lives in the top bar next to PULSEFY: a time-aware hello, then it rides beside the home
-   feed while you scroll, comments on the event next to it, and can be thrown (mascot.js buddy) ── */
+/* ── Dot lives in the top bar next to PULSEFY and stays there: a time-aware hello, reactions to
+   likes / saves / follows / RSVPs / tickets (PulseMascot.notify), and it can be thrown (mascot.js buddy) ── */
 document.addEventListener('DOMContentLoaded', () => {
   const el = document.getElementById('hdr-dot');
   if (!el || !window.PulseMascot?.buddy) return;
@@ -8340,7 +8343,7 @@ document.addEventListener('DOMContentLoaded', () => {
     : d === 0 ? 'Sunday chill? 🌿'
     : h >= 17 ? 'Midweek link-up? 🥂'
     : 'What’s the plan later? 🎶';
-  const dot = PulseMascot.buddy(el, { scroller: '#tab-home .hi', mood: late ? 'sleepy' : 'idle' });
+  const dot = PulseMascot.buddy(el, { mood: late ? 'sleepy' : 'idle' });
   if (dot) setTimeout(() => dot.say(line, 6000), 900);
 });
 
