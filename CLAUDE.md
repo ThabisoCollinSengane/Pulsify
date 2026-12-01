@@ -470,31 +470,23 @@ Tracked work from the security, architecture and map briefs. Tackle in order:
   CREATE INDEX IF NOT EXISTS idx_orders_user ON pickup_orders(user_id);
   ```
 
-### G. Next: TikTok Leads / Organizer Outreach for Durban
+### G. Durban social leads — Instagram + TikTok (1 Dec 2026)
 
-**Goal:** identify Durban event organizers active on TikTok and surface them as leads in
-HubSpot (or the `scraped_leads` table) for outreach.
+**Why the old one found nothing:** `api/cron/tiktok-leads.js` (Vercel, Playwright) was cut off
+at 60 s, and TikTok/Instagram block datacenter IPs from search (probed from GitHub runners:
+TikTok search returns empty, Instagram 429). The weekly Actions job had died at `npm ci` and was
+then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, playwright deps).
 
-**Existing infrastructure to build on:**
-- `scraped_leads` table — already in DB, used by lead-gen; RLS locked to service_role only.
-- `api/cron/tiktok-leads.js` — cron exists (runs 9am daily via Vercel cron), currently
-  a stub. This is the entry point to implement.
-- `api/admin/index.js` — leads endpoints exist; `GET /leads` + `POST /leads` already wired.
-- HubSpot `upsertContact` in `lib/hubspot.js` — can push discovered organizers directly
-  to CRM once identified.
-
-**Approach options (decide before coding):**
-1. **TikTok search scrape** — query TikTok's public search for Durban event hashtags
-   (`#DurbanEvents`, `#DurbanNightlife`, `#DurbanParty`) via a headless browser or
-   TikTok's unofficial API; extract creator handles + bios + follower counts.
-2. **Profile bio keyword match** — crawl creators whose bios contain "organizer",
-   "events", "Durban", "KZN"; score by follower count + posting frequency.
-3. **Existing events DB cross-reference** — match organizer names from `events` table
-   against TikTok handles via fuzzy search; prioritize known organizers first.
-
-**What to implement in `api/cron/tiktok-leads.js`:**
-- Fetch Durban-tagged TikTok creators (approach TBD).
-- Dedupe against existing `scraped_leads` (by handle or email).
-- Insert new leads with `source='tiktok'`, `city='Durban'`, `status='new'`.
-- Optionally push to HubSpot via `upsertContact` if email is discoverable.
-- Return `{ found, inserted, skipped }` for the cron log.
+**Now:** `scripts/scrape-durban-social.js`, job `social-durban` in `.github/workflows/scrape-leads.yml`
+(Monday 05:00 UTC + manual run). It uses the existing **free** Apify account (hard cap $5/month,
+~$1 a run): `apify~instagram-hashtag-scraper` (12 Durban event/food tags) and
+`clockworks~tiktok-scraper` (8 tags). Don't add date filters on the TikTok actor (charged extra).
+- Posts are grouped per account; only Durban-matching ones are kept. Category: `food`
+  (menu/food posts), `event_organizer` (posts events repeatedly), `event` (someone posted one
+  upcoming event). Others are dropped. `scraped_leads.post_url` / `event_date`
+  (`db/scraped_leads_social.sql`); one lead per IG handle (unique index) and per TikTok handle.
+- Known lead: only refreshes `event_date`/`post_url`/`description` while still `status='new'`.
+- Leads page shows the category, 📅 event date and a link to the post.
+- POPIA: one outreach message asking consent is fine; don't republish their photos/menus on
+  Pulsefy without a yes.
+- Google Places jobs in the same workflow are skipped until a `GOOGLE_PLACES_API_KEY` secret exists.

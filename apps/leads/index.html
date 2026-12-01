@@ -218,6 +218,8 @@ body{padding-top:58px}
       <option value="organizer">Organizer</option>
       <option value="event_organizer">Event Organiser</option>
       <option value="venue">Venue</option>
+      <option value="food">Food place</option>
+      <option value="event">Event post</option>
     </select>
     <select id="flt-source" class="filter-select" onchange="reloadKanban()">
       <option value="all">All Sources</option>
@@ -549,7 +551,7 @@ function cardHtml(l) {
   const ig  = l.instagram ? `https://instagram.com/${l.instagram.replace('@','')}` : null;
   const tt  = l.tiktok    ? `https://www.tiktok.com/@${l.tiktok.replace('@','')}` : null;
   const wa  = l.phone ? `https://wa.me/${l.phone.replace(/\D/g,'')}` : null;
-  const catLabel = { event_organizer:'Organiser', venue:'Venue', business:'Business', organizer:'Organiser' };
+  const catLabel = { event_organizer:'Organiser', venue:'Venue', business:'Business', organizer:'Organiser', food:'Food place', event:'Event post' };
   return `<div class="kb-card" data-id="${l.id}" onclick="openLead('${l.id}')">
     <div class="kb-card-top">
       <input type="checkbox" class="kb-check" data-id="${l.id}" onclick="event.stopPropagation()" onchange="toggleSelect('${l.id}',this.checked)"/>
@@ -559,6 +561,7 @@ function cardHtml(l) {
     ${l.category ? `<div style="font-size:.62rem;font-family:'Syne',sans-serif;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin-bottom:3px">${catLabel[l.category]||l.category}</div>` : ''}
     ${l.city ? `<div class="kb-city">${escH(l.city)}${l.province ? ', '+escH(l.province) : ''}</div>` : ''}
     ${l.follower_count ? `<div class="kb-followers">👥 ${fmtNum(l.follower_count)}</div>` : ''}
+    ${l.event_date ? `<div class="kb-followers">📅 ${escH(l.event_date)}</div>` : ''}
     <div class="kb-actions">
       ${l.email ? `<a class="kb-act" href="mailto:${escH(l.email)}" onclick="event.stopPropagation()" title="Email">✉️</a>` : `<span class="kb-act dim">✉️</span>`}
       ${wa ? `<a class="kb-act" href="${wa}" target="_blank" onclick="event.stopPropagation();logWa('${l.id}')" title="WhatsApp">💬</a>` : `<span class="kb-act dim">💬</span>`}
@@ -621,6 +624,8 @@ function renderDetails() {
     ${l.tiktok   ? `<div class="dl"><div class="dl-label">TikTok</div><div class="dl-val"><a href="https://www.tiktok.com/@${escH(l.tiktok.replace('@',''))}" target="_blank">@${escH(l.tiktok.replace('@',''))}</a></div></div>` : ''}
     ${l.facebook ? `<div class="dl"><div class="dl-label">Facebook</div><div class="dl-val"><a href="${escH(l.facebook)}" target="_blank">${escH(l.facebook)}</a></div></div>` : ''}
     ${l.follower_count ? `<div class="dl"><div class="dl-label">Followers</div><div class="dl-val">👥 ${fmtNum(l.follower_count)}</div></div>` : ''}
+    ${l.event_date ? `<div class="dl"><div class="dl-label">Event date</div><div class="dl-val">📅 ${escH(l.event_date)}</div></div>` : ''}
+    ${/^https:\/\//.test(l.post_url||'') ? `<div class="dl"><div class="dl-label">Post</div><div class="dl-val"><a href="${escH(l.post_url)}" target="_blank" rel="noopener">Open the post</a></div></div>` : ''}
     ${l.description ? `<div class="dl"><div class="dl-label">Description</div><div class="dl-val">${escH(l.description)}</div></div>` : ''}`;
 }
 
@@ -860,7 +865,7 @@ async function openScrapeModal() {
 function exportToCSV() {
   const leads = Object.values(_cache);
   if (!leads.length) { toast('Load leads first', false); return; }
-  const cols = ['name','category','province','city','email','phone','website','instagram','tiktok','facebook','source','status'];
+  const cols = ['name','category','province','city','email','phone','website','instagram','tiktok','facebook','source','status','event_date','post_url'];
   const rows = [cols.join(','), ...leads.map(l => cols.map(c => `"${(l[c]||'').toString().replace(/"/g,'""')}"`).join(','))];
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type:'text/csv' }));
   a.download = `pulsefy-leads-${new Date().toISOString().slice(0,10)}.csv`; a.click();
