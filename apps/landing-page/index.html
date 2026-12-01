@@ -756,7 +756,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 
 <!-- TOP BAR -->
 <header class="tb">
-  <div class="logo" onclick="goHome()"><span class="dot"></span>PULSEFY</div>
+  <div class="logo" onclick="goHome()"><span class="dot" id="hdr-dot"></span>PULSEFY</div>
   <div class="top-r">
     <button class="back" id="back-btn" onclick="goBack()">← Back</button>
     <div class="ib" id="notif-btn" onclick="openNotifPanel()">🔔<span class="nd" id="notif-dot"></span></div>
@@ -831,7 +831,6 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <div class="rd-hero">
       <div class="rd-hero-ov"></div>
       <div class="rd-hero-inner">
-        <div id="hero-mascot" style="position:absolute;right:12px;bottom:100%"></div>
         <h1 class="rd-hero-h">WHAT ARE YOU DOING THIS WEEKEND?</h1>
         <p class="rd-hero-sub">Find events near you.</p>
         <div class="rd-hero-btns">
@@ -2653,7 +2652,7 @@ function buildCard(ev, idx) {
   const srcClr   = { eventbrite: '#F05537', ticketmaster: '#026CDF', quicket: '#00C89C', organizer: '#FF5C00', business: '#B026FF' }[ev.source] || '';
   const srcIco   = { organizer: '📢', business: '🏢' }[ev.source] || '🎟';
   const btnLbl   = gl.includes('march') ? 'Join March' : (iF ? 'RSVP Free' : 'Get Tickets');
-  return `<div class="fc rv" data-evid="${x(ev.id)}" data-date="${x(ev.date_local)}" data-hype="${hp}" onclick="openEv('${x(ev.id)}')">
+  return `<div class="fc rv" data-evid="${x(ev.id)}" data-date="${x(ev.date_local)}" data-hype="${hp}" data-genre="${x(gl)}" onclick="openEv('${x(ev.id)}')">
     <div class="fb" style="background:${bg};position:relative">
       <span class="fb-emo">${emo}</span>
       ${ev.image_url ? `<img src="${x(iU(ev.image_url, 500))}" alt="${x(ev.name || 'Event')}" loading="lazy" decoding="async" width="500" height="234" onload="this.style.opacity=1" onerror="this.style.display='none'" style="z-index:1;opacity:0;transition:opacity .45s ease"/>` : ''}
@@ -8327,10 +8326,11 @@ async function initSupabaseSession() {
 }
 document.addEventListener('DOMContentLoaded', initSupabaseSession);
 
-/* ── Pulse mascot in the hero: a time-aware hello that fades after a few seconds ── */
+/* ── Dot lives in the top bar next to PULSEFY: a time-aware hello, then it rides beside the home
+   feed while you scroll, comments on the event next to it, and can be thrown (mascot.js buddy) ── */
 document.addEventListener('DOMContentLoaded', () => {
-  const el = document.getElementById('hero-mascot');
-  if (!el || !window.PulseMascot) return;
+  const el = document.getElementById('hdr-dot');
+  if (!el || !window.PulseMascot?.buddy) return;
   const now = new Date(), h = now.getHours(), d = now.getDay();
   const late = h < 5;
   const line = late ? 'Still out? Get home safe 🌙'
@@ -8340,7 +8340,8 @@ document.addEventListener('DOMContentLoaded', () => {
     : d === 0 ? 'Sunday chill? 🌿'
     : h >= 17 ? 'Midweek link-up? 🥂'
     : 'What’s the plan later? 🎶';
-  PulseMascot.mount(el, { size: 46, mood: late ? 'sleepy' : 'idle', side: 'left' }).say(line, 7000);
+  const dot = PulseMascot.buddy(el, { scroller: '#tab-home .hi', mood: late ? 'sleepy' : 'idle' });
+  if (dot) setTimeout(() => dot.say(line, 6000), 900);
 });
 
 /* ══════════════════════════════════════════════════
