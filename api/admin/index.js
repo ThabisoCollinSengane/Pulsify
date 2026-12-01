@@ -100,10 +100,19 @@ module.exports = async (req, res) => {
 
       // One light select of every lead (newest first) for the counts, tallied below.
       const facetCols = 'status,category,source,created_at,province,email,phone,event_date' + (search ? ',name,city,instagram,tiktok,description' : '');
-      const [{ data, error, count }, { data: rows, error: fErr }] = await Promise.all([
-        query,
-        sbAs(token).from('scraped_leads').select(facetCols).order('created_at', { ascending: false }).range(0, 4999),
-      ]);
+      // PostgREST returns at most 1000 rows per request, so read the counts in 1000-row pages.
+      const facetRows = async () => {
+        const all = [];
+        for (let from = 0; from < 20000; from += 1000) {
+          const { data: page, error: e } = await sbAs(token).from('scraped_leads').select(facetCols)
+            .order('created_at', { ascending: false }).order('id').range(from, from + 999);
+          if (e) return { error: e };
+          all.push(...(page || []));
+          if (!page || page.length < 1000) break;
+        }
+        return { data: all };
+      };
+      const [{ data, error, count }, { data: rows, error: fErr }] = await Promise.all([query, facetRows()]);
       if (error) return res.status(400).json({ error: error.message });
       if (fErr)  return res.status(400).json({ error: fErr.message });
 
