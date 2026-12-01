@@ -6,9 +6,13 @@ on:
   workflow_dispatch:        # Manual trigger from GitHub Actions tab
 
 jobs:
-  google:
-    name: Google Places (General SA)
+  # Durban organisers, event posts and food places from Instagram + TikTok (Apify free plan,
+  # ~$1 a run, capped at $5 a month by the Apify account). Runs on its own, so a Google job
+  # without a key can't stop it.
+  social-durban:
+    name: Social (Durban — Instagram + TikTok)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,9 +20,32 @@ jobs:
           node-version: '20'
           cache: 'npm'
       - run: npm ci
-      - name: Scrape Google Places
+      - name: Find Durban leads on Instagram + TikTok
         env:
-          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+          APIFY_TOKEN:          ${{ secrets.APIFY_TOKEN }}
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: node scripts/scrape-durban-social.js
+
+  # Google Places jobs only run once a GOOGLE_PLACES_API_KEY secret is added.
+  google:
+    name: Google Places (General SA)
+    runs-on: ubuntu-latest
+    env:
+      GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.GOOGLE_PLACES_API_KEY != ''
+      - uses: actions/setup-node@v4
+        if: env.GOOGLE_PLACES_API_KEY != ''
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+        if: env.GOOGLE_PLACES_API_KEY != ''
+      - name: Scrape Google Places
+        if: env.GOOGLE_PLACES_API_KEY != ''
+        env:
           SUPABASE_URL:          ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY:  ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: node scripts/scrape-google-places.js
@@ -27,52 +54,21 @@ jobs:
     name: Google Places (Durban & JHB Venues)
     runs-on: ubuntu-latest
     needs: google
+    env:
+      GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        if: env.GOOGLE_PLACES_API_KEY != ''
       - uses: actions/setup-node@v4
+        if: env.GOOGLE_PLACES_API_KEY != ''
         with:
           node-version: '20'
           cache: 'npm'
       - run: npm ci
+        if: env.GOOGLE_PLACES_API_KEY != ''
       - name: Scrape Durban & JHB venues
+        if: env.GOOGLE_PLACES_API_KEY != ''
         env:
-          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
           SUPABASE_URL:          ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY:  ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: node scripts/scrape-durban-jhb-venues.js
-
-  social:
-    name: Social (General SA — Apify)
-    runs-on: ubuntu-latest
-    needs: google-venues
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-      - run: npm ci
-      - name: Scrape TikTok / Instagram / Facebook (SA)
-        env:
-          APIFY_TOKEN:          ${{ secrets.APIFY_TOKEN }}
-          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-        run: node scripts/scrape-social.js
-
-  social-venues:
-    name: Social (Durban & JHB Venues — Apify)
-    runs-on: ubuntu-latest
-    needs: social
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-      - run: npm ci
-      - name: Scrape TikTok / Instagram / Facebook (Durban & JHB venues)
-        env:
-          APIFY_TOKEN:          ${{ secrets.APIFY_TOKEN }}
-          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-        run: node scripts/scrape-social-venues.js

@@ -97,8 +97,7 @@ There are **four** ingestion paths, all writing to `scraped_leads`:
 ### 3a. Scraper scripts (`scripts/`) — run weekly via GitHub Actions
 - `scrape-google-places.js` — SA organisers/venues from Google Places API.
 - `scrape-durban-jhb-venues.js` — clubs/shisanyamas/BnBs/hotels in DBN & JHB (Google Places).
-- `scrape-social.js` — TikTok/Instagram/Facebook via **Apify** actors (general SA).
-- `scrape-social-venues.js` — same, focused on DBN & JHB venues.
+- `scrape-durban-social.js` — Durban organisers, upcoming-event posts and food places from Instagram + TikTok via **Apify** (free plan, ~$1/run). Replaced `scrape-social*.js` (1 Dec 2026).
 
 Each script `createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)` and inserts
 directly (service role, **bypasses the API**). They load `.env` locally or take
