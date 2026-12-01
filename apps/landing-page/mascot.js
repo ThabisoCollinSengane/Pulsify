@@ -40,6 +40,8 @@
 '.pm-say{position:relative;z-index:2;max-width:190px;padding:7px 12px;border-radius:14px;background:#F4EDFF;color:#1A0933;font:700 .72rem/1.3 Syne,sans-serif;text-align:center;box-shadow:0 6px 18px rgba(10,0,30,.45);animation:pmSay .3s cubic-bezier(.3,1.5,.5,1)}' +
 '.pm-say::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;margin-left:-5px;background:inherit;transform:rotate(45deg);border-radius:2px}' +
 '.pm-left .pm-say::after{left:auto;right:-5px;bottom:50%;margin:0 0 -5px}.pm-bottom .pm-say::after{bottom:auto;top:-5px}' +
+'.pm-pop{position:absolute;left:50%;bottom:calc(100% + 8px);width:240px;margin-left:-120px;display:flex;justify-content:center;pointer-events:none;z-index:3}' +
+'.pm-pop .pm-say{max-width:240px}.pm-left .pm-pop{left:auto;right:calc(100% + 8px);bottom:auto;top:50%;margin:0;transform:translateY(-50%);justify-content:flex-end}.pm-bottom .pm-pop{bottom:auto;top:calc(100% + 8px)}' +
 '.pm-cel{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 110px);z-index:4500;opacity:0;transform:translate(-50%,-14px) scale(.6);transition:transform .4s cubic-bezier(.3,1.5,.5,1),opacity .25s}' +
 '.pm-cel,.pm-cel *{pointer-events:none!important}.pm-cel.in{opacity:1;transform:translate(-50%,0)}.pm-cel.out{opacity:0;transform:translate(-50%,-10px) scale(.92)}' +
 '.pm-cel::before{content:"";position:absolute;left:50%;top:0;width:200px;height:200px;margin-left:-100px;background:radial-gradient(closest-side,rgba(176,38,255,.4),transparent)}' +
@@ -130,7 +132,7 @@ K + 'Say{from{opacity:0;transform:scale(.7)}}' +
     live = live.filter(function (i) { return i.el.isConnected; }); // drop detached instances (blink prune is off under reduced motion)
     css();
     o = o || {};
-    var ds = el.dataset || {}, P = 'pm' + (++uid), n = 0, tOn, tSay, tSg;
+    var ds = el.dataset || {}, P = 'pm' + (++uid), n = 0, tOn, tSay, tSg, pop;
     var msg = o.message != null ? o.message : (ds.msg || '');
     el.textContent = '';
     var w = document.createElement('span');
@@ -150,13 +152,25 @@ K + 'Say{from{opacity:0;transform:scale(.7)}}' +
         btn.classList.toggle('sg', inst.mood === 'party');
         return inst;
       },
+      // say(text) sets the resting line (in the layout). say(text, ms) shows a short-lived line in a
+      // floating bubble over the resting one, so tapping never pushes the page around.
       say: function (text, ms) {
         clearTimeout(tSay);
+        if (pop) { pop.remove(); pop = null; say.style.visibility = ''; }
+        if (ms && text) {
+          pop = document.createElement('span');
+          pop.className = 'pm-pop';
+          pop.innerHTML = '<span class="pm-say"></span>';
+          pop.firstChild.textContent = text;
+          btn.appendChild(pop);
+          if (!say.hidden) say.style.visibility = 'hidden';
+          tSay = setTimeout(function () { inst.say(say.hidden ? '' : say.textContent); }, ms);
+          return inst;
+        }
         say.hidden = !text;
         if (!text) return inst;
         say.textContent = text;
         say.style.animation = 'none'; void say.offsetWidth; say.style.animation = '';
-        if (ms) tSay = setTimeout(function () { inst.say(msg); }, ms);
         return inst;
       },
       react: function (kind) {
