@@ -209,15 +209,16 @@ Inspected `cjzewfvtdayjgjdpdmln` — coordinates were clean (no positive lats, n
 
 **Correct pattern (enforced in production — Phase-1 business-first order):** the breaks are woven INTO `#events-feed`:
 - **businesses** (`_frontlineHtml`, id `feed-break-biz`) → **TOP**, prepended above the first event card (`_placeBizBreak`). Header is "📍 Spots near you" when location is shared, else "🔥 Trending spots". Cards are proximity-ranked client-side (`_rankBusinesses`: proximity 0.5 / rating-as-hype 0.3 / frontline+reviews-as-popularity 0.2) and show an `_bizDist` "Xkm" badge — both no-ops without `userLat/userLon`.
-- **map preview** (`_mapPreviewHtml()`, id `feed-break-map`) → after **4** events (`_placeMapBreak`). A 200px tappable **Mapbox Static Images** strip (no second GL instance) that opens the map tab; centred on the user (with a pin) when location is shared, else a South-Africa overview.
+- **this weekend** (`_weekendHtml()`, id `feed-break-weekend`) → after **4** events (`_placeWeekendBreak`). Fri–Sun events (`_weekendDates`, SA time) from `eventsForMap` (DB + Quicket), so it waits for `_quicketDone`; hidden while a quick filter is on. Replaced the mini map (1 Dec 2026) — the hero's "Explore Map" button already opens the map.
+- **host card** (`_HOST_HTML`, id `feed-break-host`) → after **18** events, signed-out visitors only: "I organise events" / "I run a business" → `/create-account?type=organizer|business` (preselects the account type).
 - **category chips** (`_CATEGORY_HTML`, id `feed-break-categories`) → after **6** events (`_placeCategoryBreak`, fixed count — no longer anchored to the businesses break)
 - **trust + why Pulsefy** (`_TRUST_HTML` const, id `feed-break-trust`) → compact strip anchored directly under the category break (`_placeTrustBreak`)
 - **community** (`_communityHtml`, id `feed-break-community`) → after **12** events
 
 Mechanics:
-- Each section is a **plain string**, built when its data is ready (`loadFrontline`, `loadCommunityPosts`) or a constant/function (`_TRUST_HTML`, `_mapPreviewHtml`).
+- Each section is a **plain string**, built when its data is ready (`loadFrontline`, `loadCommunityPosts`) or a constant/function (`_TRUST_HTML`, `_HOST_HTML`, `_weekendHtml`).
 - `_placeBreak(id, html, afterCount, fallbackLast)`: queries `feedEl.querySelectorAll('.fc')`, inserts `html` via `insertAdjacentHTML('afterend')` after the Nth `.fc` card. **Idempotent** — if `#id` already exists it leaves it. `fallbackLast` (only true when `_feedFinal`, i.e. last page loaded) lets a break drop to the last card when there aren't enough events. `_placeBizBreak` prepends above the first `.fc` instead (idempotent on `feed-break-biz`).
-- `_injectFeedBreaks(final)` calls `_placeBizBreak`/`_placeMapBreak`/`_placeCategoryBreak`/`_placeTrustBreak`/`_placeBreak` for all five; `_ejectFeedBreaks()` removes all five by id (called before clearing the feed).
+- `_injectFeedBreaks(final)` calls `_placeBizBreak`/`_placeWeekendBreak`/`_placeCategoryBreak`/`_placeTrustBreak`/`_placeBreak` for all five; `_ejectFeedBreaks()` removes all five by id (called before clearing the feed).
 - Break content uses `.bc` / `.rd-why-card` / inline divs — **never `.fc`** — so the `.fc` index stays = event cards only.
 - `loadFeed` calls `_injectFeedBreaks(_feedFinal)` after page-1 render, after promos replace innerHTML, and after each infinite-scroll append. `loadFrontline` / `loadCommunityPosts` also call it (race-safe).
 - `featured-weekend` is the only remaining standalone hidden div (admin promo renderer finds it by id).

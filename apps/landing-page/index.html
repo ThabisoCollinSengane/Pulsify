@@ -2340,41 +2340,54 @@ function _placeBizBreak(final) {
   _placeBreak('feed-break-biz', _frontlineHtml, 3, final);
 }
 
-// Lightweight 200px static-map strip that opens the live map tab. Centred on
-// the user's location (with a pin) when shared, else a South-Africa overview.
-function _mapPreviewHtml() {
-  const hasLoc = userLat != null && userLon != null;
-  const lon = hasLoc ? userLon : 25.5;
-  const lat = hasLoc ? userLat : -29.5;
-  const zoom = hasLoc ? 11 : 4.1;
-  const w = Math.min(640, Math.round((screen.width || 390) * Math.min(window.devicePixelRatio || 1, 2)));
-  // Up to 3 event pins (pink) + optional user pin (orange)
-  const evPins = eventsForMap
-    .filter(ev => ev.venue_lat && ev.venue_lon)
-    .slice(0, 3)
-    .map(ev => `pin-s+ff2d78(${parseFloat(ev.venue_lon).toFixed(4)},${parseFloat(ev.venue_lat).toFixed(4)})`)
-    .join(',');
-  const userPin = hasLoc ? `pin-s+ff5c00(${lon.toFixed(4)},${lat.toFixed(4)})` : '';
-  const overlayParts = [userPin, evPins].filter(Boolean).join(',');
-  const img = `https://api.mapbox.com/styles/v1/mapbox/dark-v11/static/${overlayParts ? overlayParts + '/' : ''}${lon},${lat},${zoom},0/${w}x260@2x?access_token=${MAPBOX_TOKEN}`;
-  const sub = hasLoc ? 'Events &amp; spots near you' : 'Discover events across South Africa';
-  return `<div id="feed-break-map" style="padding:8px 14px 4px">
-    <div onclick="showTab('map')" style="position:relative;height:200px;border-radius:18px;overflow:hidden;cursor:pointer;border:1px solid rgba(168,108,255,.32);box-shadow:0 8px 24px rgba(0,0,0,.28),0 0 18px rgba(168,108,255,.18)">
-      <img src="${img}" loading="lazy" alt="Map preview" style="width:100%;height:100%;object-fit:cover" onerror="this.closest('#feed-break-map').style.display='none'"/>
-      <div style="position:absolute;inset:0;background:linear-gradient(0deg,rgba(8,6,24,.9) 0%,rgba(8,6,24,.12) 55%,transparent 100%)"></div>
-      <div style="position:absolute;left:0;right:0;bottom:0;padding:12px 14px;display:flex;align-items:center;gap:10px">
-        <div style="flex:1;min-width:0">
-          <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:.9rem;color:#fff">🗺 Explore the live map</div>
-          <div style="font-size:.72rem;color:rgba(255,255,255,.78);margin-top:2px">${sub}</div>
-        </div>
-        <span style="flex-shrink:0;font-size:.74rem;font-weight:700;color:#fff;background:rgba(168,108,255,.32);border:1px solid rgba(168,108,255,.5);border-radius:50px;padding:6px 14px;backdrop-filter:blur(4px)">Open →</span>
-      </div>
+// "This weekend" row (after 4 events): Fri–Sun events from the feed (DB + Quicket), so it
+// waits for Quicket. Skipped while a quick filter, genre/vibe or province filter is on
+// (eventsForMap also holds earlier loads, so it would show events outside the filter).
+function _weekendHtml() {
+  if (_homeQuickActive || (feedGenre && feedGenre !== 'all') || (feedProvince && feedProvince !== 'all')) return '';
+  const days = _weekendDates(), seen = new Set();
+  const city = (feedCity && feedCity !== 'all') ? feedCity.toLowerCase() : '';
+  const evs = eventsForMap
+    .filter(ev => days.includes(ev.date_local) && (!city || (ev.venue_city || '').toLowerCase().includes(city)))
+    .filter(ev => { const fp = _evFp(ev); if (seen.has(fp)) return false; seen.add(fp); return true; })
+    .sort((a, b) => (a.date_local + (a.time_local || '')).localeCompare(b.date_local + (b.time_local || '')))
+    .slice(0, 10);
+  if (!evs.length) return '';
+  const cards = evs.map(ev => {
+    const iF = ev.is_free, pr = iF ? 'FREE' : (ev.price_min ? 'R' + ev.price_min : 'TBA');
+    return `<div class="bc" onclick="openEv(${jsStr(ev.id)})">
+    <div class="bt" style="background:${gg(ev.genre)}">
+      ${ev.image_url ? `<img src="${x(iU(ev.image_url, 600))}" alt="${x(ev.name || '')}" loading="lazy" onerror="this.style.display='none'"/>` : `<span>${ge(ev.genre)}</span>`}
+      <div class="btg"></div>
+      <span class="bb2" style="color:var(--or)">${x(_cardWhen(ev.date_local, ev.time_local))}</span>
+    </div>
+    <div class="bi">
+      <div class="bn2">${x(ev.name)}</div>
+      <div class="bm">📍 ${x(ev.venue_name || ev.venue_city || '')}</div>
+      <div class="bf"><span class="brat" style="color:${iF ? 'var(--li)' : 'var(--tx)'}">${pr}</span></div>
     </div>
   </div>`;
+  }).join('');
+  return `<div id="feed-break-weekend"><div class="sl"><span>📅 This weekend</span></div><div class="hs">${cards}</div></div>`;
 }
-function _placeMapBreak(final) {
-  if (document.getElementById('feed-break-map')) return;
-  _placeBreak('feed-break-map', _mapPreviewHtml(), 4, final);
+function _placeWeekendBreak(final) {
+  if (!_quicketDone || document.getElementById('feed-break-weekend')) return;
+  _placeBreak('feed-break-weekend', _weekendHtml(), 4, final);
+}
+
+// "List it on Pulsefy" card for organisers and businesses — signed-out visitors only
+// (account type is fixed at sign-up, so it opens /create-account with the type preselected).
+const _HOST_HTML = `<div id="feed-break-host" style="margin:14px 14px 6px;padding:16px;border-radius:18px;background:var(--surf);border:1px solid var(--border)">
+  <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:.95rem;color:var(--tx)">Host events or run a spot?</div>
+  <div style="font-size:.78rem;color:var(--mu);margin:4px 0 12px;line-height:1.5">List it on Pulsefy for free and get found by people looking for plans in your area.</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a href="/create-account?type=organizer" style="flex:1;min-width:130px;text-align:center;text-decoration:none;font-family:'Syne',sans-serif;font-weight:700;font-size:.78rem;color:#fff;background:#CC4400;border-radius:50px;padding:11px 14px">I organise events</a>
+    <a href="/create-account?type=business" style="flex:1;min-width:130px;text-align:center;text-decoration:none;font-family:'Syne',sans-serif;font-weight:700;font-size:.78rem;color:var(--tx);border:1px solid var(--border);border-radius:50px;padding:11px 14px">I run a business</a>
+  </div>
+</div>`;
+function _placeHostBreak(final) {
+  if (currentUser || !_quicketDone) return;
+  _placeBreak('feed-break-host', _HOST_HTML, 18, final);
 }
 function _placeDealsBreak(final) {
   if (document.getElementById('feed-break-deals')) return;
@@ -2399,15 +2412,16 @@ function _placeBreak(id, html, afterCount, fallbackLast) {
 function _injectFeedBreaks(final) {
   final = final && _quicketDone; // Quicket cards still to come → wait before falling back to the last card
   _placeBizBreak(final);         // businesses → after 3 events
-  _placeMapBreak(final);         // map preview → after 4 events
+  _placeWeekendBreak(final);     // this weekend → after 4 events
   _placeCategoryBreak(final);    // categories → after 6 events
   _placeTrustBreak(final);       // trust strip → directly under categories
   _placeDealsBreak(final);       // deals → after 9 events
   _placeBreak('feed-break-community', _communityHtml, 12, final);
   _placeBreak('feed-break-student', _studentHtml, 15, final);
+  _placeHostBreak(final);        // organisers/businesses card → after 18 events
 }
 function _ejectFeedBreaks() {
-  ['feed-break-biz', 'feed-break-map', 'feed-break-categories', 'feed-break-trust', 'feed-break-deals', 'feed-break-community', 'feed-break-student']
+  ['feed-break-biz', 'feed-break-weekend', 'feed-break-categories', 'feed-break-trust', 'feed-break-deals', 'feed-break-community', 'feed-break-student', 'feed-break-host']
     .forEach(id => document.getElementById(id)?.remove());
 }
 
