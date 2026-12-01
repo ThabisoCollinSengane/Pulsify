@@ -876,7 +876,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 
     <!-- ══ TRENDING NEARBY (auto — collapses when there's nothing to show) ══ -->
     <div id="trending-rail">
-      <div class="sl"><span><i class="ic ic-trend"></i>Trending Nearby</span><a onclick="seeAllTrending();return false">See all →</a></div>
+      <div class="sl"><span id="trending-rail-lbl"><i class="ic ic-trend"></i>Trending</span><a onclick="seeAllTrending();return false">See all →</a></div>
       <div class="hs" id="trending-rail-row"><div class="rail-skel"><i></i><i></i><i></i></div></div>
     </div>
 
@@ -2259,6 +2259,8 @@ let _communityHtml = '';   // community posts
 let _studentHtml   = '';   // student events
 let _dealsHtml     = '';   // deals
 let _feedFinal     = false; // true once the last feed page has loaded
+let _quicketDone   = false; // true once page 1's Quicket events have been added (or failed)
+let _feedGen       = 0;     // bumped on every fresh (non-append) feed load; stale Quicket results are dropped
 
 const _CATEGORY_HTML = `<div id="feed-break-categories">
   <div style="padding:10px 16px 4px;font-family:'Syne',sans-serif;font-size:.58rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)">🎯 Browse by Category</div>
@@ -2298,9 +2300,9 @@ function _placeCategoryBreak(final) {
 
 const _TRUST_HTML = `<div id="feed-break-trust">
   <div class="rd-trust" style="margin-top:10px">
-    <span class="rd-trust-item">✔ Trusted across SA</span>
-    <span class="rd-trust-item">✔ Verified venues</span>
-    <span class="rd-trust-item">✔ Secure Paystack payments</span>
+    <span class="rd-trust-item">✔ Free to use</span>
+    <span class="rd-trust-item">✔ Events across SA</span>
+    <span class="rd-trust-item">✔ Local spots on the map</span>
   </div>
   <div class="rd-why">
     <div class="rd-why-card"><span class="rd-why-ic">⚡</span><span class="rd-why-t">Find events instantly</span></div>
@@ -2385,11 +2387,17 @@ function _placeBreak(id, html, afterCount, fallbackLast) {
   if (!feedEl || document.getElementById(id)) return; // already placed → leave it
   const cards = feedEl.querySelectorAll('.fc');
   if (!cards.length) return;
-  let idx = afterCount;
-  if (cards.length < afterCount) { if (!fallbackLast) return; idx = cards.length; }
-  cards[idx - 1].insertAdjacentHTML('afterend', html);
+  let anchor = cards[afterCount - 1];
+  if (!anchor) {
+    if (!fallbackLast) return;
+    // Too few events: stack after the last card, below breaks already there (keeps their order)
+    anchor = cards[cards.length - 1];
+    while (anchor.nextElementSibling && anchor.nextElementSibling.id.startsWith('feed-break-')) anchor = anchor.nextElementSibling;
+  }
+  anchor.insertAdjacentHTML('afterend', html);
 }
 function _injectFeedBreaks(final) {
+  final = final && _quicketDone; // Quicket cards still to come → wait before falling back to the last card
   _placeBizBreak(final);         // businesses → after 3 events
   _placeMapBreak(final);         // map preview → after 4 events
   _placeCategoryBreak(final);    // categories → after 6 events
@@ -2412,6 +2420,7 @@ async function loadFeed(resetPage = false, append = false) {
     _feedLoadingMore = true;
     feedEl.insertAdjacentHTML('beforeend', '<div id="feed-more-loader" style="text-align:center;padding:18px;color:var(--mu);font-size:.78rem">Loading more…</div>');
   } else {
+    _quicketDone = false; _feedGen++; // breaks wait for Quicket before dropping to the last card
     _ejectFeedBreaks(); // pull breaks out before clearing
     _updLocPill();
     feedEl.innerHTML = feedSkeleton();
@@ -2439,7 +2448,7 @@ async function loadFeed(resetPage = false, append = false) {
     const _cityLbl = (feedCity && feedCity !== 'all') ? ' in ' + feedCity
                    : (feedProvince && feedProvince !== 'all') ? ' in ' + feedProvince
                    : '';
-    document.getElementById('feed-lbl').innerHTML = '<i class="ic ic-cal"></i>' + x(count + ' upcoming events' + _cityLbl);
+    document.getElementById('feed-lbl').innerHTML = '<i class="ic ic-cal"></i>' + x((count ? count + ' upcoming events' : 'Upcoming events') + _cityLbl);
 
     const _loaderEl = document.getElementById('feed-more-loader');
     if (_loaderEl) _loaderEl.remove();
@@ -2476,6 +2485,7 @@ async function loadFeed(resetPage = false, append = false) {
           <button class="no-results-btn" onclick="feedCity='all';feedGenre='all';feedFrom='';feedTo='';_homeQuickActive=null;feedPage=1;document.querySelectorAll('.rd-qbtn').forEach(b=>b.classList.remove('active'));document.querySelectorAll('#city-chip-row .chip,#genre-chip-row .chip-mini,#vibe-chip-row .vibe-chip').forEach(b=>b.classList.remove('active'));document.querySelector('#city-chip-row .chip')?.classList.add('active');document.querySelector('#genre-chip-row .chip-mini')?.classList.add('active');loadFeed(true)">Show All Events</button>
         </div>`;
       window.PulseMascot && PulseMascot.scan(feedEl);
+      if (feedPage === 1) loadQuicketEvents(feedCity, feedGenre); // replaces the empty state if Quicket has events
       return;
     }
 
@@ -2524,21 +2534,23 @@ async function loadFeed(resetPage = false, append = false) {
 async function loadQuicketEvents(city, genre) {
   const container = document.getElementById('events-feed');
   if (!container) return;
+  const gen = _feedGen;
   try {
     const params = new URLSearchParams({ city: city || 'all', genre: genre === 'free' ? 'all' : (genre || 'all'), limit: '200', _t: String(Date.now()) });
     if (genre === 'free') params.append('free', '1');
     const resp = await fetch('/api/quicket-events?' + params, { cache: 'no-store' });
     if (!resp.ok) {
       console.warn('[Quicket] API error', resp.status, '— falling back to Edge Function');
-      await loadQuicketDirect(container, city, genre);
+      await loadQuicketDirect(container, city, genre, gen);
       return;
     }
     const json = await safeJson(resp);
+    if (gen !== _feedGen) return; // the feed was reloaded meanwhile
     const events = json.events || [];
     console.log('[Quicket] Loaded', events.length, 'events. Total from API:', json.total, 'Source:', json.source);
     if (!events.length) {
       // Server IP may be blocked by Quicket — try direct browser fetch instead
-      await loadQuicketDirect(container, city, genre);
+      await loadQuicketDirect(container, city, genre, gen);
       return;
     }
 
@@ -2559,22 +2571,26 @@ async function loadQuicketEvents(city, genre) {
     const section = document.createElement('div');
     let html = '';
     if (freeEvs.length) {
-      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--li);padding:16px 0 8px;display:flex;align-items:center;gap:8px">🆓 Free events near you</div>`;
+      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--li);padding:16px 14px 8px;display:flex;align-items:center;gap:8px">🆓 Free events</div>`;
       html += freeEvs.slice(0, 40).map((ev, i) => buildCard(ev, i).replace('class="fc rv"', 'class="fc rv in"')).join('');
     }
     if (paidEvs.length) {
-      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);padding:20px 0 8px;display:flex;align-items:center;gap:8px"><img src="https://www.quicket.co.za/favicon.ico" width="14" height="14" style="border-radius:3px" onerror="this.style.display='none'"/>More events from Quicket</div>`;
+      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);padding:20px 14px 8px;display:flex;align-items:center;gap:8px"><img src="https://www.quicket.co.za/favicon.ico" width="14" height="14" style="border-radius:3px" onerror="this.style.display='none'"/>More events from Quicket</div>`;
       html += paidEvs.slice(0, 80).map((ev, i) => buildCard(ev, i).replace('class="fc rv"', 'class="fc rv in"')).join('');
     }
     section.innerHTML = html;
+    container.querySelector('.no-results')?.remove();
     container.appendChild(section);
     eventsForMap = [...eventsForMap, ...fresh];
   } catch(e) { /* Quicket unavailable — silently skip */ }
+  finally {
+    if (gen === _feedGen) { _quicketDone = true; _injectFeedBreaks(_feedFinal); }
+  }
 }
 
 // Quicket via Supabase Edge Function proxy — bypasses Vercel IP block and browser CORS.
 // Edge Function runs on Deno Deploy (different IPs, adds CORS headers).
-async function loadQuicketDirect(container, city, genre) {
+async function loadQuicketDirect(container, city, genre, gen) {
   try {
     const params = new URLSearchParams({
       city: city || 'all',
@@ -2589,6 +2605,7 @@ async function loadQuicketDirect(container, city, genre) {
     if (!resp.ok) { console.warn('[Quicket Edge] HTTP', resp.status); return; }
 
     const json = await resp.json();
+    if (gen !== _feedGen) return; // the feed was reloaded meanwhile
     const events = json.events || [];
     const src = json.source || 'unknown';
     console.log('[Quicket Edge]', events.length, 'events, source:', src);
@@ -2609,17 +2626,18 @@ async function loadQuicketDirect(container, city, genre) {
     const paidEvs = fresh.filter(e => !e.is_free);
     let html = '';
     if (freeEvs.length) {
-      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--li);padding:16px 0 8px;display:flex;align-items:center;gap:8px">🆓 Free events</div>`;
+      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--li);padding:16px 14px 8px;display:flex;align-items:center;gap:8px">🆓 Free events</div>`;
       html += freeEvs.slice(0, 40).map((ev, i) => buildCard(ev, i).replace('class="fc rv"', 'class="fc rv in"')).join('');
     }
     if (paidEvs.length) {
       const lbl = isSupaFallback ? '🎉 More upcoming events' : '🎟 Events from Quicket';
-      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);padding:20px 0 8px">${lbl}</div>`;
+      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);padding:20px 14px 8px">${lbl}</div>`;
       html += paidEvs.slice(0, 80).map((ev, i) => buildCard(ev, i).replace('class="fc rv"', 'class="fc rv in"')).join('');
     }
     if (!html) return;
     const section = document.createElement('div');
     section.innerHTML = html;
+    container.querySelector('.no-results')?.remove();
     container.appendChild(section);
     eventsForMap = [...eventsForMap, ...fresh];
   } catch(e) {
@@ -3169,8 +3187,11 @@ async function loadTrendingRail() {
   try {
     const today = new Date().toISOString().split('T')[0];
     let events = (await Api.get(`/events?from_date=${today}&limit=20&_t=${Date.now()}`)).events || [];
+    // Under 5 events the rail and ticker would only repeat the feed's first cards
+    if (events.length < 5) { wrap.style.display = 'none'; _fillTicker([]); return; }
     _fillTicker(events);
-    if (!events.length) { wrap.style.display = 'none'; return; }   // never show an empty section
+    const lbl = document.getElementById('trending-rail-lbl');
+    if (lbl) lbl.lastChild.textContent = (userLat != null && userLon != null) ? 'Trending near you' : 'Trending';
     events = _proximityRank(events).slice(0, 8);
     row.innerHTML = events.map(buildTrendingCard).join('');
     wrap.style.display = '';
@@ -7509,7 +7530,7 @@ async function loadStudentEvents() {
       const img = ev.image_url || ev.banner_url || '';
       const title = x(ev.title || ev.name || 'Event');
       const venue = x(ev.venue_name || ev.city || '');
-      const price = (ev.min_price != null && ev.min_price === 0) ? 'Free' : (ev.min_price ? `R${fn(ev.min_price)}` : '');
+      const price = ev.is_free ? 'Free' : (ev.price_min ? `R${fn(ev.price_min)}` : '');
       const dateStr = ev.date_local ? new Date(ev.date_local).toLocaleDateString('en-ZA', {day:'numeric',month:'short'}) : '';
       return `
       <div onclick="openEv('${x(ev.id)}')" style="width:150px;flex-shrink:0;border-radius:16px;overflow:hidden;background:var(--surf);border:1px solid var(--border);cursor:pointer">
