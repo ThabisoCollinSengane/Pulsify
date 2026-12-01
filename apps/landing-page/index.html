@@ -2549,53 +2549,10 @@ async function loadQuicketEvents(city, genre) {
   const container = document.getElementById('events-feed');
   if (!container) return;
   const gen = _feedGen;
+  // Straight to the Supabase edge proxy: Quicket blocks Vercel's IPs, so /api/quicket-events
+  // only added a wait. The proxy keeps a 10-minute copy and serves it while Quicket is down.
   try {
-    const params = new URLSearchParams({ city: city || 'all', genre: genre === 'free' ? 'all' : (genre || 'all'), limit: '200', _t: String(Date.now()) });
-    if (genre === 'free') params.append('free', '1');
-    const resp = await fetch('/api/quicket-events?' + params, { cache: 'no-store' });
-    if (!resp.ok) {
-      console.warn('[Quicket] API error', resp.status, '— falling back to Edge Function');
-      await loadQuicketDirect(container, city, genre, gen);
-      return;
-    }
-    const json = await safeJson(resp);
-    if (gen !== _feedGen) return; // the feed was reloaded meanwhile
-    const events = json.events || [];
-    console.log('[Quicket] Loaded', events.length, 'events. Total from API:', json.total, 'Source:', json.source);
-    if (!events.length) {
-      // Server IP may be blocked by Quicket — try direct browser fetch instead
-      await loadQuicketDirect(container, city, genre, gen);
-      return;
-    }
-
-    const existingIds = new Set([...container.querySelectorAll('[data-evid]')].map(el => el.dataset.evid));
-    const fresh = events.filter(e => {
-      if (existingIds.has(e.id)) return false;
-      const fp = _evFp(e);
-      if (_feedSeenFp.has(fp)) return false;   // same event already shown from DB
-      _feedSeenFp.add(fp);
-      return true;
-    });
-    if (!fresh.length) return;
-
-    // Split free vs paid for two sub-sections
-    const freeEvs = fresh.filter(e => e.is_free);
-    const paidEvs = fresh.filter(e => !e.is_free);
-
-    const section = document.createElement('div');
-    let html = '';
-    if (freeEvs.length) {
-      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--li);padding:16px 14px 8px;display:flex;align-items:center;gap:8px">🆓 Free events</div>`;
-      html += freeEvs.slice(0, 40).map((ev, i) => buildCard(ev, i).replace('class="fc rv"', 'class="fc rv in"')).join('');
-    }
-    if (paidEvs.length) {
-      html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);padding:20px 14px 8px;display:flex;align-items:center;gap:8px"><img src="https://www.quicket.co.za/favicon.ico" width="14" height="14" style="border-radius:3px" onerror="this.style.display='none'"/>More events from Quicket</div>`;
-      html += paidEvs.slice(0, 80).map((ev, i) => buildCard(ev, i).replace('class="fc rv"', 'class="fc rv in"')).join('');
-    }
-    section.innerHTML = html;
-    container.querySelector('.no-results')?.remove();
-    container.appendChild(section);
-    eventsForMap = [...eventsForMap, ...fresh];
+    await loadQuicketDirect(container, city, genre, gen);
   } catch(e) { /* Quicket unavailable — silently skip */ }
   finally {
     if (gen === _feedGen) { _quicketDone = true; _injectFeedBreaks(_feedFinal); }
@@ -2615,7 +2572,7 @@ async function loadQuicketDirect(container, city, genre, gen) {
     if (genre === 'free') params.append('free', '1');
 
     const edgeUrl = 'https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + params;
-    const resp = await fetch(edgeUrl, { cache: 'no-store' });
+    const resp = await fetch(edgeUrl, { cache: 'no-store', signal: AbortSignal.timeout(25000) });
     if (!resp.ok) { console.warn('[Quicket Edge] HTTP', resp.status); return; }
 
     const json = await resp.json();
