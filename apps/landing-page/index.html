@@ -2550,7 +2550,7 @@ async function loadQuicketEvents(city, genre) {
   if (!container) return;
   const gen = _feedGen;
   // Straight to the Supabase edge proxy: Quicket blocks Vercel's IPs, so /api/quicket-events
-  // only added a wait. The proxy keeps a 10-minute copy and serves it while Quicket is down.
+  // only added a wait. The proxy keeps one list of upcoming Quicket events (refreshed every 30 min).
   try {
     await loadQuicketDirect(container, city, genre, gen);
   } catch(e) { /* Quicket unavailable — silently skip */ }
@@ -2565,6 +2565,7 @@ async function loadQuicketDirect(container, city, genre, gen) {
   try {
     const params = new URLSearchParams({
       city: city || 'all',
+      province: feedProvince || 'all',
       genre: genre === 'free' ? 'all' : (genre || 'all'),
       limit: '200',
       _t: String(Date.now()),

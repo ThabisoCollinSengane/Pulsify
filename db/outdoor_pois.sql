@@ -1,6 +1,6 @@
 -- Map "Outdoors" layer (29 Nov 2026): beaches, parks, nature reserves and viewpoints from
 -- OpenStreetMap (ODbL — credit "© OpenStreetMap contributors"), stored in the existing
--- public.pois table. Filled by lib/outdoor.js from the daily event-cleanup cron (weekly refresh).
+-- public.pois table. Filled weekly by db/outdoor_pois_pgnet.sql (pg_cron + pg_net).
 ALTER TABLE public.pois ADD COLUMN IF NOT EXISTS osm_id text;
 ALTER TABLE public.pois ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'community';
 ALTER TABLE public.pois ADD COLUMN IF NOT EXISTS refreshed_at timestamptz;
