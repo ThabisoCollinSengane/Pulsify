@@ -27,6 +27,9 @@ const TT_PER_TAG = 18;
 
 const DURBAN = /durban|\bdbn\b|kzn|kwazulu|umhlanga|umlazi|kwamashu|pinetown|ballito|amanzimtoti|westville|chatsworth|phoenix|morningside|florida ?road|berea|glenwood|ushaka|inanda|ntuzuma|clermont|hillcrest|durbs/i;
 const FOOD = /\bmenu\b|kota|bunny ?chow|shisa ?nyama|shisanyama|braai|\bgrill|burger|wings|platter|combo|pizza|kitchen|eatery|restaurant|\bcaf[eé]\b|takeaway|take-away|delivery|order now|brunch|breakfast|lunch special|dinner|curry|biryani|seafood|steak|chesa ?nyama|dessert|bakery|food truck|mr ?d|uber ?eats/gi;
+// Food bloggers / reviewers / influencers: worth knowing, but they're not the place itself.
+const CREATOR = /\bugc\b|collab|creator|influencer|blogger|\bblog|\breviews?\b|lifestyle|foodie|food ?finder|explorer|journo|presenter/i;
+const VISIT = /\b(visited|tried|went to|hosted (us|me)|new fav|spot you need|my girls)\b/i;
 const ORG = /promoter|organi[sz]er|organi[sz]ing|\bevents?\b|entertainment|productions?|presents|bookings?|tickets?|line[- ]?up|hosted by|early ?bird|pre-?sale|general access|\bvip\b|dress ?code|\bdj\b|festival|launch party|day party|all white/gi;
 const EVENT_WORDS = /tickets?|entry|line[- ]?up|venue|doors open|rsvp|early ?bird|general access|\bvip\b|dress ?code|this (fri|sat|sun)|tonight|save the date|presents|\bR\s?\d{2,4}\b/i;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
@@ -145,6 +148,9 @@ function leadsFrom(posts) {
     else if (org >= 3 || (ev && org >= 2)) category = 'event_organizer';
     else if (ev) category = 'event';
     if (!category) continue;
+    // A review of someone else's place is a creator lead, not a food place.
+    if ((category === 'food' || !ev) && (CREATOR.test(`${a.name} ${a.handle} ${a.bio}`) ||
+        (category === 'food' && list.every(p => VISIT.test(p.caption))))) category = 'creator';
     const show = evPost || list.slice().sort((x, y) => String(y.at).localeCompare(String(x.at)))[0];
     const contact = `${a.bio} ${list.map(p => p.caption).join(' ')}`;
     const score = Math.min(100, Math.round(

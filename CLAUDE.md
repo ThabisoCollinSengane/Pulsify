@@ -483,7 +483,7 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 `clockworks~tiktok-scraper` (8 tags). Don't add date filters on the TikTok actor (charged extra).
 - Posts are grouped per account; only Durban-matching ones are kept. Category: `food`
   (menu/food posts), `event_organizer` (posts events repeatedly), `event` (someone posted one
-  upcoming event). Others are dropped. `scraped_leads.post_url` / `event_date`
+  upcoming event), `creator` (food bloggers/reviewers/influencers — bio words or "tried @place" posts; not the place itself). Others are dropped. `scraped_leads.post_url` / `event_date`
   (`db/scraped_leads_social.sql`); one lead per IG handle (unique index) and per TikTok handle.
 - Known lead: only refreshes `event_date`/`post_url`/`description` while still `status='new'`.
 - Leads page shows the category, 📅 event date and a link to the post.
