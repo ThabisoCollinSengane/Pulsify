@@ -1,0 +1,22 @@
+name: Marketing screenshots (one-off)
+# TEMP: delete after use. Phone screenshots of the live site for the TikTok video.
+on:
+  push:
+    branches: [claude/fix-event-organizer-feeds-ZCzRM]
+    paths: [.github/shots/**, .github/workflows/marketing-shots.yml]
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: cd .github/shots && npm init -y >/dev/null && npm i playwright@1.49.1 --no-audit --no-fund
+      - run: cd .github/shots && node take-shots.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: .github/shots/shots-out/
+          retention-days: 3
