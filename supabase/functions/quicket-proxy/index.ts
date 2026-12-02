@@ -189,6 +189,13 @@ function matchesGenre(ev: any, genre: string) {
   return want.some(w => tags.includes(w) || (MUSICY.has(w) && tags.includes('music')));
 }
 
+// Text search (?q=): every word must appear in the name, venue, area, organiser or tags.
+const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function matchesQuery(ev: any, words: string[]) {
+  const hay = fold([ev.name, ev.venue_name, ev.venue_city, ev.province, ev.organiser_name, ...(ev.tags || [])].join(' '));
+  return words.every(w => hay.includes(w));
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
 
@@ -198,6 +205,7 @@ Deno.serve(async (req: Request) => {
   const genre = url.searchParams.get('genre') || 'all';
   const free = url.searchParams.get('free') === '1';
   const limit = Math.min(parseInt(url.searchParams.get('limit') || '200') || 200, 500);
+  const words = fold((url.searchParams.get('q') || '').slice(0, 80)).split(/\s+/).filter(Boolean);
 
   try {
     const cached = await readCache();
@@ -221,11 +229,18 @@ Deno.serve(async (req: Request) => {
     }
 
     const today = saToday();
-    let events = all.filter(e => e.date_local >= today && matchesPlace(e, city, province) && matchesGenre(e, genre));
+    let events: any[];
+    if (words.length) {
+      // A search looks at all of SA; events in the chosen city/province come first (sort is stable, so by date within each group).
+      events = all.filter(e => e.date_local >= today && matchesQuery(e, words) && matchesGenre(e, genre));
+      events.sort((a, b) => Number(!matchesPlace(a, city, province)) - Number(!matchesPlace(b, city, province)));
+    } else {
+      events = all.filter(e => e.date_local >= today && matchesPlace(e, city, province) && matchesGenre(e, genre));
+    }
     if (free) events = events.filter(e => e.is_free);
     events = events.slice(0, limit);
 
-    console.log(`[quicket-proxy] city=${city} province=${province} genre=${genre}: ${events.length} events (${source})`);
+    console.log(`[quicket-proxy] city=${city} province=${province} genre=${genre}${words.length ? ' q' : ''}: ${events.length} events (${source})`);
     return new Response(JSON.stringify({ events, total: events.length, source }), {
       headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
     });

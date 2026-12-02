@@ -843,7 +843,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <!-- ══ SEARCH + LOCATION (one row; the pill opens #loc-sheet with the province/city selects) ══ -->
     <div class="rd-srow">
       <div class="rd-sbox"><i class="ic ic-search sic"></i>
-        <input class="si" type="search" id="search-inp" aria-label="Search events, venues, artists" placeholder="Search events, venues…" autocomplete="off" oninput="handleSearch(this.value)"/>
+        <input class="si" type="search" id="search-inp" aria-label="Search events, venues, artists" placeholder="Search events, artists, venues…" autocomplete="off" oninput="handleSearch(this.value)"/>
       </div>
       <button class="rd-loc" id="loc-pill" type="button" onclick="openLocSheet()" aria-haspopup="dialog" aria-controls="loc-sheet" aria-label="Location: All SA. Change"><i class="ic ic-pin"></i><span id="loc-pill-lbl">All SA</span><i class="ic ic-chev"></i></button>
     </div>
@@ -2412,6 +2412,7 @@ function _placeBreak(id, html, afterCount, fallbackLast) {
   anchor.insertAdjacentHTML('afterend', html);
 }
 function _injectFeedBreaks(final) {
+  if (_searchQ) return;
   final = final && _quicketDone; // Quicket cards still to come → wait before falling back to the last card
   _placeBizBreak(final);         // businesses → after 3 events
   _placeWeekendBreak(final);     // this weekend → after 4 events
@@ -2436,6 +2437,8 @@ async function loadFeed(resetPage = false, append = false) {
     _feedLoadingMore = true;
     feedEl.insertAdjacentHTML('beforeend', '<div id="feed-more-loader" style="text-align:center;padding:18px;color:var(--mu);font-size:.78rem">Loading more…</div>');
   } else {
+    if (_searchQ) { _searchQ = ''; _searchGen++; const si = document.getElementById('search-inp'); if (si) si.value = ''; }
+    _feedLoadingMore = false; // a page load cut off by a search/reload must not block infinite scroll
     _quicketDone = false; _feedGen++; // breaks wait for Quicket before dropping to the last card
     _ejectFeedBreaks(); // pull breaks out before clearing
     _updLocPill();
@@ -2526,7 +2529,7 @@ async function loadFeed(resetPage = false, append = false) {
     if (feedPage === 1) {
       promoPromise.then(({ featured = [], injected = [] }) => {
         renderFeaturedWeekend(featured);
-        if (injected.length) { feedEl.innerHTML = injectPromos(cards, injected); _injectFeedBreaks(_feedFinal); }
+        if (injected.length && myReq === _feedReqId) { feedEl.innerHTML = injectPromos(cards, injected); _injectFeedBreaks(_feedFinal); }
       });
       loadQuicketEvents(feedCity, feedGenre);
       // Fire ?ev= deep-link handler (set in DOMContentLoaded when URL has ?ev=)
@@ -2782,7 +2785,7 @@ function _startFeedFreshness() {
   window._feedFreshTimer = setInterval(_checkFreshEvents, 90000);
 }
 async function _checkFreshEvents() {
-  if (curTab !== 'home' || document.visibilityState !== 'visible' || _feedLoadingMore || !_feedTopIds.size) return;
+  if (curTab !== 'home' || document.visibilityState !== 'visible' || _feedLoadingMore || !_feedTopIds.size || _searchQ) return;
   try {
     const params = new URLSearchParams({ page: 1, limit: 15, _t: Date.now() });
     if (feedCity && feedCity !== 'all') params.set('city', feedCity);
@@ -2995,19 +2998,69 @@ function _updLocPill() {
   pill.classList.toggle('on', !!where);
   pill.setAttribute('aria-label', 'Location: ' + (where || 'All SA') + '. Change');
 }
+// Live search as you type: first the events already loaded, then matches from the server
+// (our events + every Quicket event in SA, your area first). Matches name, artist/DJ, venue,
+// area, organiser and genre; every word must match. Clearing the box brings the feed back.
+let _searchQ = '', _searchGen = 0, _searchHits = [];
+const _fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function _evMatches(ev, words) {
+  const hay = _fold([ev.name, ev.venue_name, ev.venue_city, ev.venue_province || ev.province, ev.organiser_name, ev.genre,
+    Array.isArray(ev.lineup) ? ev.lineup.join(' ') : '', (ev.tags || []).join(' ')].join(' '));
+  return words.every(w => hay.includes(w));
+}
 function handleSearch(val) {
   clearTimeout(searchTimer);
-  if (!val.trim()) return;
+  const q = String(val || '').trim().slice(0, 80);
+  if (q.length < 2) {
+    if (_searchQ) { _searchQ = ''; _searchGen++; loadFeed(true); }
+    return;
+  }
+  _searchQ = q;
+  const gen = ++_searchGen;
+  const words = _fold(q).split(/\s+/).filter(Boolean);
+  const seen = new Set(), hits = [];
+  const add = ev => { const fp = _evFp(ev); if (!seen.has(fp)) { seen.add(fp); hits.push(ev); } };
+  eventsForMap.filter(ev => _evMatches(ev, words)).forEach(add);
+  _showSearchResults(q, hits, false);
   searchTimer = setTimeout(async () => {
-    try {
-      const { results } = await Api.get('/events/search?q=' + encodeURIComponent(val) + '&limit=20');
-      if (results?.length) {
-        document.getElementById('events-feed').innerHTML = results.map((ev, i) => buildCard(ev, i)).join('');
-        document.getElementById('feed-lbl').innerHTML = '<i class="ic ic-search"></i>' + results.length + ' results';
-        triggerRev();
-      }
-    } catch(e) {}
-  }, 400);
+    const qk = new URLSearchParams({ q, city: feedCity || 'all', province: (feedCity && feedCity !== 'all') ? 'all' : (feedProvince || 'all'), limit: '60' });
+    const [db, quicket] = await Promise.all([
+      Api.get('/events/search?q=' + encodeURIComponent(q) + '&limit=20').then(j => j.results || [], () => []),
+      fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + qk, { signal: AbortSignal.timeout(15000) })
+        .then(r => r.ok ? r.json() : {}).then(j => j.events || [], () => []),
+    ]);
+    if (gen !== _searchGen) return; // typed more since
+    db.forEach(add); quicket.forEach(add);
+    _showSearchResults(q, hits, true);
+  }, 250);
+}
+function _showSearchResults(q, list, done) {
+  ++_feedReqId; ++_feedGen;   // a feed load still in flight must not overwrite the results
+  _ejectFeedBreaks();
+  feedTotalPages = feedPage;  // no infinite scroll while searching
+  _searchHits = list;         // openEv finds results that aren't in the feed here
+  document.getElementById('feed-pg').style.display = 'none';
+  const pill = document.getElementById('feed-new-pill'); if (pill) pill.style.display = 'none';
+  const n = list.length;
+  document.getElementById('feed-lbl').innerHTML = '<i class="ic ic-search"></i>' +
+    x(n ? n + ' result' + (n === 1 ? '' : 's') + ' for "' + q + '"' : done ? 'No results for "' + q + '"' : 'Searching for "' + q + '"…');
+  const feedEl = document.getElementById('events-feed');
+  if (n) feedEl.innerHTML = list.slice(0, 80).map((ev, i) => buildCard(ev, i).replace('class="fc rv"', 'class="fc rv in"')).join('');
+  else if (!done) feedEl.innerHTML = feedSkeleton();
+  else {
+    feedEl.innerHTML = `
+      <div class="no-results">
+        <div class="no-results-ico" data-pulse-mascot="sleepy" style="display:flex;justify-content:center">🔍</div>
+        <div class="no-results-title">Nothing found for "${x(q)}"</div>
+        <div class="no-results-sub">Try an event name, artist or DJ, venue or area.</div>
+        <button class="no-results-btn" onclick="clearHomeSearch()">Clear search</button>
+      </div>`;
+    window.PulseMascot && PulseMascot.scan(feedEl);
+  }
+}
+function clearHomeSearch() {
+  const si = document.getElementById('search-inp'); if (si) si.value = '';
+  handleSearch('');
 }
 
 /* ══════════════════════════════════════════════════
@@ -3268,7 +3321,7 @@ async function openEv(evId) {
     } else {
       const { event: evDb, tiers: evTiers, photos: evPhotos } = await Api.get('/events/' + encodeURIComponent(evId)).catch(() => ({}));
       // Fall back to in-memory feed cache for Quicket events not yet seeded to DB
-      ev = evDb || (eventsForMap || []).find(e => String(e.id) === String(evId));
+      ev = evDb || (eventsForMap || []).find(e => String(e.id) === String(evId)) || _searchHits.find(e => String(e.id) === String(evId));
       if (!ev) throw new Error('Not found');
       tiers = evTiers || []; photos = evPhotos || [];
       window._evDetailCache[evId] = { ev, tiers, photos, t: Date.now() };

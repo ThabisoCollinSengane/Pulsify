@@ -104,7 +104,7 @@ module.exports = async (req, res) => {
 
     /* ─── GET /events/search ──────────────────────────────── */
     if (url === '/events/search' && req.method === 'GET') {
-      const term  = (q.q || '').replace(/[^\w\s&'-]/g, ' ').trim();
+      const term  = (q.q || '').replace(/[^\w\s&'-]/g, ' ').trim().slice(0, 80);
       const limit = Math.min(20, parseInt(q.limit || '10'));
       if (!term) return res.status(200).json({ results: [] });
 
@@ -113,7 +113,7 @@ module.exports = async (req, res) => {
         .gte('date_local', today)
         .eq('is_active', true)
         .eq('approved', true)
-        .or(`name.ilike.%${term}%,venue_city.ilike.%${term}%,genre.ilike.%${term}%,venue_name.ilike.%${term}%`)
+        .or(`name.ilike.%${term}%,venue_city.ilike.%${term}%,genre.ilike.%${term}%,venue_name.ilike.%${term}%,organiser_name.ilike.%${term}%,description.ilike.%${term}%`)
         .order('hype_score', { ascending: false })
         .limit(limit);
 
