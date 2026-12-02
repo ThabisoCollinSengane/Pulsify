@@ -1491,6 +1491,13 @@ window.addEventListener('DOMContentLoaded', async () => {
         const role = profile?.role;
         _sessionRole = role || null;
         if (role === 'business') {
+          // Make sure the listing row exists (does nothing if it does). Sign-ups from
+          // /create-account?type=business never went through /business/login, which used to
+          // be the only place it was created, so they had no listing on Pulsefy at all.
+          try {
+            await fetch('/api/auth/ensure-business-profile', { method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token }, body: '{}' });
+          } catch (_) {}
           // Keep the name/city/phone saved in this browser (Profile tab) when it's the same account
           const bridged = _cachedBiz?.id === session.user.id ? { ..._cachedBiz, role } : {
             id: session.user.id, email: session.user.email,
