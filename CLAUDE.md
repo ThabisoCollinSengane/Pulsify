@@ -320,6 +320,14 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 - Squads: `squads` INSERT/UPDATE, `squad_members` UPDATE and `squad_points` INSERT are API-only (service role). Clients may only join as `role='member'`. One check-in per squad/user/event (`squad_points_one_checkin`), and it needs a confirmed ticket. `db/squad_writes_server_only.sql`.
 - API: plan type must match the caller's role; page post types (`business_update`/`business_event`/`organizer`) only for that role; own-event announcements don't count toward the 5 free posts; `/squad-promos` business_id must be yours; tickets only for active + approved + not-past events; organisers never get buyer email/phone (`/booking/:ref`, `/validate-ticket`); comment/reaction `entity_type` allow-list (the app stores both `event(s)` and `businesses`).
 
+### Onboarding fixes before launch (2 Dec 2026)
+- `handle_new_user` copies the sign-up metadata (handle if free, phone, city, province, genres, dob — each validated) and falls back to the old minimal insert inside an EXCEPTION block, so an odd value can never block a sign-up (`db/signup_keeps_details.sql`). Email confirmation is ON.
+- POST /auth/profile with an existing profile < 7 days old: saves the sign-up bank details (organiser/business, `SA_BANK_CODES`, only while none are set) and queues the welcome email once.
+- /create-account hides Google sign-up for organiser/business (Google can't carry the account type, so it made fan accounts).
+- Organiser tier form and business menu/orders show "opens soon" beta notes. Trial organisers' events go live at once; business events wait for admin approval (`/admin` → Events → Pending).
+- 15 seeded listings had made-up ratings/review counts + Unsplash photos → cleared; old values in `_seed_values_backup_20261202` (undo SQL in `db/clear_seeded_fake_values.sql`).
+- Claim flow is still manual: approving a claim doesn't link `businesses.owner_id`. For an owner of an already-listed place, set `owner_id` by hand instead of letting them create a duplicate.
+
 ### First-run tour + sign-in (30 Nov 2026)
 - The welcome tour (`OB_STEPS`, `startOnboarding`/`_obRender`/`_obPlace`/`obClose` in index.html) opens the **real** tabs with `showTab(tab, true)` and spotlights real elements by selector — no mock-ups. If you rename/move a targeted element (`.rd-srow`, `#vibe-chip-row`, `#events-feed .fc`, `#map-city-jump`'s row, the Discover Lumi card, `#tab-tickets .stbs`, `#prof-out .fmb`), update its step. Missing targets fall back to no spotlight. The tour suppresses the map splash and the auto-locate prompt.
 - `/signin` never signs anyone out for picking the "wrong" Fan/Organizer/Business tab — the account's real role decides where it goes (`redirectByRole`). OAuth `?error=` returns (e.g. "OAuth state has expired") show a friendly message on `/signin` and `/`.
