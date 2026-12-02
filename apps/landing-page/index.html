@@ -919,7 +919,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <label class="loc-l" for="sel-province">Province</label>
     <select class="ls" id="sel-province" onchange="onProvChange(this.value)">
       <option value="">All provinces</option>
-      <option value="KZN">KwaZulu-Natal</option>
+      <option value="KZN" selected>KwaZulu-Natal</option>
       <option value="GP">Gauteng</option>
       <option value="WC">Western Cape</option>
       <option value="EC">Eastern Cape</option>
@@ -933,11 +933,12 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <select class="ls" id="sel-city" onchange="onCityChange(this.value)">
       <option value="">All cities</option>
       <option value="Durban">Durban</option>
-      <option value="Cape Town">Cape Town</option>
-      <option value="Johannesburg">Johannesburg</option>
-      <option value="Pretoria">Pretoria</option>
-      <option value="Gqeberha">Gqeberha</option>
-      <option value="East London">East London</option>
+      <option value="Umhlanga">Umhlanga</option>
+      <option value="Ballito">Ballito</option>
+      <option value="Pietermaritzburg">Pietermaritzburg</option>
+      <option value="Pinetown">Pinetown</option>
+      <option value="Umlazi">Umlazi</option>
+      <option value="Amanzimtoti">Amanzimtoti</option>
     </select>
     <select class="ls" id="sel-area" aria-label="Filter by area" disabled style="display:none"><option value="">Area</option></select>
     <button class="loc-done" id="loc-sheet-done" type="button" onclick="closeLocSheet()">Done</button>
@@ -1667,7 +1668,7 @@ let feedPage = 1;
 let feedTotalPages = 1;
 let feedGenre      = 'all';
 let feedCity       = 'all';
-let feedProvince   = 'all';
+let feedProvince   = 'KZN'; // default: Durban & KZN (owner, 2 Dec 2026); 'All provinces' in the location sheet still shows all SA
 let feedFrom       = '';
 // Default window: today → 60 days out so the feed shows upcoming events first.
 // Users can widen this by changing city or using the date filter.
@@ -2343,11 +2344,13 @@ function _placeBizBreak(final) {
 // waits for Quicket. Skipped while a quick filter, genre/vibe or province filter is on
 // (eventsForMap also holds earlier loads, so it would show events outside the filter).
 function _weekendHtml() {
-  if (_homeQuickActive || (feedGenre && feedGenre !== 'all') || (feedProvince && feedProvince !== 'all')) return '';
+  if (_homeQuickActive || (feedGenre && feedGenre !== 'all') || (feedProvince && feedProvince !== 'all' && feedProvince !== 'KZN')) return '';
   const days = _weekendDates(), seen = new Set();
+  // KZN (the default): keep events whose pin is in KwaZulu-Natal
+  const inProv = ev => feedProvince !== 'KZN' || city || (ev.venue_lat >= -31.2 && ev.venue_lat <= -26.8 && ev.venue_lon >= 28.8 && ev.venue_lon <= 33);
   const city = (feedCity && feedCity !== 'all') ? feedCity.toLowerCase() : '';
   const evs = eventsForMap
-    .filter(ev => days.includes(ev.date_local) && (!city || (ev.venue_city || '').toLowerCase().includes(city)))
+    .filter(ev => days.includes(ev.date_local) && inProv(ev) && (!city || (ev.venue_city || '').toLowerCase().includes(city)))
     .filter(ev => { const fp = _evFp(ev); if (seen.has(fp)) return false; seen.add(fp); return true; })
     .sort((a, b) => (a.date_local + (a.time_local || '')).localeCompare(b.date_local + (b.time_local || '')))
     .slice(0, 10);
@@ -2564,7 +2567,7 @@ async function loadQuicketDirect(container, city, genre, gen) {
   try {
     const params = new URLSearchParams({
       city: city || 'all',
-      province: feedProvince || 'all',
+      province: (city && city !== 'all') ? 'all' : (feedProvince || 'all'), // a chosen city wins (deep links set only the city)
       genre: genre === 'free' ? 'all' : (genre || 'all'),
       limit: '200',
       _t: String(Date.now()),
@@ -2950,12 +2953,20 @@ function onProvChange(v) {
   document.getElementById('sel-area').disabled = true;
   feedCity = 'all';
   feedProvince = v || 'all';
+  _reloadFrontline();
   loadFeed(true);
+}
+// Trending spots follow the location filter (they were built once at boot)
+function _reloadFrontline() {
+  _frontlineHtml = '';
+  document.getElementById('feed-break-biz')?.remove();
+  loadFrontline();
 }
 function onCityChange(v) {
   feedCity = v || 'all';
   // "All cities" falls back to the chosen province (was: reset to all SA while the select still showed it)
   feedProvince = v ? feedProvince : (document.getElementById('sel-province')?.value || 'all');
+  _reloadFrontline();
   loadFeed(true);
 }
 // Location pill (search row) ⇄ bottom sheet holding #sel-province / #sel-city
@@ -3050,6 +3061,8 @@ async function loadFrontline() {
   try {
     const params = new URLSearchParams({ limit: 6 });
     if (feedCity && feedCity !== 'all') params.set('city', feedCity);
+    else if (userLat != null && userLon != null) { params.set('lat', userLat); params.set('lon', userLon); params.set('radius_km', 60); }
+    else if (feedProvince === 'KZN') { params.set('lat', -29.8587); params.set('lon', 31.0218); params.set('radius_km', 45); } // Durban metro, not the South Coast
     const _ba = new AbortController(); setTimeout(() => _ba.abort(), 8000);
     const { businesses: rawBizs } = await Api.get('/businesses?' + params, { signal: _ba.signal });
     const bizs = rawBizs || [];
@@ -4585,6 +4598,7 @@ function toggleNearMe() {
     if (active5) { radIds.forEach(id => document.getElementById(id)?.classList.remove('active')); active5.classList.add('active'); }
     nearMeRadius = 5;
     loadDiscover();
+    _reloadFrontline(); // home "Spots near you"
   }, () => {
     btn.innerHTML = '<i class="ic ic-near"></i>Near Me';
     showLocationHelp(toggleNearMe);
@@ -4820,7 +4834,9 @@ function initMap() {
   });
   mapObj.addControl(_geoCtrl, 'top-right');
   _geoCtrl.on('geolocate', e => {
+    const firstFix = userLat == null;
     userLat = e.coords.latitude; userLon = e.coords.longitude;
+    if (firstFix) _reloadFrontline(); // home "Spots near you" (once, not on every tracking update)
     const btn = document.getElementById('map-loc-btn');
     if (btn) { btn.textContent = '📍'; btn.style.background = 'rgba(0,229,255,.2)'; btn.style.border = '1px solid rgba(0,229,255,.9)'; }
   });
