@@ -1064,7 +1064,7 @@ async function loadActivity() {
   const icons = { email_sent:'✉️', whatsapp_sent:'💬', status_changed:'🔄', note_added:'📝', follow_up_scheduled:'📅', follow_up_completed:'✅', event_created:'🎉' };
   const html = (activities||[]).map(a => `<div class="act-item">
     <div class="act-icon">${icons[a.type]||'📌'}</div>
-    <div class="act-body"><div class="act-sum">${escH(a.summary||a.type)}</div><div class="act-time">${fmtDate(a.created_at)}</div></div>
+    <div class="act-body"><div class="act-sum">${escH(a.summary||a.type)}</div>${a.data?.text || a.data?.body ? `<details style="margin-top:4px;font-size:.72rem;color:var(--mu)"><summary style="cursor:pointer">Full message</summary><div style="white-space:pre-wrap;margin-top:4px">${escH(a.data.text || a.data.body)}</div></details>` : ''}<div class="act-time">${fmtDate(a.created_at)}</div></div>
   </div>`).join('');
   document.getElementById('tab-activity').innerHTML = html || '<div class="act-empty">No activity yet</div>';
 }
@@ -1223,7 +1223,9 @@ function renderWaList() {
 }
 document.getElementById('wa-msg').addEventListener('input', renderWaList);
 async function logWa(leadId) {
-  fetch(`${API}/leads/${encodeURIComponent(leadId)}/activity`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ type:'whatsapp_sent', summary:'WhatsApp message opened' }) }).catch(()=>{});
+  // Keep the exact words in the lead's Activity: our record of what we asked and when (POPIA)
+  const l = _cache[leadId], text = fillTpl(document.getElementById('wa-msg').value.trim(), l);
+  fetch(`${API}/leads/${encodeURIComponent(leadId)}/activity`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ type:'whatsapp_sent', summary:'WhatsApp opened with message: ' + text.slice(0, 80), data: { text: text.slice(0, 3000) } }) }).catch(()=>{});
   if (_cache[leadId]?.status === 'new') setLeadStatus(leadId, 'contacted');
 }
 
@@ -1314,7 +1316,22 @@ async function sendClaimLink() {
 // Keep the claims true: listing is free, new organiser/business accounts get Premium free
 // for 3 months (trg_start_free_trial), ticket checkout is still in beta.
 const SIGN = '\n\nThabiso\nPulsefy · pulsefy.co.za\nWhatsApp 067 913 2678 · hello@pulsefy.co.za';
+// POPIA s69 / ECTA s45: a first marketing message must say who we are and offer an easy opt-out.
+const OPTOUT = "\n\nNot interested? Reply STOP and I won't message again.";
 const OUTREACH = [
+  { key: 'listed', label: '📍 Already listed',
+    subject: '{{name}} is on Pulsefy: claim it or have it removed',
+    text: `Hi {{name}} 👋
+
+I'm Thabiso from Pulsefy (pulsefy.co.za), a free guide to events and places to go in {{city}}.
+
+We've listed {{name}} using only your public details (name, address, hours), so people looking for somewhere to go can find you. To see it, open pulsefy.co.za, tap Discover and search "{{name}}".
+
+It's your business, so it's your call:
+✅ Claim it, free: add your own photos, menu and specials (tap "Claim Profile" on your listing). New businesses get Premium free for the first 3 months.
+❌ Rather not be listed? Reply "remove" and we'll take it down within 48 hours.
+
+We never use your photos or menu without your OK.` + OPTOUT },
   { key: 'spot', label: '🍽 Food spot / venue',
     subject: 'Put {{name}} on the Pulsefy map (free)',
     text: `Hi {{name}} 👋
@@ -1325,7 +1342,7 @@ I'd love to put {{name}} on our map and in "Spots near you", so people nearby ca
 
 It takes about 5 minutes: https://pulsefy.co.za/create-account?type=business
 
-Or send me your menu and a few photos and I'll set it up for you 🙌` },
+Or send me your menu and a few photos and I'll set it up for you 🙌` + OPTOUT },
   { key: 'organiser', label: '🎧 Event organiser',
     subject: 'List your next event on Pulsefy (free)',
     text: `Hi {{name}} 👋
@@ -1336,7 +1353,7 @@ I've seen your events and I'd love to have your next one on Pulsefy. Listing is 
 
 Sign up in about 5 minutes: https://pulsefy.co.za/create-account?type=organizer
 
-Or send me the poster and details and I'll list it for you 🔥` },
+Or send me the poster and details and I'll list it for you 🔥` + OPTOUT },
   { key: 'event', label: '📅 Their upcoming event',
     subject: 'Can we list your event on Pulsefy?',
     text: `Hi {{name}} 👋
@@ -1345,21 +1362,21 @@ Saw your post about your upcoming event 🔥 I'm Thabiso from Pulsefy (pulsefy.c
 
 Can I list it for free so more people see it? Send me the poster, date, venue and ticket link and I'll put it on the feed and the map.
 
-Or add it yourself: https://pulsefy.co.za/create-account?type=organizer` },
+Or add it yourself: https://pulsefy.co.za/create-account?type=organizer` + OPTOUT },
   { key: 'creator', label: '📸 Creator collab',
     subject: 'Collab with Pulsefy?',
     text: `Hi {{name}} 👋
 
 Love your content! I'm Thabiso from Pulsefy (pulsefy.co.za), a new app for finding events and spots in {{city}}.
 
-We're looking for a few local creators to try it out and share the places and events they find. Would you be open to a collab? Happy to chat about what works for you 🙌` },
+We're looking for a few local creators to try it out and share the places and events they find. Would you be open to a collab? Happy to chat about what works for you 🙌` + OPTOUT },
   { key: 'followup', label: '🔄 Follow-up',
     subject: 'Following up: {{name}} on Pulsefy',
     text: `Hi {{name}} 👋
 
 Just following up on my message about putting {{name}} on Pulsefy (pulsefy.co.za). It's still free, and new accounts get Premium free for the first 3 months.
 
-If now's not a good time, no stress. If you're keen, reply here and I'll set it up for you 🙏` },
+If you're keen, reply here and I'll set it up for you 🙏 If not, no stress: this is my last message unless you reply.` },
 ];
 // Best first pick for a lead: follow-up once contacted, otherwise by what kind of lead it is.
 function tplFor(l) {
