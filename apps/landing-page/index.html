@@ -2347,7 +2347,7 @@ function _weekendHtml() {
   if (_homeQuickActive || (feedGenre && feedGenre !== 'all') || (feedProvince && feedProvince !== 'all' && feedProvince !== 'KZN')) return '';
   const days = _weekendDates(), seen = new Set();
   // KZN (the default): keep events whose pin is in KwaZulu-Natal
-  const inProv = ev => feedProvince !== 'KZN' || (ev.venue_lat >= -31.2 && ev.venue_lat <= -26.8 && ev.venue_lon >= 28.8 && ev.venue_lon <= 33);
+  const inProv = ev => feedProvince !== 'KZN' || city || (ev.venue_lat >= -31.2 && ev.venue_lat <= -26.8 && ev.venue_lon >= 28.8 && ev.venue_lon <= 33);
   const city = (feedCity && feedCity !== 'all') ? feedCity.toLowerCase() : '';
   const evs = eventsForMap
     .filter(ev => days.includes(ev.date_local) && inProv(ev) && (!city || (ev.venue_city || '').toLowerCase().includes(city)))
@@ -2567,7 +2567,7 @@ async function loadQuicketDirect(container, city, genre, gen) {
   try {
     const params = new URLSearchParams({
       city: city || 'all',
-      province: feedProvince || 'all',
+      province: (city && city !== 'all') ? 'all' : (feedProvince || 'all'), // a chosen city wins (deep links set only the city)
       genre: genre === 'free' ? 'all' : (genre || 'all'),
       limit: '200',
       _t: String(Date.now()),
@@ -2953,12 +2953,20 @@ function onProvChange(v) {
   document.getElementById('sel-area').disabled = true;
   feedCity = 'all';
   feedProvince = v || 'all';
+  _reloadFrontline();
   loadFeed(true);
+}
+// Trending spots follow the location filter (they were built once at boot)
+function _reloadFrontline() {
+  _frontlineHtml = '';
+  document.getElementById('feed-break-biz')?.remove();
+  loadFrontline();
 }
 function onCityChange(v) {
   feedCity = v || 'all';
   // "All cities" falls back to the chosen province (was: reset to all SA while the select still showed it)
   feedProvince = v ? feedProvince : (document.getElementById('sel-province')?.value || 'all');
+  _reloadFrontline();
   loadFeed(true);
 }
 // Location pill (search row) ⇄ bottom sheet holding #sel-province / #sel-city
@@ -4590,6 +4598,7 @@ function toggleNearMe() {
     if (active5) { radIds.forEach(id => document.getElementById(id)?.classList.remove('active')); active5.classList.add('active'); }
     nearMeRadius = 5;
     loadDiscover();
+    _reloadFrontline(); // home "Spots near you"
   }, () => {
     btn.innerHTML = '<i class="ic ic-near"></i>Near Me';
     showLocationHelp(toggleNearMe);
@@ -4825,7 +4834,9 @@ function initMap() {
   });
   mapObj.addControl(_geoCtrl, 'top-right');
   _geoCtrl.on('geolocate', e => {
+    const firstFix = userLat == null;
     userLat = e.coords.latitude; userLon = e.coords.longitude;
+    if (firstFix) _reloadFrontline(); // home "Spots near you" (once, not on every tracking update)
     const btn = document.getElementById('map-loc-btn');
     if (btn) { btn.textContent = '📍'; btn.style.background = 'rgba(0,229,255,.2)'; btn.style.border = '1px solid rgba(0,229,255,.9)'; }
   });
