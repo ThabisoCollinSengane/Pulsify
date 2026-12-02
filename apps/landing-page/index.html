@@ -3322,6 +3322,9 @@ async function openEv(evId) {
       const { event: evDb, tiers: evTiers, photos: evPhotos } = await Api.get('/events/' + encodeURIComponent(evId)).catch(() => ({}));
       // Fall back to in-memory feed cache for Quicket events not yet seeded to DB
       ev = evDb || (eventsForMap || []).find(e => String(e.id) === String(evId)) || _searchHits.find(e => String(e.id) === String(evId));
+      // A Quicket event outside the loaded feed (Lumi link, shared link): ask the proxy for it
+      if (!ev && /^qkt_\d+$/.test(evId)) ev = await fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?id=' + encodeURIComponent(evId), { signal: AbortSignal.timeout(15000) })
+        .then(r => r.ok ? r.json() : {}).then(j => (j.events || [])[0], () => null);
       if (!ev) throw new Error('Not found');
       tiers = evTiers || []; photos = evPhotos || [];
       window._evDetailCache[evId] = { ev, tiers, photos, t: Date.now() };
@@ -3713,6 +3716,7 @@ async function sendLumi() {
     // Lets Lumi suggest events near the user when they don't name a city
     if (userLat != null && userLon != null) { body.lat = userLat; body.lon = userLon; }
     if (feedCity && feedCity !== 'all') body.city = feedCity;
+    else if (feedProvince === 'KZN') body.city = 'Durban'; // the default feed is Durban & KZN
     _lumiTyping(true);
     const d = await Api.post('/siza/chat', body);
     if (d._debug) console.error('[lumi] _debug:', d._debug);
@@ -4695,10 +4699,22 @@ async function loadDiscover(cat, append) {
     if (!nearMeActive && feedCity && feedCity !== 'all') eq = eq.ilike('venue_city', `%${feedCity}%`);
     if (q) eq = eq.or(`name.ilike.%${q}%,venue_city.ilike.%${q}%,genre.ilike.%${q}%`);
 
-    const [{ data: rawBiz }, { data: rawEv }] = await Promise.all([bq, eq]);
+    // Quicket events too (first page only) — the same list the home feed shows
+    const qk = new URLSearchParams({
+      city: nearMeActive ? 'all' : (feedCity || 'all'),
+      province: nearMeActive || (feedCity && feedCity !== 'all') ? 'all' : (feedProvince || 'all'),
+      genre: discGenre || 'all', limit: nearMeActive ? '500' : '40',
+    });
+    if (q) qk.set('q', q);
+    const qktReq = append ? Promise.resolve([]) : fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + qk, { signal: AbortSignal.timeout(15000) })
+      .then(r => r.ok ? r.json() : {}).then(j => j.events || [], () => []);
+
+    const [{ data: rawBiz }, { data: rawEv }, qktEv] = await Promise.all([bq, eq, qktReq]);
 
     let bizList = rawBiz || [];
     let evList  = rawEv  || [];
+    const _dfp = new Set(evList.map(_evFp));
+    evList = evList.concat(qktEv.filter(e => !_dfp.has(_evFp(e))));
 
     if (nearMeActive && userLat && userLon) {
       bizList = bizList
@@ -4752,7 +4768,7 @@ async function loadDiscover(cat, append) {
     }
 
     // Show load more if a full page came back
-    if (evList.length === PAGE_SIZE) {
+    if ((rawEv || []).length === PAGE_SIZE) { // more DB events to page through
       const lm = document.createElement('div');
       lm.className = 'disc-load-more';
       lm.style.cssText = 'grid-column:1/-1;text-align:center;padding:12px 0 4px';
