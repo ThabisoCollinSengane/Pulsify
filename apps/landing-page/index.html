@@ -689,13 +689,13 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 
 /* ── MAP SPLASH (logo wordmark over hero) ── */
 #map-splash{position:absolute;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(11,7,34,.4) 0%,rgba(11,7,34,.25) 45%,rgba(11,7,34,.85) 100%),image-set(url('/map-splash.webp') type('image/webp'),url('/map-splash.png') type('image/png')) center/cover no-repeat,#0B0722;animation:msIn .35s ease-out;text-align:center;padding:24px;pointer-events:none}
-#map-splash.ms-fade{animation:msOut .6s ease-in forwards;pointer-events:none}
-/* PULSEFY wordmark — screen-blended so its black bg drops out over the hero */
-.ms-logo{width:min(78vw,360px);max-height:40vh;object-fit:contain;mix-blend-mode:screen;filter:drop-shadow(0 0 24px rgba(176,38,255,.45));animation:msLogoIn 1s ease-out both,msLogoGlow 2.6s ease-in-out 1s infinite}
+#map-splash.ms-fade{animation:msOut .5s ease-in forwards;pointer-events:none}
+/* PULSEFY wordmark — transparent image. No mix-blend-mode and no animated filter:
+   on Android Chrome those drew a dark box with a shifted copy of the photo and stuttered. */
+.ms-logo{width:min(65vw,300px);height:auto;filter:drop-shadow(0 0 22px rgba(176,38,255,.5));animation:msLogoIn .7s ease-out both}
 @keyframes msIn{from{opacity:0}to{opacity:1}}
 @keyframes msOut{from{opacity:1}to{opacity:0}}
-@keyframes msLogoIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
-@keyframes msLogoGlow{0%,100%{filter:drop-shadow(0 0 18px rgba(176,38,255,.4))}50%{filter:drop-shadow(0 0 30px rgba(176,38,255,.7))}}
+@keyframes msLogoIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
 /* ── Pulsefy verified badge ── */
 .puls-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#FF5C00,#FF2D78);box-shadow:0 0 10px rgba(255,92,0,.85),0 0 20px rgba(255,45,120,.55);position:relative;vertical-align:middle;margin-left:5px;flex-shrink:0;cursor:default;font-size:12px;font-weight:900;color:#fff;line-height:1;animation:puls-glow 1.6s ease-in-out 3}
 .puls-badge::before{content:'';position:absolute;inset:-5px;border-radius:50%;background:radial-gradient(circle,rgba(255,92,0,.55),rgba(255,45,120,.25),transparent 70%);animation:puls-ring 1.8s ease-out 3;z-index:-1}
@@ -2027,6 +2027,7 @@ function _loadMapboxLibs(cb) {
 }
 
 /* ── NAVIGATION ── */
+let _mapOpenCity = null; // city the map was last opened on (re-fly only when the feed city changes)
 function showTab(name, _noPush) {
   sessionStorage.setItem('p_last_tab', name);
   prevTab = curTab; curTab = name;
@@ -2046,7 +2047,7 @@ function showTab(name, _noPush) {
     const cityKey = _cityKeyFromName(feedCity !== 'all' ? feedCity : feedProvince) || 'durban';
     _mapFitDone = true; // always jump to a city on open; user can pick "All SA" from the dropdown
     const citySel = document.getElementById('map-city-jump');
-    if (citySel) citySel.value = cityKey;
+    if (citySel && cityKey !== _mapOpenCity) citySel.value = cityKey;
     if (!mapInited) {
       // First open — load Mapbox on demand, show splash, init map, ensure business pins
       showMapSplash();
@@ -2055,13 +2056,15 @@ function showTab(name, _noPush) {
         requestAnimationFrame(() => { initMap(); ensureBizForMap(); ensureEventsForMap(); ensurePoisForMap(); });
       });
     } else if (mapObj) {
-      setTimeout(() => mapObj.resize(), 50);
+      requestAnimationFrame(() => mapObj.resize()); // next frame, so the canvas isn't drawn stretched first
       ensureEventsForMap(); // no-op if already loaded; loads if Supabase wasn't ready on first open
       ensurePoisForMap();
       if (typeof placeMapMarkers === 'function') placeMapMarkers();
-      jumpToCity(cityKey);
+      // Re-fly only when the feed's city changed — flying again on every tab switch made the map jump
+      if (cityKey !== _mapOpenCity) jumpToCity(cityKey);
       _autoLocateOnce();
     }
+    _mapOpenCity = cityKey;
   }
 }
 // Show "PULSEFY MAP EXPLORE" splash inside the map panel while it boots
@@ -2072,7 +2075,7 @@ function showMapSplash() {
   if (document.getElementById('map-splash')) return;
   const splash = document.createElement('div');
   splash.id = 'map-splash';
-  splash.innerHTML = `<img class="ms-logo" src="/pulsefy-wordmark.png" alt="Pulsefy"/>`;
+  splash.innerHTML = `<img class="ms-logo" src="/pulsefy-wordmark.webp" alt="Pulsefy"/>`;
   mc.appendChild(splash);
   _mapSplashShownAt = Date.now();
 }
@@ -2083,9 +2086,14 @@ function hideMapSplash() {
   const wait = Math.max(0, 4000 - (Date.now() - _mapSplashShownAt));
   setTimeout(() => {
     s.classList.add('ms-fade');
-    setTimeout(() => s.remove(), 460);
+    s.addEventListener('animationend', e => { if (e.target === s) s.remove(); }); // after the fade, not halfway through it
+    setTimeout(() => s.remove(), 900); // fallback (reduced motion / hidden tab)
   }, wait);
 }
+// Fetch the splash photo + logo while the app is idle, so the first map open doesn't pop them in late
+window.addEventListener('load', () => setTimeout(() => {
+  ['/map-splash.webp', '/pulsefy-wordmark.webp'].forEach(src => { const i = new Image(); i.src = src; });
+}, 3000));
 // Make sure bizForMap is populated even if user opens Map before loadFrontline ran
 async function ensureBizForMap() {
   if (bizForMap && bizForMap.length) return;
