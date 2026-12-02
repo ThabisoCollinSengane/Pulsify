@@ -91,7 +91,54 @@ const METROS = {
   Gqeberha: ['Gqeberha', 'Port Elizabeth'],
 };
 
+// Quicket events — the same list the home feed shows. quicket-proxy keeps it in
+// quicket_cache (service role only); read it straight from there, kept 10 min per instance.
+let _qkt = { at: 0, events: [] };
+async function quicketEvents() {
+  if (Date.now() - _qkt.at < 10 * 60e3) return _qkt.events;
+  const { data, error } = await sb().from('quicket_cache').select('events').eq('key', 'all').maybeSingle();
+  if (error) { console.error('[lumi] quicket cache:', error.message); return _qkt.events; }
+  _qkt = { at: Date.now(), events: Array.isArray(data?.events) ? data.events : [] };
+  return _qkt.events;
+}
+const SA_PROVINCES = ['Western Cape', 'Gauteng', 'KwaZulu-Natal', 'Eastern Cape', 'Limpopo', 'Mpumalanga', 'North West', 'Free State', 'Northern Cape'];
+const CITY_KM = { Durban: 35, Johannesburg: 30, 'Cape Town': 40, Pretoria: 25 }; // others 20
+const kmBetween = (a, b, c, d) => Math.hypot((c - a) * 111, (d - b) * 111 * Math.cos(a * Math.PI / 180));
+const inSA = e => e.venue_lat != null || SA_PROVINCES.includes(e.province); // the proxy drops non-SA coordinates
+function quicketInCity(e, city) {
+  const c = CITY_CENTERS[city];
+  if (c && e.venue_lat != null) return kmBetween(c[0], c[1], e.venue_lat, e.venue_lon) <= (CITY_KM[city] || 20);
+  const vc = String(e.venue_city || '').toLowerCase();
+  return (METROS[city] || [city]).some(n => vc.includes(n.toLowerCase()));
+}
+// Our genre words → the proxy's tags (a "party"-type ask also matches plain music events, like the feed)
+const QKT_TAG = { 'hip-hop': 'hiphop', family: 'kids', concert: 'music', club: 'nightlife' };
+const MUSICY = new Set(['nightlife', 'club', 'festival', 'house', 'music', 'concert']);
+function quicketGenre(e, genres) {
+  const tags = e.tags || [];
+  return genres.some(g => tags.includes(QKT_TAG[g] || g) || (MUSICY.has(g) && tags.includes('music')));
+}
+// "Which place has events?" — upcoming Quicket events per province.
+async function eventsByArea() {
+  const today = saToday(), n = {};
+  for (const e of await quicketEvents()) if (e.date_local >= today && SA_PROVINCES.includes(e.province)) n[e.province] = (n[e.province] || 0) + 1;
+  return Object.entries(n).sort((a, b) => b[1] - a[1]).map(([p, c]) => `${p} ${c}`).join(', ');
+}
+
 async function findEvents({ city, genres, range, free }, limit = 10) {
+  const [db, qkt] = await Promise.all([findDbEvents({ city, genres, range, free }, limit), quicketEvents()]);
+  const from = range?.from || saToday();
+  const seen = new Set(db.map(e => `${String(e.name).toLowerCase()}|${e.date_local}`));
+  const more = qkt.filter(e => e.date_local >= from && (!range?.to || e.date_local <= range.to)
+    && (city ? quicketInCity(e, city) : inSA(e))
+    && (!genres?.length || quicketGenre(e, genres))
+    && (!free || e.is_free)
+    && !seen.has(`${String(e.name).toLowerCase()}|${e.date_local}`));
+  // Our own events first (sold on Pulsify), then Quicket's, soonest first (the cache is date-sorted)
+  return [...db, ...more].slice(0, limit);
+}
+
+async function findDbEvents({ city, genres, range, free }, limit) {
   let q = sb().from('events')
     .select('id,name,genre,venue_name,venue_city,date_local,time_local,is_free,price_min,description,lineup,attendance_count,hype_score')
     .eq('is_active', true).eq('approved', true)
@@ -587,17 +634,18 @@ ${text.slice(0, 4000)}`;
             ? `\n\nNone of these is an exact match (${fallbackNote}). Closest alternatives on Pulsify:\n`
             : '\n\nMATCHING EVENTS ON PULSIFY:\n') + events.map(e => {
             const p = cheapest[e.id];
-            const price = p === 0 || (p == null && e.is_free) ? 'FREE' : p != null ? `from R${p}` : 'price on event page';
+            const price = p === 0 || (p == null && e.is_free) ? 'FREE' : p != null ? `from R${p}` : Number(e.price_min) > 0 ? `from R${Number(e.price_min)}` : 'price on event page';
             const when = `${fmtDay(e.date_local)}${e.time_local ? ' ' + String(e.time_local).slice(0, 5) : ''}`;
             const going = e.attendance_count > 0 ? ` | ${e.attendance_count} going` : '';
-            const extra = clip(lineupText(e.lineup) ? 'Lineup: ' + lineupText(e.lineup) : e.description, 140);
-            return `- ${e.name} — ${when} @ ${e.venue_name || 'venue TBA'}, ${e.venue_city || 'SA'} | ${e.genre || 'event'} | ${price}${going} → https://pulsefy.co.za/?ev=${e.id}${extra ? `\n  (${extra})` : ''}`;
+            const sold = e.source === 'quicket' ? ' | tickets via Quicket (button on the event page)' : '';
+            const extra = clip(lineupText(e.lineup) ? 'Lineup: ' + lineupText(e.lineup) : e.description || (e.organiser_name && 'By ' + e.organiser_name), 140);
+            return `- ${e.name} — ${when} @ ${e.venue_name || 'venue TBA'}, ${e.venue_city || 'SA'} | ${e.genre || 'event'} | ${price}${going}${sold} → https://pulsefy.co.za/?ev=${e.id}${extra ? `\n  (${extra})` : ''}`;
           }).join('\n');
         }
 
         // Spots (restaurants/bars) when they ask about food, drinks or where to go.
         let bizContext = '';
-        if (isFoodQuery) {
+        if (isFoodQuery || !events.length) {
           let bq = sb().from('businesses')
             .select('name,category,suburb,city,tagline,price_range,rating')
             .eq('is_active', true)
@@ -614,6 +662,7 @@ ${text.slice(0, 4000)}`;
           }
         }
 
+        const areaLine = (citySource !== 'what they said' || /\b(where|which|what (place|city|area))\b/.test(userTexts[0])) ? await eventsByArea() : '';
         const qs = [genre && `genre=${encodeURIComponent(genre)}`, city && `city=${encodeURIComponent(city)}`].filter(Boolean).join('&');
         const browseLine = `Browse more: https://pulsefy.co.za${qs ? '/?' + qs : ''}`;
         const understood = [
@@ -632,8 +681,11 @@ ${text.slice(0, 4000)}`;
           + '\n2. Pick the 2–3 best fits, not the whole list, and say in a few words WHY each fits (vibe, lineup, price, how soon). Put each event\'s Pulsify link right after its name.'
           + '\n3. If the list says none is an exact match, say so honestly in one line, then offer the alternatives.'
           + '\n4. If the ask is vague (no city and no vibe), tease ONE standout event from the list and ask one short question to narrow it down (city, vibe or when).'
-          + '\n5. If there are no events at all, say so warmly, suggest a spot if any are listed, and share: ' + browseLine
-          + '\n6. If location came from their device/feed rather than their words, mention the city lightly ("near you in Durban") so they can correct you.'
+          + '\n5. Your job is to get them to an event they\'ll love. Never say there are no events or send them off to browse when the list below has events — recommend from it. If they ask where or which area has the most going on, use the counts per province below, then recommend events.'
+          + '\n6. If there are no events at all, say so warmly, suggest a spot if any are listed, and share: ' + browseLine
+          + '\n7. If location came from their device/feed rather than their words, mention the city lightly ("near you in Durban") so they can correct you.'
+          + '\n8. Events marked "tickets via Quicket" are bought through the Quicket button on their Pulsify event page — send them to that page.'
+          + (areaLine ? `\n\nUPCOMING EVENTS ON PULSIFY PER PROVINCE (next 3 months): ${areaLine}` : '')
           + (eventsContext || '\n\nNO UPCOMING EVENTS FOUND on Pulsify for this right now.')
           + bizContext
           + '\n\n' + browseLine

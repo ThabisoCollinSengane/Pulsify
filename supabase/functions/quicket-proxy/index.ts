@@ -230,7 +230,11 @@ Deno.serve(async (req: Request) => {
 
     const today = saToday();
     let events: any[];
-    if (words.length) {
+    const id = url.searchParams.get('id');
+    if (id) {
+      // One event by id (?id=qkt_123) — opens Lumi and shared links outside the loaded feed
+      events = all.filter(e => e.id === id);
+    } else if (words.length) {
       // A search looks at all of SA; events in the chosen city/province come first (sort is stable, so by date within each group).
       events = all.filter(e => e.date_local >= today && matchesQuery(e, words) && matchesGenre(e, genre));
       events.sort((a, b) => Number(!matchesPlace(a, city, province)) - Number(!matchesPlace(b, city, province)));
