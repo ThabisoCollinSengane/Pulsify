@@ -122,7 +122,8 @@ function quicketGenre(e, genres) {
 async function eventsByArea() {
   const today = saToday(), n = {};
   for (const e of await quicketEvents()) if (e.date_local >= today && SA_PROVINCES.includes(e.province)) n[e.province] = (n[e.province] || 0) + 1;
-  return Object.entries(n).sort((a, b) => b[1] - a[1]).map(([p, c]) => `${p} ${c}`).join(', ');
+  const hub = { 'Western Cape': 'Cape Town', Gauteng: 'Joburg & Pretoria', 'KwaZulu-Natal': 'Durban', 'Eastern Cape': 'Gqeberha & East London', 'Free State': 'Bloemfontein', Limpopo: 'Polokwane', Mpumalanga: 'Mbombela' };
+  return Object.entries(n).sort((a, b) => b[1] - a[1]).map(([p, c]) => `${p}${hub[p] ? ' (mostly ' + hub[p] + ')' : ''}: ${c}`).join(', ');
 }
 
 async function findEvents({ city, genres, range, free }, limit = 10) {
@@ -607,8 +608,10 @@ ${text.slice(0, 4000)}`;
         // something real to offer — and is told honestly when it's not an exact match.
         const attempts = [
           { f: { city, genres, range, free }, note: null },
+          // the vibe matters more than the day: a party on Friday beats a workshop tonight
+          range && genres && { f: { city, genres, free }, note: `nothing ${range.label}` },
           genres && { f: { city, range, free }, note: `nothing matching the ${genre || vibe.name} vibe` },
-          range && { f: { city, genres, free }, note: `nothing ${range.label}` },
+          range && !genres && { f: { city, free }, note: `nothing ${range.label}` },
           range && genres && { f: { city, free }, note: `nothing matching the ${genre || vibe.name} vibe ${range.label}` },
           city && { f: { genres, range }, note: `nothing in ${city}` },
           city && { f: {}, note: `nothing matching in ${city}` },
@@ -681,7 +684,7 @@ ${text.slice(0, 4000)}`;
           + '\n2. Pick the 2–3 best fits, not the whole list, and say in a few words WHY each fits (vibe, lineup, price, how soon). Put each event\'s Pulsify link right after its name.'
           + '\n3. If the list says none is an exact match, say so honestly in one line, then offer the alternatives.'
           + '\n4. If the ask is vague (no city and no vibe), tease ONE standout event from the list and ask one short question to narrow it down (city, vibe or when).'
-          + '\n5. Your job is to get them to an event they\'ll love. Never say there are no events or send them off to browse when the list below has events — recommend from it. If they ask where or which area has the most going on, use the counts per province below, then recommend events.'
+          + '\n5. Your job is to get them to an event they\'ll love. Never say there are no events or send them off to browse when the list below has events — recommend from it. If they ask where or which area has the most going on, answer from the counts per province below exactly (busiest first, with the numbers), then recommend events.'
           + '\n6. If there are no events at all, say so warmly, suggest a spot if any are listed, and share: ' + browseLine
           + '\n7. If location came from their device/feed rather than their words, mention the city lightly ("near you in Durban") so they can correct you.'
           + '\n8. Events marked "tickets via Quicket" are bought through the Quicket button on their Pulsify event page — send them to that page.'
