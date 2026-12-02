@@ -221,6 +221,12 @@
       spark(200, 200, 0) + spark(390, 190, 0.6) + spark(300, 140, 1.1, 1) +
       '</span></span></span></span>';
     var root = host.querySelector('.pdot');
+    // A dropped download left Dot as a pale outline (no flames, no orb): retry each image a few times
+    host.querySelectorAll('img').forEach(function (im) {
+      var n = 0, retry = function () { if (n++ < 3) setTimeout(function () { im.src = im.src.split('?')[0] + '?r=' + n; }, 1500 * n); };
+      im.addEventListener('error', retry);
+      if (im.complete && !im.naturalWidth && im.getAttribute('src')) retry();
+    });
     if (RM.matches) host.querySelectorAll('svg').forEach(function (s) { if (s.pauseAnimations) s.pauseAnimations(); });
     function paint() {
       var keep = ['hot', 'power', 'spin', 'wig'].filter(function (c) { return root.classList.contains(c); });
