@@ -198,10 +198,6 @@ textarea.inp{resize:vertical;min-height:80px}
 .tpl-panel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;padding:20px}
 .tpl-card{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .tpl-card-name{font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--or);letter-spacing:.05em}
-.tpl-card-tag{display:inline-block;font-size:.6rem;font-weight:700;padding:2px 8px;border-radius:50px;margin-left:6px;text-transform:uppercase;letter-spacing:.08em}
-.tag-biz{background:rgba(255,92,0,.12);border:1px solid rgba(255,92,0,.25);color:var(--or)}
-.tag-org{background:rgba(176,38,255,.12);border:1px solid rgba(176,38,255,.25);color:var(--pu)}
-.tag-wa{background:rgba(37,211,102,.1);border:1px solid rgba(37,211,102,.25);color:#25D366}
 .tpl-card-body{font-size:.78rem;color:var(--mu2);line-height:1.6;white-space:pre-wrap;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px;max-height:160px;overflow-y:auto}
 .tpl-copy-btn{align-self:flex-start;background:transparent;border:1px solid var(--border2);color:var(--mu2);padding:6px 16px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;cursor:pointer;transition:all .2s}
 .tpl-copy-btn:hover{border-color:var(--li);color:var(--li)}
@@ -358,13 +354,7 @@ textarea.inp{resize:vertical;min-height:80px}
       <div id="email-recipients" style="font-size:.8rem;color:var(--mu2);margin-bottom:14px;max-height:80px;overflow-y:auto"></div>
       <div class="dl-label" style="margin-bottom:6px">Template</div>
       <div class="tpl-btns" id="tpl-btns"></div>
-      <!-- quick-fill pitches -->
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-        <button class="tpl-btn" style="background:rgba(176,38,255,.1);border-color:rgba(176,38,255,.3);color:#c060ff" onclick="quickFill('intro')">✨ Intro pitch</button>
-        <button class="tpl-btn" style="background:rgba(255,92,0,.08);border-color:rgba(255,92,0,.25);color:#ff7020" onclick="quickFill('follow')">🔄 Follow-up</button>
-        <button class="tpl-btn" style="background:rgba(198,255,74,.06);border-color:rgba(198,255,74,.2);color:#c6ff4a" onclick="quickFill('kzn')">📍 KZN specific</button>
-      </div>
-      <div class="merge-hint">Merge vars: <code>{{name}}</code> <code>{{business_name}}</code> <code>{{city}}</code></div>
+      <div class="merge-hint" id="email-hint"></div>
       <div class="dl-label" style="margin-bottom:6px">Subject</div>
       <input type="text" id="email-subject" class="email-subject-inp" placeholder="Subject"/>
       <div class="dl-label" style="margin-bottom:6px">Message</div>
@@ -388,9 +378,11 @@ textarea.inp{resize:vertical;min-height:80px}
       <button class="modal-close" onclick="closeModal('wa-modal')">✕</button>
     </div>
     <div class="modal-body">
-      <p style="font-size:.8rem;color:var(--mu2);margin-bottom:12px">Click each button to open WhatsApp with a pre-filled message.</p>
+      <div class="dl-label" style="margin-bottom:6px">Template</div>
+      <div class="tpl-btns" id="wa-tpl-btns"></div>
       <div class="dl-label" style="margin-bottom:8px">Message</div>
-      <textarea id="wa-msg" class="txt-area" rows="4"></textarea>
+      <textarea id="wa-msg" class="txt-area" rows="8"></textarea>
+      <div class="merge-hint" id="wa-hint"></div>
       <div class="wa-list" id="wa-list"></div>
     </div>
     <div class="modal-ftr"><button class="btn-sm" onclick="closeModal('wa-modal')">Close</button></div>
@@ -411,7 +403,6 @@ textarea.inp{resize:vertical;min-height:80px}
       <span style="font-size:.72rem;color:var(--mu2);font-family:'Syne',sans-serif">Placeholders replaced automatically when opened from a lead card:</span>
       <code style="font-size:.68rem;color:var(--or);background:rgba(255,92,0,.08);padding:2px 8px;border-radius:6px">{{name}}</code>
       <code style="font-size:.68rem;color:var(--or);background:rgba(255,92,0,.08);padding:2px 8px;border-radius:6px">{{city}}</code>
-      <code style="font-size:.68rem;color:var(--or);background:rgba(255,92,0,.08);padding:2px 8px;border-radius:6px">{{business_name}}</code>
     </div>
     <div id="tpl-autofill-banner" style="display:none;padding:9px 20px;background:rgba(198,255,74,.07);border-bottom:1px solid rgba(198,255,74,.2);font-family:'Syne',sans-serif;font-size:.73rem;font-weight:700;color:#C6FF4A;gap:8px;align-items:center"></div>
     <div class="tpl-panel-grid" id="tpl-panel-grid"></div>
@@ -870,9 +861,8 @@ function waPhone(p) {
   if (d.length === 10 && d.startsWith('0')) d = '27' + d.slice(1);
   return d.length >= 9 ? d : '';
 }
-function waHref(l, tpl) {
-  const t = tpl || document.getElementById('wa-msg').value.trim() || WA_DEFAULT;
-  return `https://wa.me/${waPhone(l.phone)}?text=${encodeURIComponent(t.replace(/\{\{name\}\}/g, l.name || '').replace(/\{\{city\}\}/g, l.city || ''))}`;
+function waHref(l, text) {
+  return `https://wa.me/${waPhone(l.phone)}?text=${encodeURIComponent(fillTpl(text, l))}`;
 }
 function safeUrl(u) { const s = String(u || '').trim(); return /^https?:\/\//i.test(s) ? s : ''; }
 
@@ -893,7 +883,7 @@ function cardHtml(l) {
   const acts = [];
   if (post) acts.push(`<a class="la" href="${escH(post)}" target="_blank" rel="noopener">↗ Open post</a>`);
   if (prof) acts.push(`<a class="la" href="${escH(prof)}" target="_blank" rel="noopener" title="Open their profile to send a DM">👤 Profile</a>`);
-  if (waPhone(l.phone)) acts.push(`<a class="la wa" href="${escH(waHref(l))}" target="_blank" rel="noopener" data-act="wa">💬 WhatsApp</a>`);
+  if (waPhone(l.phone)) acts.push(`<button class="la wa" data-act="wa">💬 WhatsApp</button>`);
   if (l.email) acts.push(`<button class="la" data-act="email">✉️ Email</button>`);
   const st = ST_KEYS.includes(l.status) ? l.status : _ui.status;
   const mv = (to, label, go) => `<button class="ls${go ? ' go' : ''}" data-act="move" data-to="${to}">${label}</button>`;
@@ -933,7 +923,7 @@ document.getElementById('lead-list').addEventListener('click', e => {
     else openLead(id);
     return;
   }
-  if (act === 'wa') return logWa(id);                // the link itself opens WhatsApp
+  if (act === 'wa') return waLead(id);
   if (act === 'email') return emailLead(id);
   if (act === 'move') return setLeadStatus(id, a.dataset.to, a);
 });
@@ -1140,23 +1130,30 @@ function openEmailModal() {
   const leads = ids.map(id => _cache[id]).filter(Boolean);
   document.getElementById('email-modal-title').textContent = ids.length === 1 ? `📧 Email — ${leads[0]?.name||''}` : `📧 Bulk Email (${ids.length})`;
   document.getElementById('email-recipients').innerHTML = leads.map(l => `<span style="display:inline-block;background:var(--surf);border-radius:50px;padding:2px 10px;margin:2px;font-size:.72rem">${escH(l.name)}${l.email ? '' : ' <span style="color:var(--pk)">no email</span>'}</span>`).join('');
-  renderTemplateButtons();
-  if (_templates.length) applyTemplate(_templates[0].key);
-  else { document.getElementById('email-subject').value = ''; document.getElementById('email-body').value = ''; }
+  const l = sendLead();
+  pickEmailTpl(tplFor(l || leads[0]));
+  document.getElementById('email-hint').textContent = fillHint(l, 'sends');
   document.getElementById('email-modal').classList.add('open');
 }
-function renderTemplateButtons() {
-  document.getElementById('tpl-btns').innerHTML = _templates.map(t =>
-    `<button class="tpl-btn" onclick="applyTemplate('${jsStr(t.key)}')">${escH(t.name)}</button>`
-  ).join('');
+// The 5 outreach templates first, then any template you saved yourself.
+function renderTemplateButtons(active) {
+  const saved = _templates.filter(t => String(t.key).startsWith('custom_'));
+  document.getElementById('tpl-btns').innerHTML =
+    tplChips(OUTREACH.map(t => [t.key, t.label]).concat(saved.map(t => ['saved:' + t.key, '💾 ' + t.name])), active, 'pickEmailTpl');
 }
-function applyTemplate(key) {
-  const t = _templates.find(t => t.key === key); if (!t) return;
-  document.querySelectorAll('.tpl-btn').forEach(b => b.classList.toggle('active', b.textContent.trim() === t.name));
-  const l = _activeLead || (_sendIds.length === 1 ? _cache[_sendIds[0]] : null);
-  const fill = s => s.replace(/\{\{name\}\}/g, l?.name||'').replace(/\{\{business_name\}\}/g, l?.name||'').replace(/\{\{city\}\}/g, l?.city||'');
-  document.getElementById('email-subject').value = fill(t.subject);
-  document.getElementById('email-body').value    = fill(t.body);
+function pickEmailTpl(key) {
+  let subject, body;
+  if (key.startsWith('saved:')) {
+    const t = _templates.find(x => x.key === key.slice(6)); if (!t) return;
+    subject = t.subject; body = t.body;
+  } else {
+    const t = OUTREACH.find(x => x.key === key) || OUTREACH[0];
+    key = t.key; subject = t.subject; body = t.text + SIGN;
+  }
+  renderTemplateButtons(key);
+  const l = sendLead();
+  document.getElementById('email-subject').value = fillTpl(subject, l);
+  document.getElementById('email-body').value    = fillTpl(body, l);
 }
 async function sendEmail() {
   const ids = [..._sendIds];
@@ -1178,29 +1175,6 @@ async function sendEmail() {
     closeModal('email-modal'); clearSelection(); reloadList();
   } else toast('Error: '+(j.error||'send failed'), false);
 }
-const QUICK_FILLS = {
-  intro: {
-    subject: '{{name}} — List your events on Pulsefy for free',
-    body: `Hi {{name}},\n\nI came across your page and wanted to reach out personally — Pulsefy is South Africa's fastest-growing event discovery platform, and we'd love to feature you.\n\nListing is completely free and takes less than 5 minutes. You get:\n✅ A branded profile on Pulsefy\n📍 Discovery by thousands of locals in {{city}}\n🎟 Built-in ticket sales (we only earn when you earn)\n\nWould love to have {{name}} on the platform — happy to help set it up.\n\nBest,\nThabiso — Pulsefy Team`,
-  },
-  follow: {
-    subject: 'Following up — Pulsefy for {{name}}',
-    body: `Hi {{name}},\n\nJust following up on my earlier message. We're actively onboarding event organisers and businesses in {{city}} this month and would love to include you.\n\nNo obligation — it's free to list and you stay in full control of your events.\n\nLet me know if you have any questions!\n\nBest,\nThabiso — Pulsefy Team`,
-  },
-  kzn: {
-    subject: 'KZN events are exploding on Pulsefy — join {{name}}',
-    body: `Hi {{name}},\n\nEvents in KwaZulu-Natal are booming on Pulsefy right now — Durban, Umhlanga, and surrounding areas are our fastest-growing markets.\n\nWe're looking for organisers and venues in {{city}} to feature this season. Listing is free, and with our built-in social sharing and map discovery, your events get seen by the right crowd.\n\nInterested? I can have your page live within the hour.\n\nBest,\nThabiso — Pulsefy Team`,
-  },
-};
-function quickFill(key) {
-  const t = QUICK_FILLS[key]; if (!t) return;
-  const l = _activeLead || (_sendIds.length === 1 ? _cache[_sendIds[0]] : null);
-  const fill = s => s.replace(/\{\{name\}\}/g, l?.name||'').replace(/\{\{business_name\}\}/g, l?.name||'').replace(/\{\{city\}\}/g, l?.city||'your area');
-  document.getElementById('email-subject').value = fill(t.subject);
-  document.getElementById('email-body').value    = fill(t.body);
-  document.querySelectorAll('.tpl-btn').forEach(b => b.classList.remove('active'));
-}
-
 async function saveTplModal() {
   const subject = document.getElementById('email-subject').value.trim();
   const body    = document.getElementById('email-body').value.trim();
@@ -1212,32 +1186,42 @@ async function saveTplModal() {
 }
 
 // ── WhatsApp ──────────────────────────────────────────────────────────────────
+function waLead(id) { _sendIds = [id]; openWaModal(); }
 function openWaForActive() {
   if (!_activeLead) return;
-  _sendIds = [_activeLead.id];
-  openWaModal();
+  waLead(_activeLead.id);
 }
-const WA_DEFAULT = "Hi {{name}}, I came across your page and thought Pulsefy would be a great fit. It's SA's fastest-growing event platform — free to list. Interested?";
 function openBulkWhatsApp() {
   _sendIds = [..._selected];
   if (!_sendIds.length) { toast('Select some leads first', false); return; }
   openWaModal();
 }
 function openWaModal() {
+  const l = sendLead();
+  pickWaTpl(tplFor(l || _cache[_sendIds[0]]));
+  document.getElementById('wa-hint').textContent = fillHint(l, 'opens');
+  document.getElementById('wa-modal').classList.add('open');
+}
+function pickWaTpl(key) {
+  const t = OUTREACH.find(x => x.key === key) || OUTREACH[0];
+  document.getElementById('wa-tpl-btns').innerHTML = tplChips(OUTREACH.map(x => [x.key, x.label]), t.key, 'pickWaTpl');
+  document.getElementById('wa-msg').value = fillTpl(t.text, sendLead());
+  renderWaList();
+}
+// The Open WhatsApp links follow whatever is in the message box (edits included).
+function renderWaList() {
+  const text = document.getElementById('wa-msg').value.trim();
   const leads = _sendIds.map(id => _cache[id]).filter(Boolean);
-  const waEl = document.getElementById('wa-msg');
-  if (!waEl.value.trim()) waEl.value = WA_DEFAULT;
-  const msgTpl = waEl.value;
   document.getElementById('wa-list').innerHTML = leads.map(l => {
     const phone = waPhone(l.phone);
     return `<div class="wa-row">
       <div class="wa-name">${escH(l.name)}${l.city ? `<br><small style="color:var(--mu)">${escH(l.city)}</small>` : ''}</div>
-      ${phone ? `<a class="wa-btn" href="${escH(waHref(l, msgTpl))}" target="_blank" rel="noopener" onclick="logWa('${jsStr(l.id)}')">Open WhatsApp</a>`
+      ${phone ? `<a class="wa-btn" href="${escH(waHref(l, text))}" target="_blank" rel="noopener" onclick="logWa('${jsStr(l.id)}')">Open WhatsApp</a>`
               : `<span class="wa-no-phone">No phone number</span>`}
     </div>`;
   }).join('');
-  document.getElementById('wa-modal').classList.add('open');
 }
+document.getElementById('wa-msg').addEventListener('input', renderWaList);
 async function logWa(leadId) {
   fetch(`${API}/leads/${encodeURIComponent(leadId)}/activity`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ type:'whatsapp_sent', summary:'WhatsApp message opened' }) }).catch(()=>{});
   if (_cache[leadId]?.status === 'new') setLeadStatus(leadId, 'contacted');
@@ -1325,164 +1309,80 @@ async function sendClaimLink() {
 }
 
 // ── Outreach Templates ────────────────────────────────────────────────────────
-const OUTREACH_TEMPLATES = [
-  {
-    name: '1. Cold Intro — General Business',
-    tags: ['biz','wa'],
-    body: `Hi {{name}} 👋
+// One set of 5 templates for WhatsApp, email and the Templates sheet.
+// {{name}} = the business or account name, {{city}} = its city; both are filled in per lead.
+// Keep the claims true: listing is free, new organiser/business accounts get Premium free
+// for 3 months (trg_start_free_trial), ticket checkout is still in beta.
+const SIGN = '\n\nThabiso\nPulsefy · pulsefy.co.za\nWhatsApp 067 913 2678 · hello@pulsefy.co.za';
+const OUTREACH = [
+  { key: 'spot', label: '🍽 Food spot / venue',
+    subject: 'Put {{name}} on the Pulsefy map (free)',
+    text: `Hi {{name}} 👋
 
-I came across your business and wanted to reach out personally — I'm Thabiso from Pulsefy, South Africa's growing event & entertainment platform.
+I'm Thabiso from Pulsefy (pulsefy.co.za), a free app that shows people in {{city}} where to eat, drink and go out.
 
-We'd love to feature {{business_name}} on Pulsefy. It's completely free to list, and you'd get:
-✅ A branded profile visible to thousands of locals in {{city}}
-📍 Pinned on our interactive map so people discover you easily
-🎟 Built-in ticket sales (we only earn when you earn)
+I'd love to put {{name}} on our map and in "Spots near you", so people nearby can find you. Listing is free, and new businesses get Premium free for the first 3 months.
 
-Takes less than 5 minutes to get set up. Would you be keen?
+It takes about 5 minutes: https://pulsefy.co.za/create-account?type=business
 
-Sign up here 👉 https://pulsefy.co.za
-Or WhatsApp us: 067 913 2678`
-  },
-  {
-    name: '2. Cold Intro — Event Organiser',
-    tags: ['org','wa'],
-    body: `Hi {{name}} 👋
+Or send me your menu and a few photos and I'll set it up for you 🙌` },
+  { key: 'organiser', label: '🎧 Event organiser',
+    subject: 'List your next event on Pulsefy (free)',
+    text: `Hi {{name}} 👋
 
-I'm Thabiso from Pulsefy — SA's fastest-growing event discovery platform. I came across your events and think you'd be a perfect fit.
+I'm Thabiso from Pulsefy (pulsefy.co.za). We show people in {{city}} what's on this week, in one feed and on a live map.
 
-List your events for FREE and reach thousands of people in {{city}} who are actively looking for things to do. You get:
-🎟 Built-in ticket sales with instant payouts
-📢 Discovery on our map, feed & social sharing
-👥 Squad features so fans can roll with their friends to your events
+I've seen your events and I'd love to have your next one on Pulsefy. Listing is free, and new organisers get Premium free for the first 3 months.
 
-Getting listed takes under 5 minutes. Let's get your next event live 🔥
+Sign up in about 5 minutes: https://pulsefy.co.za/create-account?type=organizer
 
-Create your organiser account: https://pulsefy.co.za
-Questions? WhatsApp: 067 913 2678`
-  },
-  {
-    name: '3. Follow-Up (No Reply)',
-    tags: ['wa','biz'],
-    body: `Hi {{name}} 👋
+Or send me the poster and details and I'll list it for you 🔥` },
+  { key: 'event', label: '📅 Their upcoming event',
+    subject: 'Can we list your event on Pulsefy?',
+    text: `Hi {{name}} 👋
 
-Just following up on my message from earlier about getting {{business_name}} listed on Pulsefy.
+Saw your post about your upcoming event 🔥 I'm Thabiso from Pulsefy (pulsefy.co.za), an app that shows people in {{city}} what's on.
 
-We're actively onboarding businesses and organisers in {{city}} this month — and spots on our featured map are limited. I'd hate for you to miss it!
+Can I list it for free so more people see it? Send me the poster, date, venue and ticket link and I'll put it on the feed and the map.
 
-No catch — it's free to list and you stay in full control.
+Or add it yourself: https://pulsefy.co.za/create-account?type=organizer` },
+  { key: 'creator', label: '📸 Creator collab',
+    subject: 'Collab with Pulsefy?',
+    text: `Hi {{name}} 👋
 
-Worth a quick 5 minutes? 👉 https://pulsefy.co.za
-Or drop me a message here on WhatsApp: 067 913 2678`
-  },
-  {
-    name: '4. KZN — Local Focus Pitch',
-    tags: ['biz','wa'],
-    body: `Hi {{name}} 👋
+Love your content! I'm Thabiso from Pulsefy (pulsefy.co.za), a new app for finding events and spots in {{city}}.
 
-Events and nightlife in KwaZulu-Natal are blowing up on Pulsefy right now — Durban, Umhlanga, {{city}} and surrounding areas are our fastest-growing markets.
+We're looking for a few local creators to try it out and share the places and events they find. Would you be open to a collab? Happy to chat about what works for you 🙌` },
+  { key: 'followup', label: '🔄 Follow-up',
+    subject: 'Following up: {{name}} on Pulsefy',
+    text: `Hi {{name}} 👋
 
-We're looking for local businesses and organisers to feature this season. Getting listed is FREE and you'll get discovered by the right crowd through our live map and event feed.
+Just following up on my message about putting {{name}} on Pulsefy (pulsefy.co.za). It's still free, and new accounts get Premium free for the first 3 months.
 
-I can have {{business_name}} live on Pulsefy within the hour 🚀
-
-Sign up: https://pulsefy.co.za
-WhatsApp me: 067 913 2678`
-  },
-  {
-    name: '5. Restaurant / Shisanyama Pitch',
-    tags: ['biz'],
-    body: `Hi {{name}} 👋
-
-I'm Thabiso from Pulsefy. We're building a live map of the best spots to eat, drink and vibe in {{city}} — and I think {{business_name}} deserves to be on it.
-
-With a free Pulsefy business listing you get:
-📍 Pinned on our live map with your menu & photos
-🍖 Pickup orders from hungry locals
-🔥 Exposure to people actively looking for shisanyamas & restaurants near them
-
-No commission on orders, no monthly fees. Just more customers finding you 🙌
-
-List for free: https://pulsefy.co.za
-Questions? WhatsApp: 067 913 2678`
-  },
-  {
-    name: '6. Club / Nightlife Venue',
-    tags: ['biz','org'],
-    body: `Hi {{name}} 👋
-
-I'm Thabiso from Pulsefy — SA's go-to platform for nightlife & events. We'd love to feature {{business_name}} on our platform.
-
-People in {{city}} use Pulsefy to decide where to go out every weekend. A free listing means:
-🎧 Your upcoming events promoted on our feed & map
-🎟 Built-in ticket sales with no hidden fees
-📸 Your vibe visible to thousands of people searching for nightlife
-
-Takes 5 minutes to set up. Your next event could sell out faster than ever 🔥
-
-Get listed free: https://pulsefy.co.za
-WhatsApp: 067 913 2678`
-  },
-  {
-    name: '7. Referral / Warm Intro',
-    tags: ['wa','biz'],
-    body: `Hi {{name}} 👋
-
-A mutual connection mentioned {{business_name}} and thought you'd be a great fit for Pulsefy — SA's event & entertainment platform.
-
-We're bringing together the best venues, organisers and businesses in {{city}}, and your name kept coming up 😊
-
-Listing is free and takes 5 minutes. Happy to walk you through it personally.
-
-👉 https://pulsefy.co.za
-WhatsApp me directly: 067 913 2678`
-  },
-  {
-    name: '8. Festival / Large Event Organiser',
-    tags: ['org'],
-    body: `Hi {{name}} 👋
-
-I'm Thabiso from Pulsefy. We work with festival and event organisers across South Africa to help them sell tickets faster and reach bigger audiences.
-
-For {{business_name}} we can offer:
-🎟 Tiered ticket sales (Early Bird, VIP, General)
-📢 Featured placement on our home feed to thousands of users
-🗺 Map pin in {{city}} so people discover your event while exploring
-👥 Social squad features — people buy tickets together with friends
-
-Everything is free to set up. We only take a small fee on paid tickets (and you can pass that to the buyer).
-
-Let's talk: https://pulsefy.co.za
-WhatsApp: 067 913 2678`
-  },
-  {
-    name: '9. Second Follow-Up (Last Attempt)',
-    tags: ['wa'],
-    body: `Hi {{name}} 👋
-
-Last message from me, I promise 😊
-
-I know you're busy running {{business_name}}, so I'll keep it short — Pulsefy is free, takes 5 minutes to set up, and could put you in front of thousands of people in {{city}} who are actively looking for what you offer.
-
-If the timing isn't right, totally understand. But if you're ever interested, here's the link:
-
-👉 https://pulsefy.co.za
-
-Or WhatsApp me anytime: 067 913 2678
-
-Hope to work with you soon! 🙏`
-  },
-  {
-    name: '10. Instagram DM — Short Version',
-    tags: ['wa','org'],
-    body: `Hey {{name}} 👋 Love what you're doing! I'm Thabiso from Pulsefy — we help SA businesses & event organisers get discovered for free. Would love to feature {{business_name}} on our platform. Takes 5 min to set up 👉 pulsefy.co.za or WhatsApp 067 913 2678 🔥`
-  },
+If now's not a good time, no stress. If you're keen, reply here and I'll set it up for you 🙏` },
 ];
+// Best first pick for a lead: follow-up once contacted, otherwise by what kind of lead it is.
+function tplFor(l) {
+  if (!l) return 'spot';
+  if (l.status === 'contacted') return 'followup';
+  const c = l.category;
+  return c === 'creator' ? 'creator' : c === 'event' ? 'event' : (c === 'event_organizer' || c === 'organizer') ? 'organiser' : 'spot';
+}
+function fillTpl(s, l) {
+  return l ? String(s).replace(/\{\{(name|business_name)\}\}/g, () => l.name || 'there').replace(/\{\{city\}\}/g, () => l.city || 'Durban') : String(s);
+}
+function sendLead() { return _sendIds.length === 1 ? _cache[_sendIds[0]] || null : null; }
+function fillHint(l, verb) {
+  return l ? `Filled in for ${l.name || 'this lead'}. Edit anything before you send.`
+           : `{{name}} and {{city}} become each business's own name and city when it ${verb}.`;
+}
+function tplChips(items, active, fn) {
+  return items.map(([key, label]) =>
+    `<button type="button" class="tpl-btn${key === active ? ' active' : ''}" onclick="${fn}('${jsStr(key)}')">${escH(label)}</button>`).join('');
+}
 
 function openTemplatesModal() {
   const l = _activeLead;
-  const fill = s => l
-    ? s.replace(/\{\{name\}\}/g, l.name||'').replace(/\{\{business_name\}\}/g, l.name||'').replace(/\{\{city\}\}/g, l.city||'your area')
-    : s;
 
   // Show/hide the auto-fill banner
   const banner = document.getElementById('tpl-autofill-banner');
@@ -1496,16 +1396,10 @@ function openTemplatesModal() {
   }
 
   const grid = document.getElementById('tpl-panel-grid');
-  grid.innerHTML = OUTREACH_TEMPLATES.map((t, i) => {
-    const tags = (t.tags || []).map(tag => {
-      if (tag === 'biz') return `<span class="tpl-card-tag tag-biz">Business</span>`;
-      if (tag === 'org') return `<span class="tpl-card-tag tag-org">Organiser</span>`;
-      if (tag === 'wa')  return `<span class="tpl-card-tag tag-wa">WhatsApp</span>`;
-      return '';
-    }).join('');
-    const preview = escH(fill(t.body));
+  grid.innerHTML = OUTREACH.map((t, i) => {
+    const preview = escH(fillTpl(t.text, l));
     return `<div class="tpl-card">
-      <div><span class="tpl-card-name">${escH(t.name)}</span>${tags}</div>
+      <div><span class="tpl-card-name">${escH(t.label)}</span></div>
       <div class="tpl-card-body">${preview}</div>
       <button class="tpl-copy-btn" id="copy-btn-${i}" onclick="copyTpl(${i})">📋 Copy message</button>
     </div>`;
@@ -1514,11 +1408,8 @@ function openTemplatesModal() {
 }
 
 function copyTpl(idx) {
-  const t = OUTREACH_TEMPLATES[idx]; if (!t) return;
-  const l = _activeLead;
-  const text = l
-    ? t.body.replace(/\{\{name\}\}/g, l.name||'').replace(/\{\{business_name\}\}/g, l.name||'').replace(/\{\{city\}\}/g, l.city||'your area')
-    : t.body;
+  const t = OUTREACH[idx]; if (!t) return;
+  const text = fillTpl(t.text, _activeLead);
   const markDone = () => {
     const btn = document.getElementById('copy-btn-'+idx);
     if (btn) { btn.textContent = '✅ Copied!'; btn.classList.add('copied'); setTimeout(() => { btn.textContent = '📋 Copy message'; btn.classList.remove('copied'); }, 2000); }
