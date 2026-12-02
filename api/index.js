@@ -1308,7 +1308,8 @@ module.exports = async (req, res) => {
           }
           const { count, error: cntErr } = await sb().from('pending_emails').select('id', { count: 'exact', head: true })
             .eq('type', 'welcome').eq('recipient_email', user.email);
-          if (!cntErr && !count) queueEmail('welcome', user.email, { display_name: existing.display_name }).catch(() => {});
+          // awaited: Vercel stops the function once the response is sent, so a pending insert is lost
+          if (!cntErr && !count) await queueEmail('welcome', user.email, { display_name: existing.display_name }).catch(() => {});
         }
         return res.status(200).json({ profile: existing });
       }
@@ -1987,6 +1988,7 @@ module.exports = async (req, res) => {
             id: profile.id, owner_id: profile.id,
             name: profile.display_name || user.email.split('@')[0] || 'Business',
             category: 'other', is_active: true,
+            city: profile.city || null, province: profile.province || null,
           });
         }
       }
