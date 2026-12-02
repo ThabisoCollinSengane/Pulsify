@@ -197,14 +197,15 @@ module.exports = async (req, res) => {
 
       if (error) return res.status(400).json({ error: error.message });
 
-      // Auto-log status changes and note additions to activity timeline
+      // Auto-log status changes and note additions to activity timeline. Awaited: Vercel stops
+      // the function after the response, so an un-awaited insert could be lost (it's our contact record).
       if (status !== undefined) {
-        sb().from('lead_activities').insert({ lead_id: leadId, type: 'status_changed', summary: `Status → ${status}`, data: { status } }).then(() => {}).catch(() => {});
+        await sb().from('lead_activities').insert({ lead_id: leadId, type: 'status_changed', summary: `Status → ${status}`, data: { status } }).then(null, () => {});
       }
       if (Array.isArray(notes) && notes.length > 0) {
         const last = notes[notes.length - 1];
         const text = (last?.text || String(last)).slice(0, 120);
-        sb().from('lead_activities').insert({ lead_id: leadId, type: 'note_added', summary: `Note: ${text}`, data: { note: last } }).then(() => {}).catch(() => {});
+        await sb().from('lead_activities').insert({ lead_id: leadId, type: 'note_added', summary: `Note: ${text}`, data: { note: last } }).then(null, () => {});
       }
 
       return res.status(200).json({ lead: data, success: true });
@@ -1020,7 +1021,7 @@ module.exports = async (req, res) => {
         const bod  = emailBody.replace(/\{\{name\}\}/g, lead.name).replace(/\{\{business_name\}\}/g, lead.name).replace(/\{\{city\}\}/g, lead.city || '');
         if (!lead.email) { skipped++; acts.push({ lead_id: lead.id, type: 'email_sent', summary: `Email skipped — no address`, data: { subject: sub } }); continue; }
         const ok = await sendLeadEmail(lead.email, sub, bod);
-        if (ok) { sent++; sentIds.push(lead.id); acts.push({ lead_id: lead.id, type: 'email_sent', summary: `Email sent: ${sub}`, data: { subject: sub, to: lead.email } }); }
+        if (ok) { sent++; sentIds.push(lead.id); acts.push({ lead_id: lead.id, type: 'email_sent', summary: `Email sent: ${sub}`, data: { subject: sub, to: lead.email, body: bod.slice(0, 3000) } }); }
         else { skipped++; acts.push({ lead_id: lead.id, type: 'email_sent', summary: `Email failed (SMTP error)`, data: { subject: sub } }); }
       }
 
@@ -1340,7 +1341,13 @@ module.exports = async (req, res) => {
       const { status, admin_notes } = req.body || {};
       const { data, error } = await sb().from('profile_claims').update({ status, admin_notes }).eq('id', adminClaimMatch[1]).select().single();
       if (error) return res.status(400).json({ error: error.message });
-      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'claim_' + (status || 'update'), adminClaimMatch[1], null, { admin_notes });
+      // Approving a removal request takes the listing down (only one nobody has claimed — an owner manages their own)
+      const removal = /^REMOVAL REQUEST:/.test(data.reason || '');
+      if (removal && status === 'approved' && data.business_id) {
+        const { error: bErr } = await sb().from('businesses').update({ is_active: false }).eq('id', data.business_id).is('owner_id', null);
+        if (bErr) return res.status(400).json({ error: 'Claim saved, but the listing could not be hidden: ' + bErr.message });
+      }
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', removal ? 'listing_removal_' + (status || 'update') : 'claim_' + (status || 'update'), adminClaimMatch[1], null, { admin_notes, business_id: data.business_id });
       return res.status(200).json({ claim: data });
     }
 

@@ -3408,14 +3408,15 @@ module.exports = async (req, res) => {
         reason,
       }).select().single();
       if (error) return res.status(400).json({ error: error.message });
-      // Notify all admins
+      // Notify all admins (a removal request comes through the same form, reason prefixed "REMOVAL REQUEST:")
+      const removal = /^REMOVAL REQUEST:/.test(reason);
       const { data: admins } = await sb().from('profiles').select('id').eq('role', 'admin');
       for (const admin of admins || []) {
         await sb().from('notifications').insert({
           user_id: admin.id,
           type: 'system',
-          title: 'New Profile Claim',
-          body: `New profile claim submitted for "${business_name}" by ${claimant_name} (${claimant_email}).`,
+          title: removal ? 'Listing removal request (reply within 48h)' : 'New Profile Claim',
+          body: `${removal ? 'Removal request' : 'New profile claim submitted'} for "${business_name}" by ${claimant_name} (${claimant_email}).`,
           data: { claim_id: data.id, entity_type: 'claim' },
           read: false,
         }).then(null, () => {});

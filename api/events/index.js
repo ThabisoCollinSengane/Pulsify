@@ -396,6 +396,8 @@ module.exports = async (req, res) => {
     if (bizId && req.method === 'GET') {
       const { data: biz, error } = await sb().from('businesses').select('*').eq('id', bizId).single();
       if (error || !biz) return res.status(404).json({ error: 'Business not found' });
+      // A listing taken down at the owner's request (inactive, never claimed) is gone for everyone
+      if (biz.is_active === false && !biz.owner_id) return res.status(404).json({ error: 'Business not found' });
       return res.status(200).json({ business: biz });
     }
 

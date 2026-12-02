@@ -2754,10 +2754,11 @@ async function loadAdminClaims() {
         ? '<span class="status-badge s-bad">❌ Rejected</span>'
         : '<span class="status-badge s-warn">⏳ Pending</span>';
       const submitted = new Date(c.created_at).toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' });
+      const removal = /^REMOVAL REQUEST:/.test(c.reason || ''); // owner asked us to take the listing down (honour within 48 h)
       return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px 18px;margin-bottom:14px">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
           <div>
-            <div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:800">${esc(c.business_name)}</div>
+            <div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:800">${removal ? '🗑 Remove: ' : ''}${esc(c.business_name)}</div>
             <div style="font-size:.7rem;color:var(--mu2);margin-top:2px">Submitted ${submitted}</div>
           </div>
           ${badge}
@@ -2775,7 +2776,7 @@ async function loadAdminClaims() {
           <input class="inp" id="claim-notes-${c.id}" style="width:100%" placeholder="e.g. Requested proof of ownership…"/>
         </div>
         <div style="display:flex;gap:8px">
-          <button class="btn btn-li" onclick="updateClaim('${c.id}','approved')" style="flex:1">✅ Approve</button>
+          <button class="btn btn-li" onclick="updateClaim('${c.id}','approved',${removal})" style="flex:1">${removal ? '🗑 Take listing down' : '✅ Approve'}</button>
           <button class="btn btn-pk" onclick="updateClaim('${c.id}','rejected')" style="flex:1">❌ Reject</button>
         </div>` : ''}
       </div>`;
@@ -2783,9 +2784,9 @@ async function loadAdminClaims() {
   } catch(e) { el.innerHTML = `<div style="color:var(--pk);padding:20px">Error: ${esc(e.message)}</div>`; }
 }
 
-async function updateClaim(id, status) {
+async function updateClaim(id, status, removal) {
   const notes = document.getElementById('claim-notes-' + id)?.value.trim() || null;
-  if (!confirm(`${status === 'approved' ? 'Approve' : 'Reject'} this profile claim?`)) return;
+  if (!confirm(removal && status === 'approved' ? 'Take this listing down? It disappears from the app (reversible in the database).' : `${status === 'approved' ? 'Approve' : 'Reject'} this ${removal ? 'removal request' : 'profile claim'}?`)) return;
   try {
     const r = await fetch(`/api/admin/claims/${id}`, {
       method: 'PATCH',
