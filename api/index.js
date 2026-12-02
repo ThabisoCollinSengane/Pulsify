@@ -1289,7 +1289,29 @@ module.exports = async (req, res) => {
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
       const { data: existing } = await sb().from('profiles').select('*').eq('id', user.id).single();
-      if (existing) return res.status(200).json({ profile: existing });
+      if (existing) {
+        // handle_new_user already made the profile from the sign-up details. In the first week
+        // (people confirm their email late), finish sign-up here: the bank details typed on
+        // /create-account (never put in auth metadata; only set while none are saved) and the
+        // welcome email (once), which used to be queued only below.
+        const fresh = Date.now() - Date.parse(existing.created_at) < 7 * 864e5;
+        if (fresh) {
+          const b = req.body?.profile || req.body || {};
+          if (['organizer', 'business'].includes(existing.role) && !existing.paystack_account_number
+              && Object.hasOwn(SA_BANK_CODES, b.bank_name || '') && /^\d{6,16}$/.test(String(b.account_number || ''))) {
+            const { data: upd } = await sb().from('profiles').update({
+              paystack_bank_name: b.bank_name,
+              paystack_account_number: String(b.account_number),
+              paystack_business_name: String(b.business_name || existing.display_name || '').slice(0, 80) || null,
+            }).eq('id', user.id).select().single();
+            if (upd) Object.assign(existing, upd);
+          }
+          const { count, error: cntErr } = await sb().from('pending_emails').select('id', { count: 'exact', head: true })
+            .eq('type', 'welcome').eq('recipient_email', user.email);
+          if (!cntErr && !count) queueEmail('welcome', user.email, { display_name: existing.display_name }).catch(() => {});
+        }
+        return res.status(200).json({ profile: existing });
+      }
 
       const b = req.body || {};
       const displayName = (b.display_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'Pulsefy User').slice(0, 80);
