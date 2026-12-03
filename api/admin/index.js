@@ -1339,10 +1339,47 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
       const { status, admin_notes } = req.body || {};
-      const { data, error } = await sb().from('profile_claims').update({ status, admin_notes }).eq('id', adminClaimMatch[1]).select().single();
+      const { data: claim } = await sb().from('profile_claims').select('*').eq('id', adminClaimMatch[1]).maybeSingle();
+      if (!claim) return res.status(404).json({ error: 'Claim not found' });
+      const removal = /^REMOVAL REQUEST:/.test(claim.reason || '');
+
+      // Approving a claim hands the listing to the claimant's business account (db/adopt_listing.sql):
+      // the account they were signed in with, else the business account that uses the claim email.
+      let linkedTo = null, bizName = claim.business_name;
+      if (!removal && status === 'approved' && claim.business_id) {
+        const { data: listing } = await sb().from('businesses').select('name,owner_id,merged_into').eq('id', claim.business_id).maybeSingle();
+        if (listing && !listing.owner_id && !listing.merged_into) {
+          bizName = listing.name;
+          let ownerId = claim.user_id;
+          if (!ownerId) {
+            const { data: p } = await sb().from('profiles').select('id').eq('role', 'business')
+              .eq('email', String(claim.claimant_email || '').trim().toLowerCase()).limit(1).maybeSingle();
+            ownerId = p?.id || null;
+          }
+          if (!ownerId) return res.status(409).json({ error: `No Pulsefy business account uses ${claim.claimant_email}. Ask them to sign up as a business with that email (pulsefy.co.za/create-account?type=business), then approve again.` });
+          const { error: aErr } = await sb().rpc('adopt_listing', { p_listing: claim.business_id, p_owner: ownerId });
+          if (aErr) {
+            if (/NOT_BUSINESS_ACCOUNT/.test(aErr.message)) return res.status(409).json({ error: 'They sent this claim from a fan account. Ask them to create a business account and send the claim again while signed in to it.' });
+            if (/ALREADY_CLAIMED/.test(aErr.message)) return res.status(409).json({ error: 'This listing already has an owner.' });
+            return res.status(400).json({ error: 'Could not hand over the listing: ' + aErr.message });
+          }
+          linkedTo = ownerId;
+        }
+      }
+
+      const patch = { status, admin_notes };
+      if (linkedTo) Object.assign(patch, { user_id: linkedTo, linked_at: new Date().toISOString() });
+      const { data, error } = await sb().from('profile_claims').update(patch).eq('id', adminClaimMatch[1]).select().single();
       if (error) return res.status(400).json({ error: error.message });
+      if (linkedTo) {
+        await sb().from('notifications').insert({
+          user_id: linkedTo, type: 'system', read: false,
+          title: `${bizName} is yours on Pulsefy`,
+          body: 'Your claim was approved. Open your business dashboard to add photos, your menu and hours.',
+          data: { entity_type: 'business', business_id: linkedTo },
+        }).then(null, () => {});
+      }
       // Approving a removal request takes the listing down (only one nobody has claimed — an owner manages their own)
-      const removal = /^REMOVAL REQUEST:/.test(data.reason || '');
       if (removal && status === 'approved' && data.business_id) {
         const { error: bErr } = await sb().from('businesses').update({ is_active: false }).eq('id', data.business_id).is('owner_id', null);
         if (bErr) return res.status(400).json({ error: 'Claim saved, but the listing could not be hidden: ' + bErr.message });

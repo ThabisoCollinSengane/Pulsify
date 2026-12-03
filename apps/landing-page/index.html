@@ -4113,6 +4113,7 @@ async function openBiz(bizId) {
       sb.from('menu_items').select('image_url,name').eq('business_id', bizId).eq('is_available', true).not('image_url', 'is', null).limit(12).then(r => r, () => ({ data: [] })),
     ]);
     if (!b) throw new Error('Not found');
+    if (b.id !== bizId) return openBiz(b.id);   // a claimed listing now lives on its owner's profile
     const bizLiked = !!bizLikedRes.data;
 
     const emo   = ce(b.category);
@@ -7885,7 +7886,7 @@ let _claimBizId = null;
 let _claimRemove = false; // true = the owner asks us to take the listing down (same form, same admin queue)
 const _CLAIM_TXT = {
   claim:  { title: '🏪 Claim This Profile', btn: 'Submit Claim →', lbl: 'Reason for Claiming *',
-            info: "Fill in your details and we'll verify your ownership. Admin reviews all claims and gets back within 1–3 business days. 🔍",
+            info: "Claiming is free. We check it's really you (we may call the number on the listing), then the listing moves into your business dashboard and we'll let you know.",
             ph: 'Explain your connection to this business (e.g. owner, manager, sole director). Include any supporting details — registration number, website, social media handle…' },
   remove: { title: '🗑 Remove This Listing', btn: 'Request Removal →', lbl: 'Your connection to this business *',
             info: "We listed this place from public information (name, address, hours) so people can find it. If you run it and would rather not be listed, tell us and we'll take it down within 48 hours.",
@@ -7915,6 +7916,18 @@ function openClaimForm(remove) {
   const btn = document.getElementById('claim-submit-btn');
   btn.disabled = false; btn.textContent = T.btn;
   btn.style.background = ''; btn.style.color = ''; btn.style.borderColor = '';
+  // A claim hands the listing to a business account: the one signed in, else the one using the claim email
+  if (!_claimRemove) {
+    let role = '';
+    try { role = JSON.parse(localStorage.getItem('p_profile') || localStorage.getItem('p_user') || '{}').role || ''; } catch (_) {}
+    const info = document.getElementById('claim-info');
+    if (currentUser && role === 'business') {
+      info.textContent = T.info + ' Signed in as ' + (currentUser.email || 'your business account') + ': it will be linked to this account.';
+      document.getElementById('claim-email').value = currentUser.email || '';
+    } else {
+      info.innerHTML = x(T.info) + ' You need a free Pulsefy business account: <a href="/create-account?type=business" style="color:var(--cy);font-weight:700">create one</a>, then claim while signed in, or use the email of your business account below.';
+    }
+  }
   document.getElementById('claim-sheet').style.display = 'flex';
 }
 
@@ -7939,8 +7952,8 @@ async function submitClaimForm() {
   btn.disabled = true; btn.textContent = 'Submitting…';
 
   try {
-    await Api.post('/claim-profile', { business_id: _claimBizId, business_name: bizName, claimant_name: name, claimant_email: email, claimant_phone: phone, reason: (_claimRemove ? 'REMOVAL REQUEST: ' : '') + reason });
-    setMsg(_claimRemove ? "✅ Request received. We'll check it's you and take the listing down within 48 hours." : '✅ Claim submitted! We\'ll review and contact you within 1–3 business days.', 'ok');
+    await Api.post('/claim-profile', { business_id: _claimBizId, business_name: bizName, claimant_name: name, claimant_email: email, claimant_phone: phone, reason: (_claimRemove ? 'REMOVAL REQUEST: ' : '') + reason }, { auth: 'optional' });
+    setMsg(_claimRemove ? "✅ Request received. We'll check it's you and take the listing down within 48 hours." : "✅ Claim sent! Once we've checked it's you, the listing moves into your business dashboard and you'll get a notification.", 'ok');
     btn.textContent = 'Submitted ✓';
     btn.style.background = '#22c55e';
     btn.style.color = '#fff';

@@ -3399,7 +3399,9 @@ module.exports = async (req, res) => {
       const { business_id, business_name, claimant_name, claimant_email, claimant_phone, reason } = req.body || {};
       if (!claimant_name || !claimant_email || !claimant_phone || !reason || !business_name)
         return res.status(400).json({ error: 'All fields are required' });
+      const claimer = await authUser(req);   // signed in: approval hands the listing to this account
       const { data, error } = await sb().from('profile_claims').insert({
+        user_id: claimer?.user.id || null,
         business_id: business_id || null,
         business_name,
         claimant_name,
