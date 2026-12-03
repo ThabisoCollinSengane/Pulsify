@@ -41,6 +41,7 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
 .forgot{display:block;text-align:right;font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;color:var(--or);cursor:pointer;margin-bottom:18px}
 .btn{width:100%;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;border:none;padding:14px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.88rem;font-weight:700;cursor:pointer;transition:opacity .2s}
 .btn:active{opacity:.85}.btn:disabled{opacity:.4;cursor:not-allowed}
+.g-other{display:block;margin:10px auto 0;padding:10px 14px;min-height:44px;background:none;border:0;color:var(--mu2,#b8a9d9);font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;text-decoration:underline;cursor:pointer}
 .divider{display:flex;align-items:center;gap:12px;margin:16px 0;color:var(--mu);font-size:.76rem}
 .divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
 .gbtn{width:100%;background:var(--surf);color:var(--tx);border:1.5px solid var(--border2);padding:13px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;transition:border-color .2s;margin-bottom:10px}
@@ -112,6 +113,7 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
     </svg>
     <span id="google-lbl">Continue with Google</span>
   </button>
+  <button type="button" class="g-other" id="google-other" onclick="signInWithGoogle(true)">Use a different Google account</button>
 
   <!-- Apple sign-in temporarily hidden — needs Apple Developer account to enable -->
   <button class="gbtn" id="apple-btn" onclick="signInWithApple()" style="display:none;background:#000;color:#fff;border-color:#000;margin-top:8px">
@@ -236,18 +238,18 @@ function setGoogleBusy(on) {
   if (b) { b.disabled = on; b.style.opacity = on ? '.7' : ''; }
   if (l) l.textContent = on ? 'Opening Google…' : 'Continue with Google';
 }
-async function signInWithGoogle() {
+async function signInWithGoogle(pickAccount) {
   if (document.getElementById('google-btn')?.disabled) return;
   hideMsg();
   setGoogleBusy(true);
   setTimeout(() => setGoogleBusy(false), 20000);   // still here after 20 s: let them try again
   sessionStorage.setItem('p_acc_type', _accType);
-  const { error } = await sb.auth.signInWithOAuth({
-    provider: 'google',
-    // Never send `prompt` (consent / select_account): on the owner's Huawei phone Google then never comes back.
-    // Without it sign-in works there, like the admin page (3 Dec 2026, auth logs).
-    options: { redirectTo: window.location.origin + '/signin' }
-  });
+  const options = { redirectTo: window.location.origin + '/signin' };
+  // The main button never sends `prompt`: on the owner's Huawei phone Google then never came back
+  // (3 Dec 2026, auth logs). Only the optional "Use a different Google account" link asks for Google's
+  // account list, so if that fails on a phone, the main button still works.
+  if (pickAccount === true) options.queryParams = { prompt: 'select_account' };
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options });
   if (error) { setGoogleBusy(false); sessionStorage.removeItem('p_acc_type'); showErr('Google sign-in failed. Please try again.'); }
 }
 // Coming back with the browser's Back button restores this page as it was: re-enable the button.

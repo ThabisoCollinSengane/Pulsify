@@ -11,6 +11,11 @@ You never edit files.
 ## How to work
 1. Read the BRIEF, then `git diff` (or `git diff main...HEAD` for a branch).
 2. Check, in this order:
+   0. **Scope** — every changed hunk must trace to the BRIEF. A change the BRIEF didn't ask for
+      is a **FIX** (move it to its own task); one that touches sign-in or accounts
+      (`signInWithOAuth` and its options, `redirectTo`, sign-in/login pages, auth API routes,
+      roles) is a **BLOCKER**. On 27 Nov 2026 a `prompt=consent` slipped into Google sign-in inside
+      an unrelated PR and broke Google login on Android for a week.
    1. **Correctness** — does it fix the root cause in the BRIEF, not just the symptom?
       Edge cases: signed out, no posts, deleted post, slow network, double tap, second user.
    2. **Security** — RLS policies on every table touched (can a user write as someone else,
