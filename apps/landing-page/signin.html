@@ -200,7 +200,7 @@ function redirectByRole() {
   try { role = JSON.parse(localStorage.getItem('p_user') || '{}').role || 'user'; } catch(e) { window.location.href = '/'; return; }
   if (role === 'organizer') { window.location.href = '/organizer'; }
   else if (role === 'business') { window.location.href = '/business'; }
-  else if (role === 'admin') { window.location.href = '/admin'; }
+  else if (role === 'admin') { window.location.href = _accType === 'user' ? '/' : '/admin'; }   // admins who pick Fan / User use the app like anyone else
   else { window.location.href = '/'; }
 }
 
@@ -244,7 +244,8 @@ async function signInWithGoogle() {
   sessionStorage.setItem('p_acc_type', _accType);
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: window.location.origin + '/signin' }
+    // select_account: always show Google's account list (without it Google silently picks the only signed-in account)
+    options: { redirectTo: window.location.origin + '/signin', queryParams: { prompt: 'select_account' } }
   });
   if (error) { setGoogleBusy(false); sessionStorage.removeItem('p_acc_type'); showErr('Google sign-in failed. Please try again.'); }
 }
