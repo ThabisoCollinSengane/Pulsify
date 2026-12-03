@@ -42,6 +42,9 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
 .btn{width:100%;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;border:none;padding:14px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.88rem;font-weight:700;cursor:pointer;transition:opacity .2s}
 .btn:active{opacity:.85}.btn:disabled{opacity:.4;cursor:not-allowed}
 .g-other{display:block;margin:10px auto 0;padding:10px 14px;min-height:44px;background:none;border:0;color:var(--mu2,#b8a9d9);font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;text-decoration:underline;cursor:pointer}
+.g-help{display:flex;flex-direction:column;gap:6px;margin:10px 0 4px;padding:12px 14px;border-radius:12px;background:rgba(255,107,0,.08);border:1px solid rgba(255,107,0,.3);font-size:.78rem;line-height:1.5;color:var(--tx)}
+.g-help[hidden]{display:none}
+.g-help-btn{margin-top:4px;min-height:44px;border-radius:50px;border:0;background:var(--or);color:#fff;font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;cursor:pointer}
 .divider{display:flex;align-items:center;gap:12px;margin:16px 0;color:var(--mu);font-size:.76rem}
 .divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
 .gbtn{width:100%;background:var(--surf);color:var(--tx);border:1.5px solid var(--border2);padding:13px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;transition:border-color .2s;margin-bottom:10px}
@@ -114,6 +117,13 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
     <span id="google-lbl">Continue with Google</span>
   </button>
   <button type="button" class="g-other" id="google-other" onclick="signInWithGoogle(true)">Use a different Google account</button>
+  <div class="g-help" id="g-help" hidden>
+    <b id="g-help-title">Google not opening?</b>
+    <span>Phones without Google Play services (like Huawei) can't always open Google's sign-in page. Two ways in:</span>
+    <span>• <b>Sign in with email</b>: your password, or a one-tap link by email.</span>
+    <span>• <b>Use Google in a private tab</b>: open pulsefy.co.za/signin in an incognito / private tab, then tap Continue with Google.</span>
+    <button type="button" class="g-help-btn" onclick="useEmailInstead()">Sign in with email instead</button>
+  </div>
 
   <!-- Apple sign-in temporarily hidden — needs Apple Developer account to enable -->
   <button class="gbtn" id="apple-btn" onclick="signInWithApple()" style="display:none;background:#000;color:#fff;border-color:#000;margin-top:8px">
@@ -249,9 +259,26 @@ async function signInWithGoogle(pickAccount) {
   // (3 Dec 2026, auth logs). Only the optional "Use a different Google account" link asks for Google's
   // account list, so if that fails on a phone, the main button still works.
   if (pickAccount === true) options.queryParams = { prompt: 'select_account' };
+  // Still on this page 8 s after the tap: Google's page didn't open (Huawei phones without Google
+  // Play services, 3 Dec 2026). Offer email and the private-tab route instead of leaving them stuck.
+  setTimeout(() => { if (document.visibilityState === 'visible') showGoogleHelp(); }, 8000);
   const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options });
   if (error) { setGoogleBusy(false); sessionStorage.removeItem('p_acc_type'); showErr('Google sign-in failed. Please try again.'); }
 }
+function showGoogleHelp(huawei) {
+  const h = document.getElementById('g-help'); if (!h) return;
+  if (huawei) document.getElementById('g-help-title').textContent = 'On a Huawei phone?';
+  h.hidden = false;
+}
+function useEmailInstead() {
+  const em = document.getElementById('em'); if (!em) return;
+  em.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => em.focus(), 350);
+}
+// Huawei/Honor phones (no Google Play services): Google's own pages often can't open in a normal tab.
+// Chrome hides the phone model in its user agent, so this only catches Huawei's own browser and
+// phones that still show it; the 8 s check above catches the rest.
+if (/HUAWEI|HONOR|HarmonyOS|HuaweiBrowser|HMSCore|OpenHarmony/i.test(navigator.userAgent)) showGoogleHelp(true);
 // Coming back with the browser's Back button restores this page as it was: re-enable the button.
 addEventListener('pageshow', e => { if (e.persisted) setGoogleBusy(false); });
 
