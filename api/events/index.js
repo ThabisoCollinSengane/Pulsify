@@ -555,7 +555,12 @@ module.exports = async (req, res) => {
         await userSb.from('event_likes').delete().eq('user_id', auth.user.id).eq('event_id', likeEvId);
       } else {
         const { error: insErr } = await userSb.from('event_likes').insert({ user_id: auth.user.id, event_id: likeEvId });
-        if (insErr) return res.status(400).json({ error: insErr.message });
+        if (insErr) { console.error('[like]', insErr.message); return res.status(400).json({ error: 'Could not like this event. Please try again.' }); }
+      }
+      // Quicket events (qkt_…) have no events row, so count their likes directly.
+      if (/^qkt_\d+$/.test(likeEvId)) {
+        const { count } = await sb().from('event_likes').select('user_id', { count: 'exact', head: true }).eq('event_id', likeEvId);
+        return res.status(200).json({ liked: !existing, like_count: count ?? 0 });
       }
       const { data: ev } = await sb().from('events').select('like_count').eq('id', likeEvId).single();
       return res.status(200).json({ liked: !existing, like_count: ev?.like_count ?? 0 });
@@ -575,7 +580,7 @@ module.exports = async (req, res) => {
         await sb().from('event_attendances').delete().eq('user_id', auth.user.id).eq('event_id', rsvpEvId);
       } else {
         const { error: insErr } = await sb().from('event_attendances').insert({ user_id: auth.user.id, event_id: rsvpEvId, status: 'going' });
-        if (insErr) return res.status(400).json({ error: insErr.message });
+        if (insErr) { console.error('[rsvp]', insErr.message); return res.status(400).json({ error: 'Could not save your RSVP. Please try again.' }); }
       }
       const { data: ev } = await sb().from('events').select('attendance_count').eq('id', rsvpEvId).single();
       return res.status(200).json({ going: !existing, attendance_count: ev?.attendance_count ?? 0 });
