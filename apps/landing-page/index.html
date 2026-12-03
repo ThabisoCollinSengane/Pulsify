@@ -119,6 +119,8 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 ::-webkit-scrollbar{width:2px}::-webkit-scrollbar-thumb{background:var(--or);border-radius:2px}
 .tb{position:fixed;top:0;left:0;right:0;height:var(--th);z-index:800;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:rgba(22,12,50,.92);backdrop-filter:blur(24px);border-bottom:1px solid var(--border)}
 .logo{font-family:'Bebas Neue',sans-serif;font-size:1.9rem;letter-spacing:.06em;display:flex;align-items:center;gap:10px;cursor:pointer;color:var(--tx);text-decoration:none;min-height:44px}
+/* ring-halo wordmark: the lettering is a third of the image, so it is laid out by its ring + text and the halo spills over */
+.logo-mark{display:block;height:56px;width:auto;margin:-17px 0 -17px -20px;pointer-events:none}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--or);box-shadow:0 0 12px var(--or);animation:p 2s ease-in-out 3}
 @keyframes p{0%,100%{transform:scale(1)}50%{transform:scale(1.5)}}
 .top-r{display:flex;align-items:center;gap:8px}
@@ -756,7 +758,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 
 <!-- TOP BAR -->
 <header class="tb">
-  <div class="logo" onclick="goHome()"><span class="dot" id="hdr-dot"></span>PULSEFY</div>
+  <div class="logo" onclick="goHome()"><img class="logo-mark" src="/pulsefy-wordmark.webp" alt="PULSEFY" width="166" height="56"></div>
   <div class="top-r">
     <button class="back" id="back-btn" onclick="goBack()">← Back</button>
     <div class="ib" id="notif-btn" onclick="openNotifPanel()">🔔<span class="nd" id="notif-dot"></span></div>
@@ -7848,9 +7850,7 @@ async function showTicketConfirm(booking) {
   const qrData = encodeURIComponent(booking.qr_data || booking.booking_ref || 'PULSEFY');
   document.getElementById('tc-qr').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${qrData}&bgcolor=090D1A&color=FF5C00&margin=2`;
   document.getElementById('ticket-confirm-modal').style.display = 'flex';
-  if (window.PulseMascot) PulseMascot.mount(document.getElementById('tc-mascot'), { mood: 'cheer', size: 76 }).react('burst');
-  window.PulseMascot?.notify?.('ticket'); // header Dot celebrates once this confirmation closes
-  const evId = booking.event_id || '';
+  if (window.PulseMascot) PulseMascot.mount(document.getElementById('tc-mascot'), { mood: 'cheer', size: 76 }).react('burst');  const evId = booking.event_id || '';
   if (_mySquads.length) {
     showSquadCheckinBar(evId);
   } else if (currentUser) {
@@ -8459,12 +8459,12 @@ async function initSupabaseSession() {
 }
 document.addEventListener('DOMContentLoaded', initSupabaseSession);
 
-/* ── Dot lives in the top bar next to PULSEFY and stays there: a time-aware hello, reactions to
-   likes / saves / follows / RSVPs / tickets (PulseMascot.notify), and it can be thrown (mascot.js buddy) ── */
+/* ── Dot is not in the top bar (the ring-halo wordmark is). It pops in only at moments: a time-aware
+   hello once a day, and likes / saves / follows / RSVPs via PulseMascot.notify (mascot.js) ── */
 document.addEventListener('DOMContentLoaded', () => {
-  const el = document.getElementById('hdr-dot');
-  if (!el || !window.PulseMascot?.buddy) return;
-  const now = new Date(), h = now.getHours(), d = now.getDay();
+  if (!window.PulseMascot?.celebrate) return;
+  const now = new Date(), h = now.getHours(), d = now.getDay(), today = now.toDateString();
+  try { if (localStorage.getItem('pf_dot_hi') === today) return; } catch(e) { return; }
   const late = h < 5;
   const line = late ? 'Still out? Get home safe 🌙'
     : h < 12 ? 'Morning! Plan tonight early ☀️'
@@ -8473,8 +8473,11 @@ document.addEventListener('DOMContentLoaded', () => {
     : d === 0 ? 'Sunday chill? 🌿'
     : h >= 17 ? 'Midweek link-up? 🥂'
     : 'What’s the plan later? 🎶';
-  const dot = PulseMascot.buddy(el, { mood: late ? 'sleepy' : 'idle' });
-  if (dot) setTimeout(() => dot.say(line, 6000), 900);
+  setTimeout(() => {
+    if (document.getElementById('ob-ov')?.style.display === 'block') return;   // first-run tour is open: say hello another day
+    try { localStorage.setItem('pf_dot_hi', today); } catch(e) {}
+    PulseMascot.celebrate(line);
+  }, 1500);
 });
 
 /* ══════════════════════════════════════════════════
