@@ -2767,6 +2767,7 @@ async function loadAdminClaims() {
           <div><strong>Claimant:</strong> ${esc(c.claimant_name)}</div>
           <div><strong>Phone:</strong> ${esc(c.claimant_phone)}</div>
           <div style="grid-column:1/-1"><strong>Email:</strong> <a href="mailto:${esc(c.claimant_email)}" style="color:var(--or)">${esc(c.claimant_email)}</a></div>
+          ${removal ? '' : `<div style="grid-column:1/-1">${c.linked_at ? '🔗 Listing handed to their business account' : c.status !== 'pending' ? '' : c.user_id ? '👤 Sent while signed in: Approve hands the listing to that account' : '✉️ Sent signed out: Approve hands the listing to the business account with this email'}</div>`}
         </div>
         <div style="font-size:.76rem;color:var(--mu2);background:rgba(255,255,255,.03);border-radius:8px;padding:8px 10px;margin-bottom:12px;line-height:1.5"><strong>Reason:</strong> ${esc(c.reason)}</div>
         ${c.admin_notes ? `<div style="font-size:.72rem;color:var(--mu);margin-bottom:12px;padding:6px 10px;background:rgba(198,255,74,.04);border-radius:8px"><strong>Admin Notes:</strong> ${esc(c.admin_notes)}</div>` : ''}
@@ -2786,7 +2787,9 @@ async function loadAdminClaims() {
 
 async function updateClaim(id, status, removal) {
   const notes = document.getElementById('claim-notes-' + id)?.value.trim() || null;
-  if (!confirm(removal && status === 'approved' ? 'Take this listing down? It disappears from the app (reversible in the database).' : `${status === 'approved' ? 'Approve' : 'Reject'} this ${removal ? 'removal request' : 'profile claim'}?`)) return;
+  if (!confirm(removal && status === 'approved' ? 'Take this listing down? It disappears from the app (reversible in the database).'
+    : !removal && status === 'approved' ? 'Approve this claim? Check it is really them first (call the number on the listing). The listing, its likes and menu move into their business account.'
+    : `${status === 'approved' ? 'Approve' : 'Reject'} this ${removal ? 'removal request' : 'profile claim'}?`)) return;
   try {
     const r = await fetch(`/api/admin/claims/${id}`, {
       method: 'PATCH',

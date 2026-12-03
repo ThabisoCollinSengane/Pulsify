@@ -394,8 +394,13 @@ module.exports = async (req, res) => {
     /* ─── GET /businesses/:id ─────────────────────────────── */
     const bizId = url.match(/^\/businesses\/([^/]+)$/)?.[1];
     if (bizId && req.method === 'GET') {
-      const { data: biz, error } = await sb().from('businesses').select('*').eq('id', bizId).single();
+      let { data: biz, error } = await sb().from('businesses').select('*').eq('id', bizId).single();
       if (error || !biz) return res.status(404).json({ error: 'Business not found' });
+      // A claimed listing was merged into its owner's own profile (db/adopt_listing.sql)
+      if (biz.merged_into) {
+        ({ data: biz } = await sb().from('businesses').select('*').eq('id', biz.merged_into).maybeSingle());
+        if (!biz) return res.status(404).json({ error: 'Business not found' });
+      }
       // A listing taken down at the owner's request (inactive, never claimed) is gone for everyone
       if (biz.is_active === false && !biz.owner_id) return res.status(404).json({ error: 'Business not found' });
       return res.status(200).json({ business: biz });
