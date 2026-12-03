@@ -146,9 +146,21 @@ through the **pulse-pipeline** skill.
 | `builder` | agent | Implements the BRIEF, nothing more | Yes |
 | `designer` | agent | Layout, visuals, animation; phone-first (390px), screenshots its work | Yes |
 | `reviewer` | agent (sonnet) | Reviews the diff: correctness, security/RLS, hard rules, simplicity → PASS or BLOCKER/FIX/NIT | No |
+| `security` | agent (sonnet) | After the reviewer, when the diff touches api/lib/db/supabase, vercel.json, sign-in pages, payments, storage or other users' data: access control/RLS, auth, money, escaping, secrets, POPIA → PASS or CRITICAL/HIGH/MEDIUM/LOW | No |
 | `qa-tester` | agent | Playwright at 390px + desktop, signed in/out, reload, second user | No |
-| `pulse-pipeline` | skill | researcher → builder/designer → reviewer (≤3 rounds) → qa-tester → owner approval → draft PR | — |
+| `pulse-pipeline` | skill | researcher → builder/designer → reviewer (≤3 rounds) → security (when needed) → qa-tester → owner approval → draft PR | — |
 | `ship-check` | skill | Release checklist + hard rules as PASS/FAIL/NOT TESTED before a merge | — |
+
+The reviewer also checks **scope**: a change the BRIEF didn't ask for is a FIX, and one touching
+sign-in/accounts is a BLOCKER.
+
+**Live sign-in check** (`.github/workflows/signin-check.yml`, script `.github/signin-check/check.mjs`):
+after every production deploy, daily at 05:41 SAST, and by hand (Actions → Live sign-in check → Run).
+Phone + desktop Chrome on pulsefy.co.za: Continue with Google on /signin, /create-account,
+/business/login, /admin and /leads must reach Google's sign-in page with no `prompt`/`access_type`
+on the main button, and a wrong password on /signin must show an error. Never signs in for real.
+A red run = sign-in broken for real users (GitHub emails the owner); screenshots are in the run's
+artifacts. If a page's Google button moves, update its selector in `GOOGLE_PAGES`.
 
 Files: `.claude/agents/*.md`, `.claude/skills/*/SKILL.md`. An agent's `model:` frontmatter
 takes precedence over `CLAUDE_CODE_SUBAGENT_MODEL=haiku` in `.claude/settings.json`; agents
@@ -339,7 +351,7 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 
 ### First-run tour + sign-in (30 Nov 2026)
 - The welcome tour (`OB_STEPS`, `startOnboarding`/`_obRender`/`_obPlace`/`obClose` in index.html) opens the **real** tabs with `showTab(tab, true)` and spotlights real elements by selector — no mock-ups. If you rename/move a targeted element (`.rd-srow`, `#vibe-chip-row`, `#events-feed .fc`, `#map-city-jump`'s row, the Discover Lumi card, `#tab-tickets .stbs`, `#prof-out .fmb`), update its step. Missing targets fall back to no spotlight. The tour suppresses the map splash and the auto-locate prompt.
-- **Google sign-in: never send `prompt` (consent / select_account) in `signInWithOAuth`** (3 Dec 2026). `prompt=consent` slipped into /signin and /business/login on 27 Nov (in unrelated PR #212); on the owner's Huawei Nova 12i Google then never returned (auth logs: `/authorize` but no `/callback`). Without it sign-in worked at once, like /admin; adding `select_account` broke it again. The button shows "Opening Google…" and ignores repeat taps. Admins who pick **Fan / User** on /signin go to `/`, other tabs to `/admin`.
+- **Google sign-in: never send `prompt` (consent / select_account) in `signInWithOAuth`** (3 Dec 2026). `prompt=consent` slipped into /signin and /business/login on 27 Nov (in unrelated PR #212); on the owner's Huawei Nova 12i Google then never returned (auth logs: `/authorize` but no `/callback`). Without it sign-in worked at once, like /admin; adding `select_account` broke it again. The button shows "Opening Google…" and ignores repeat taps. Google picks the browser's only signed-in Google account by itself; the optional **"Use a different Google account"** link under the button (`signInWithGoogle(true)`) is the only place that sends `prompt=select_account`, so if it fails on a phone the main button still works. The live sign-in check guards the main buttons. Admins who pick **Fan / User** on /signin go to `/`, other tabs to `/admin`.
 - `/signin` never signs anyone out for picking the "wrong" Fan/Organizer/Business tab — the account's real role decides where it goes (`redirectByRole`). OAuth `?error=` returns (e.g. "OAuth state has expired") show a friendly message on `/signin` and `/`.
 
 ### Notifications come from DB triggers — don't insert them in the API too

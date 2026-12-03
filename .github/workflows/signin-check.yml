@@ -1,0 +1,36 @@
+name: Live sign-in check
+
+# After every production deploy (and once a day), check on pulsefy.co.za that Google and
+# email sign-in still work on a phone-sized and a desktop browser. A failed run means sign-in
+# is broken for real users: GitHub emails the repo owner.
+on:
+  workflow_run:
+    workflows: ['Deploy to Vercel']
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '41 3 * * *'   # 05:41 SAST daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Checks out main only. Never check out workflow_run.head_sha / PR code here.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i --no-save --no-package-lock playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Check sign-in on the live site
+        run: sleep 20 && node .github/signin-check/check.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signin-check-screenshots
+          path: .github/signin-check/out
+          retention-days: 7
