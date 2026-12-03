@@ -244,8 +244,9 @@ async function signInWithGoogle() {
   sessionStorage.setItem('p_acc_type', _accType);
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
-    // select_account: always show Google's account list (without it Google silently picks the only signed-in account)
-    options: { redirectTo: window.location.origin + '/signin', queryParams: { prompt: 'select_account' } }
+    // Never send `prompt` (consent / select_account): on the owner's Huawei phone Google then never comes back.
+    // Without it sign-in works there, like the admin page (3 Dec 2026, auth logs).
+    options: { redirectTo: window.location.origin + '/signin' }
   });
   if (error) { setGoogleBusy(false); sessionStorage.removeItem('p_acc_type'); showErr('Google sign-in failed. Please try again.'); }
 }
