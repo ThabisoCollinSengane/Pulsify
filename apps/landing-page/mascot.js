@@ -6,7 +6,8 @@
    PulseMascot.buddy(slot, o)  the header Dot: rests in `slot` next to the wordmark and stays there.
                                Reacts in place to app moments, hops out for big ones, can be grabbed
                                and thrown, always flies back. -> {say, setMood, react}
-   PulseMascot.notify(kind)    app moment for the header Dot: like | save | follow | going | ticket
+   PulseMascot.notify(kind)    app moment: like | save | follow | going | ticket. Header Dot if there is
+                               one, else a celebrate() pop-up (likes/saves/follows max once a minute)
    Moods: idle | party | sleepy | cheer. Reactions: power | party | cheer | spin | burst.
    side: top | left | bottom (speech bubble). */
 (function () {
@@ -577,8 +578,17 @@
     return api;
   }
 
-  // Tell the header Dot about an app moment: like | save | follow | going | ticket. No-op without one.
-  function notify(kind) { if (bud) bud.react(kind); }
+  // Tell Dot about an app moment: like | save | follow | going | ticket. With a header Dot (buddy) it
+  // reacts there; otherwise Dot pops in with celebrate() — RSVPs every time, likes/saves/follows at
+  // most once a minute, so it shows up at moments and not all the time.
+  var lastPop = 0;
+  function notify(kind) {
+    if (bud) { bud.react(kind); return; }
+    if (!MOMENTS[kind] || kind === 'ticket') return;   // the ticket confirmation already shows Dot
+    if (!MOMENTS[kind].out && Date.now() - lastPop < 60000) return;
+    lastPop = Date.now();
+    celebrate(line(kind));
+  }
 
   window.PulseMascot = { mount: mount, scan: scan, celebrate: celebrate, buddy: buddy, notify: notify };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { scan(); });
