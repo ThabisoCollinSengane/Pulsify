@@ -339,6 +339,7 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 
 ### First-run tour + sign-in (30 Nov 2026)
 - The welcome tour (`OB_STEPS`, `startOnboarding`/`_obRender`/`_obPlace`/`obClose` in index.html) opens the **real** tabs with `showTab(tab, true)` and spotlights real elements by selector — no mock-ups. If you rename/move a targeted element (`.rd-srow`, `#vibe-chip-row`, `#events-feed .fc`, `#map-city-jump`'s row, the Discover Lumi card, `#tab-tickets .stbs`, `#prof-out .fmb`), update its step. Missing targets fall back to no spotlight. The tour suppresses the map splash and the auto-locate prompt.
+- **Google sign-in: never send `prompt` (consent / select_account) in `signInWithOAuth`** (3 Dec 2026). `prompt=consent` slipped into /signin and /business/login on 27 Nov (in unrelated PR #212); on the owner's Huawei Nova 12i Google then never returned (auth logs: `/authorize` but no `/callback`). Without it sign-in worked at once, like /admin; adding `select_account` broke it again. The button shows "Opening Google…" and ignores repeat taps. Admins who pick **Fan / User** on /signin go to `/`, other tabs to `/admin`.
 - `/signin` never signs anyone out for picking the "wrong" Fan/Organizer/Business tab — the account's real role decides where it goes (`redirectByRole`). OAuth `?error=` returns (e.g. "OAuth state has expired") show a friendly message on `/signin` and `/`.
 
 ### Notifications come from DB triggers — don't insert them in the API too
