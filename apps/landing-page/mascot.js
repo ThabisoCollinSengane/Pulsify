@@ -3,7 +3,7 @@
    Dot is in git history (this file before that date) if it is ever wanted back.
    The orb rests round and, now and then, turns gooey and re-forms (owner, 4 Dec 2026), by mood:
      idle   a gentle wobble every 10-16 s           sleepy a slow melt and drip every 9-13 s
-     party  a bouncy squash every 6-9 s              cheer  splits into droplets that merge back, once
+     party  a bouncy squash every 6-9 s              cheer  splits into droplets that merge back, then wobbles
    Same API as Dot, so pages keep their calls:
    PulseMascot.mount(el, {size, mood, message, side}) -> {el, btn, say, setMood, react}
      size = the width Dot used (the orb is 70% of it). react() plays the re-form.
@@ -33,10 +33,10 @@
 /* the ball's rim: pink on the right like the logo orb, warm light on the left */
 '.pm-body::after{content:"";position:absolute;left:0;top:0;width:100%;height:100%;border-radius:inherit;box-shadow:inset -.07em -.03em .08em rgba(255,45,136,.7),inset .03em .04em .07em rgba(255,214,140,.35)}' +
 '.pm-d{position:absolute;left:35%;top:35%;width:30%;height:30%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFB347,#FF6A00 55%,#E8331E);opacity:0}' +
-'.m-wobble .pm-body{animation:pmWobble 1.6s ease-in-out}' +
-'.m-party .pm-body{animation:pmParty 1.3s ease-in-out}' +
-'.m-melt .pm-body{animation:pmMelt 2.6s ease-in-out}.m-melt .pm-d1{animation:pmDrip 2.6s ease-in-out}' +
-'.m-reform .pm-body{animation:pmReform 1.9s cubic-bezier(.4,0,.3,1)}.m-reform .pm-d{animation:pmDrop 1.9s cubic-bezier(.4,0,.3,1)}' +
+'.pm-m-wobble .pm-body{animation:pmWobble 1.6s ease-in-out}' +
+'.pm-m-party .pm-body{animation:pmParty 1.3s ease-in-out}' +
+'.pm-m-melt .pm-body{animation:pmMelt 2.6s ease-in-out}.pm-m-melt .pm-d1{animation:pmDrip 2.6s ease-in-out}' +
+'.pm-m-reform .pm-body{animation:pmReform 1.9s cubic-bezier(.4,0,.3,1)}.pm-m-reform .pm-d{animation:pmDrop 1.9s cubic-bezier(.4,0,.3,1)}' +
 '@keyframes pmWobble{0%{' + BR + '50%;transform:none}20%{' + BR + '58% 42% 55% 45%/45% 55% 45% 55%;transform:scale(1.07,.93)}' +
   '40%{' + BR + '42% 58% 46% 54%/56% 44% 56% 44%;transform:scale(.94,1.06)}60%{' + BR + '55% 45% 40% 60%/50% 60% 40% 50%;transform:scale(1.03,.97)}' +
   '80%{' + BR + '48% 52% 52% 48%/52% 48% 52% 48%;transform:scale(.99,1.01)}100%{' + BR + '50%;transform:none}}' +
@@ -115,7 +115,7 @@
     if (!o.g.getClientRects().length) return;   // hidden right now: skip this turn
     o.g.className = 'pm-goo';
     void o.g.offsetWidth;
-    o.g.className = 'pm-goo m-' + move;
+    o.g.className = 'pm-goo pm-m-' + move;
     clearTimeout(o.t);
     o.t = setTimeout(function () { o.g.className = 'pm-goo'; }, MOVE[move] + 50);
   }
@@ -161,7 +161,7 @@
       el: w, btn: btn, mood: 'idle',
       setMood: function (m) {
         inst.mood = a.mood = MOOD[m] ? m : 'idle';
-        if (a.mood === 'cheer') { rest(a); setTimeout(function () { play(a, 'reform'); }, 300); }
+        if (a.mood === 'cheer') { rest(a); setTimeout(function () { if (!a.t) play(a, 'reform'); }, 300); }
         else rest(a, { sleepy: 1500, party: 900 }[a.mood] || 2000 + Math.random() * 1500);
         return inst;
       },
