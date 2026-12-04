@@ -155,7 +155,11 @@ async function runOnce(browser, cond, i, shots) {
       htmlKb: html ? Math.round(html.bytes / 1024) : null,
       kbByHost: Object.fromEntries(Object.entries(byHost).sort((a, b) => b[1] - a[1]).map(([h, b]) => [h, Math.round(b / 1024)])),
       kbByType: Object.fromEntries(Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([t, b]) => [t, Math.round(b / 1024)])),
-      failed: failed.length, failedSamples: failed.slice(0, 8) },
+      failed: failed.length, failedSamples: failed.slice(0, 8),
+      top: [...list].sort((a, b) => b.bytes - a.bytes).slice(0, 15).map((r) => {
+        const q = r.url.indexOf('?');
+        return { url: q < 0 ? r.url : r.url.slice(0, q + 1) + r.url.slice(q + 1, q + 121), type: r.type, kb: Math.round(r.bytes / 102.4) / 10 };
+      }) },
     errors: errors.slice(0, 10),
   };
 }

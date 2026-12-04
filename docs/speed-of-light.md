@@ -17,7 +17,7 @@ Rules:
 
 | # | Journey | Speed of light | Status |
 | --- | --- | --- | --- |
-| 1 | A fan wants something to do tonight | Open the site and see tonight's events near you within ~2 s on slow 4G, with 0 taps | **In progress**: baseline 3 taps + 5.3 s; G1–G6 fixed, G7 partly (4 Dec 2026) |
+| 1 | A fan wants something to do tonight | Open the site and see tonight's events near you within ~2 s on slow 4G, with 0 taps | **In progress**: 3 taps + 5.3 s → 0 taps + 3.6 s (4 Dec 2026); G8/G9 shipped, G10/G11 open |
 | 2 | An organiser lists an event | Paste a Quicket link or a poster photo; live in about a minute | Not started |
 | 3 | A business takes over its listing | WhatsApp/SMS code proves it's them; listing is theirs in minutes | Not started |
 | 4 | A lead becomes a business on Pulsefy | One message with a link that opens their listing, filled in, ready to claim | Not started |
@@ -112,9 +112,44 @@ MEDIUM fixed: Tonight card id now goes through `jsStr`) → QA **PASS** at 390 p
 Expected after release: 1 tap to tonight's list (the Tonight button), and the rail shows tonight's
 Quicket events without any tap when there are some. Load times need the re-measure below.
 
+---
+
+## 4 Dec 2026: Journey 1, after G1–G7 (live)
+
+Run at 07:13 UTC, same script and setup. Raw: branch `claude/sol-fan-tonight-run2`, `sol-out/`.
+
+| Measure | Before (slow 4G) | **After (slow 4G)** | After (unthrottled) |
+| --- | --- | --- | --- |
+| Something covers the page | 2 pop-ups until tapped | **nothing** | nothing |
+| Tonight's events on screen | after 3 taps | **3.6 s, 0 taps** (Tonight rail, 7 events) | 2.1 s |
+| First paint | 1.3 s | 0.6 s | 0.6 s |
+| Page loaded | 3.6 s | 3.1 s | 1.6 s |
+| Taps to tonight's full list | 3 | **1** (shows exactly the 7 tonight) | 1 |
+| Data, first visit | 1.34 MB | 1.67 MB (+7 rail posters) | 1.74 MB; one run **22.8 MB** (G11) |
+
+The first feed card is now below the screen on a phone: the Tonight rail sits above it, which is the
+point. **Score: 0 taps and 3.6 s to tonight's events, vs the ideal of 0 taps and ~2 s** (was 3 taps
++ 5.3 s).
+
+### New gap
+
+| # | Gap | Fix idea |
+| --- | --- | --- |
+| G11 | Community post photos are stored full size (about 2 MB each, uploaded before phones compressed them; one promo image is 2.6 MB). The community row after 12 events shows them at 160 px. On a fast connection a phone pulled 20 MB in one run. The Supabase plan has no image resizing. | Re-save the old large images smaller (one-off; changes stored user photos, so needs the owner's OK), or store a small thumbnail next to each new upload. |
+
+---
+
+## 4 Dec 2026: G8 and G9 fixes
+
+| # | What changed |
+| --- | --- |
+| G8 | On the plain home page the first page of events and the Quicket list are requested as soon as the page's own script runs (not after the 48 KB Supabase script and the DB reply), at the same time instead of one after the other. The Tonight rail reuses the same Quicket request (one request instead of two). With 0 Pulsefy events the loading cards stay until Quicket answers instead of flashing "No events found". Works on older phone browsers too (fallback for `AbortSignal.timeout`). |
+| G9 | The 170 KB map splash picture is no longer downloaded on the home page (the Map tab loads it when opened). The logo file is 600 px wide instead of 898 (14 KB instead of 39 KB) and looks the same. Feed pictures were already lazy-loaded; Quicket's are already 360 px. The measuring script now lists the 15 largest downloads. |
+
+Not done: keeping the last Quicket list on the phone for an instant repeat visit (more moving parts
+in the feed code; decide after the next measurement).
+
 ### Next
 
-1. After release, re-run `node scripts/speed-of-light/fan-tonight.mjs sol-out 3` from a session on
-   "Pulsefy projects" and add an "after" entry.
-2. Then G8 (instant feed from the last Quicket list) and G9 (lazy poster images): the two biggest
-   remaining waits.
+1. Re-measure after G8/G9 go live.
+2. G11 (owner's decision), then G10 (event count includes Quicket).
