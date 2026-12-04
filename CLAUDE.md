@@ -359,10 +359,16 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 
 ### The Pulsefy orb (`apps/landing-page/mascot.js`) — Dot retired 4 Dec 2026
 The owner retired Dot (the mascot in shades with flames and a ring: "too playful and distracting").
-Every place Dot was drawn now shows the **plain glossy orange orb** (`/mascot/dot-orb.webp`, cropped to the
-ball, 70% of the old `size`) with a slow soft glow; no face, moods, reactions, confetti or tap tricks.
-- Same API, so pages didn't change: `PulseMascot.mount(el,{size,message,side})`, `scan(root)` for
-  `[data-pulse-mascot]` (+ `data-size`, `data-msg`), `celebrate(msg)`. Moods and `.react()` are accepted and ignored.
+Every place Dot was drawn now shows the **plain glossy orange orb** (`/mascot/dot-orb.webp`, 70% of the old
+`size`) with a slow soft glow; no face, confetti or tap tricks.
+- **Goo moves (owner, 4 Dec 2026):** the orb rests round and now and then turns gooey and re-forms, by mood:
+  idle = wobble every 10-16 s, sleepy = melt + drip every 9-13 s, party = bounce every 6-9 s, cheer = splits
+  into 5 droplets that merge back (once; also `react()` and the `celebrate()` pill). The ball image is drawn
+  1.2x inside `.pm-body` (overflow hidden) so the box can morph its `border-radius`; droplets (`.pm-d`, behind
+  the body) and the body sit in `.pm-goo` with an SVG goo filter (blur + alpha threshold, one per blur size).
+  One 400 ms ticker drives all orbs; it skips hidden orbs and stops when none are left. Reduced motion: still.
+- Same API, so pages didn't change: `PulseMascot.mount(el,{size,mood,message,side})`, `scan(root)` for
+  `[data-pulse-mascot="<mood>"]` (+ `data-size`, `data-msg`), `celebrate(msg)`, `.react()` = re-form.
 - `celebrate(msg)` is a small status pill (orb + text) for the person's own actions only: "Posted!",
   "Mission complete!", "New place explored!". **No pop-ups** for likes, saves, follows or RSVPs, and no
   daily hello (`notify()` and `pf_dot_hi` were removed).
