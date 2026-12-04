@@ -363,6 +363,13 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
 - `vercel.json` "/" rule: `Cache-Control: no-cache` (overrides the `/(.*)` no-store, later rule wins) so repeat visits get a 304. Other pages unchanged.
 - **Boot prefetch (G8):** on the plain home URL (no query, or `?pwa=1`) `_bootPrefetch` starts the first `/events` page and the Quicket `limit=200` list at script start. Query strings come from `_feedParams()` / `_qkParams(city, genre)`; keys = query without `_t`. `loadFeed` (page 1) and `_qkJson` take them **once** and clear them on first use, matching or not; the Tonight rail reads `qkRail` once. On page-1 loads Quicket starts alongside the DB request (`_qkEarly`, keyed by `_feedGen` + query). If you change how the feed or Quicket URL is built, change it in those helpers only. Use `_timeoutSignal(ms)`, not bare `AbortSignal.timeout`, in code that runs at boot (older Android/Huawei browsers lack it).
 - `map-splash.webp` is not prefetched on the home page; the Map tab loads it.
+- **Discover (`loadDiscover`):** businesses + DB events render first; Quicket cards are appended when the proxy
+  answers (`_discGen` drops stale answers). `_discQuicket(url)` keeps proxy answers 5 min per URL
+  (`_discQkCache`); `showTab('discover')` skips the reload when `_discFilterKey()` is unchanged and < 60 s old.
+  Skeletons while loading; "Couldn't load. Tap to retry" on failure.
+- **G11 (4 Dec 2026, owner's OK):** 75 large stored photos were re-saved ≤ 1600 px at the same path; originals in
+  the private `g11-originals` bucket (delete when no longer needed). New uploads are compressed in the browser.
+- **Organiser posters given with their OK** can live in `apps/landing-page/posters/` (served at `/posters/…`).
 
 ### No payment provider, no checkout (4 Dec 2026)
 The owner has no payment provider yet: **nothing on any page may link Pulsefy to Paystack or any provider, or offer checkout.** Until the owner says otherwise:

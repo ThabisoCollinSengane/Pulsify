@@ -1664,6 +1664,8 @@ let discGenre      = 'all';
 let discQuery      = '';
 let _discTimer     = null;
 let _discPage      = 0;
+let _discGen = 0, _discKey = '', _discAt = 0; // Discover: fresh-load counter (drops stale results), last filters + time (showTab reuses < 60 s)
+const _discQkCache = new Map();               // quicket-proxy URL -> { t, events }, kept 5 min
 let nearMeActive   = false;
 let nearMeRadius   = 5;
 let userLat        = null;
@@ -2040,7 +2042,7 @@ function showTab(name, _noPush) {
   setTimeout(triggerRev, 80);
   if (name === 'me')      { renderProfile(); try { const _u = JSON.parse(localStorage.getItem('p_user') || '{}'); if (_u.id) startChecklist(_u.role, _u.id); } catch(_) {} }
   if (name === 'tickets') renderBookings();
-  if (name === 'discover') loadDiscover();
+  if (name === 'discover' && !(_discKey === _discFilterKey() && Date.now() - _discAt < 60000)) loadDiscover(); // same filters < 60 s ago: keep what's shown
   if (name === 'map') {
     // If the feed is filtered to a city/province, open the map focused there; else default to Durban.
     const cityKey = _cityKeyFromName(feedCity !== 'all' ? feedCity : feedProvince) || 'durban';
@@ -4393,14 +4395,56 @@ function setNearMeRadius(km, btn) {
   loadDiscover();
 }
 
+// Quicket proxy answers per exact URL, kept 5 min (reopening Discover / re-tapping a chip doesn't refetch)
+function _discQuicket(url) {
+  const c = _discQkCache.get(url);
+  if (c && Date.now() - c.t < 300000) return Promise.resolve(c.events);
+  return fetch(url, { signal: _timeoutSignal(15000) })
+    .then(r => { if (!r.ok) throw new Error('quicket ' + r.status); return r.json(); })
+    .then(j => {
+      const events = j.events || [], now = Date.now();
+      for (const [k, v] of _discQkCache) if (now - v.t >= 300000) _discQkCache.delete(k); // drop expired answers
+      _discQkCache.set(url, { t: now, events }); return events;
+    });
+}
+function _discFilterKey() {
+  return [discCat, discGenre, (discQuery || '').trim(), feedCity, feedProvince, nearMeActive, nearMeRadius].join('|');
+}
+function _discEvSkel() {
+  return [1,2,3,4].map(() => '<div class="skel" style="height:150px;border-radius:14px"></div>').join('');
+}
+function _discEvCard(ev, today) {
+  const isTonight = ev.date_local === today;
+  const badge = isTonight
+    ? `<span style="position:absolute;top:8px;left:8px;background:#FF6B00;color:#fff;font-family:'Syne',sans-serif;font-size:.6rem;font-weight:900;padding:2px 7px;border-radius:50px;letter-spacing:.04em">🔥 TONIGHT</span>`
+    : ev.is_free
+    ? `<span style="position:absolute;top:8px;left:8px;background:#6EFF47;color:#000;font-family:'Syne',sans-serif;font-size:.6rem;font-weight:900;padding:2px 7px;border-radius:50px;letter-spacing:.04em">🎟 FREE</span>`
+    : '';
+  return `<div class="de" onclick="openEv(${jsStr(ev.id)})">
+      <div class="det" style="background:${gg(ev.genre)};position:relative">${ev.image_url ? `<img src="${x(ev.image_url)}" alt="${x(ev.name || '')}" loading="lazy" decoding="async" onerror="this.style.display='none'"/>` : ge(ev.genre)}<span class="ddb">${fdate(ev.date_local)}</span>${badge}</div>
+      <div class="deb"><div class="den">${x(ev.name)}</div><div class="dec">${x(ev.venue_city||'')}</div>
+        <div class="def"><span class="dep ${ev.is_free ? 'fr' : ''}">${ev.is_free ? 'FREE' : ev.price_min ? 'R' + ev.price_min : 'TBA'}</span></div>
+      </div>
+    </div>`;
+}
+
 async function loadDiscover(cat, append) {
   if (!append) _discPage = 0;
   if (!cat) cat = discCat;
   const q = (discQuery || '').trim();
   const PAGE_SIZE = 20;
+  const gen = append ? _discGen : ++_discGen; // a newer fresh load makes this one's results stale
+  const dr = document.getElementById('disc-biz-row');
+  const de = document.getElementById('disc-events');
+  if (!append) {
+    _discKey = _discFilterKey(); _discAt = Date.now();
+    if (dr && !dr.querySelector('.bc')) dr.innerHTML = bizSkeleton();
+    if (de && !de.querySelector('.de')) de.innerHTML = _discEvSkel();
+    loadDiscoverSquadDeals(); // mid-feed squad deals strip (own request), alongside the rest
+  }
   try {
     const sb = getSB();
-    const today = new Date().toISOString().split('T')[0];
+    const today = _sastDate(0);
     let bq = sb.from('businesses')
       .select('id,name,category,suburb,city,lat,lon,rating,review_count,price_range,cover_image_url,is_frontline,frontline_rank,tagline')
       .eq('is_active', true)
@@ -4430,23 +4474,24 @@ async function loadDiscover(cat, append) {
       genre: discGenre || 'all', limit: nearMeActive ? '500' : '40',
     });
     if (q) qk.set('q', q);
-    const qktReq = append ? Promise.resolve([]) : fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + qk, { signal: _timeoutSignal(15000) })
-      .then(r => r.ok ? r.json() : {}).then(j => j.events || [], () => []);
+    // Started now, shown after the DB results (the proxy can take seconds); null = failed
+    const qktReq = append ? null : _discQuicket('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + qk).then(null, () => null);
 
-    const [{ data: rawBiz }, { data: rawEv }, qktEv] = await Promise.all([bq, eq, qktReq]);
+    const [{ data: rawBiz }, { data: rawEv, error: evErr }] = await Promise.all([bq, eq]);
+    if (gen !== _discGen) return;
 
     let bizList = rawBiz || [];
     let evList  = rawEv  || [];
-    const _dfp = new Set(evList.map(_evFp));
-    evList = evList.concat(qktEv.filter(e => !_dfp.has(_evFp(e))));
+    const nearMe = nearMeActive && userLat && userLon;
+    const nearEv = list => list
+      .filter(ev => ev.venue_lat && ev.venue_lon && _haversineKm(userLat, userLon, ev.venue_lat, ev.venue_lon) <= nearMeRadius)
+      .sort((a, b) => _haversineKm(userLat, userLon, a.venue_lat, a.venue_lon) - _haversineKm(userLat, userLon, b.venue_lat, b.venue_lon));
 
-    if (nearMeActive && userLat && userLon) {
+    if (nearMe) {
       bizList = bizList
         .filter(b => b.lat && b.lon && _haversineKm(userLat, userLon, b.lat, b.lon) <= nearMeRadius)
         .sort((a, b) => _haversineKm(userLat, userLon, a.lat, a.lon) - _haversineKm(userLat, userLon, b.lat, b.lon));
-      evList = evList
-        .filter(ev => ev.venue_lat && ev.venue_lon && _haversineKm(userLat, userLon, ev.venue_lat, ev.venue_lon) <= nearMeRadius)
-        .sort((a, b) => _haversineKm(userLat, userLon, a.venue_lat, a.venue_lon) - _haversineKm(userLat, userLon, b.venue_lat, b.venue_lon));
+      evList = nearEv(evList);
       const hdr = document.getElementById('disc-biz-hdr');
       if (hdr) hdr.innerHTML = `<i class="ic ic-pin"></i>Within ${x(nearMeRadius)}km`;
     } else {
@@ -4454,7 +4499,6 @@ async function loadDiscover(cat, append) {
       if (hdr) hdr.innerHTML = q ? `<i class="ic ic-search"></i>Results for "${x(q)}"` : '<i class="ic ic-pin"></i>Places near you';
     }
 
-    const dr = document.getElementById('disc-biz-row');
     if (dr) dr.innerHTML = bizList.length
       ? bizList.map(b => buildBizCard(b)).join('')
       : `<p style="padding:16px;color:var(--mu);font-size:.8rem">${
@@ -4462,33 +4506,15 @@ async function loadDiscover(cat, append) {
             : nearMeActive ? 'No places found within ' + nearMeRadius + 'km.'
             : 'No places listed' + (feedCity && feedCity !== 'all' ? ' in ' + x(feedCity) : '') + ' yet.'}</p>`;
 
-    const de = document.getElementById('disc-events');
     if (!de) return;
-    const evCards = evList.map(ev => {
-      const isTonight = ev.date_local === today;
-      const badge = isTonight
-        ? `<span style="position:absolute;top:8px;left:8px;background:#FF6B00;color:#fff;font-family:'Syne',sans-serif;font-size:.6rem;font-weight:900;padding:2px 7px;border-radius:50px;letter-spacing:.04em">🔥 TONIGHT</span>`
-        : ev.is_free
-        ? `<span style="position:absolute;top:8px;left:8px;background:#6EFF47;color:#000;font-family:'Syne',sans-serif;font-size:.6rem;font-weight:900;padding:2px 7px;border-radius:50px;letter-spacing:.04em">🎟 FREE</span>`
-        : '';
-      return `<div class="de" onclick="openEv(${jsStr(ev.id)})">
-          <div class="det" style="background:${gg(ev.genre)};position:relative">${ev.image_url ? `<img src="${x(ev.image_url)}" alt="${x(ev.name || '')}" loading="lazy" onerror="this.style.display='none'"/>` : ge(ev.genre)}<span class="ddb">${fdate(ev.date_local)}</span>${badge}</div>
-          <div class="deb"><div class="den">${x(ev.name)}</div><div class="dec">${x(ev.venue_city||'')}</div>
-            <div class="def"><span class="dep ${ev.is_free ? 'fr' : ''}">${ev.is_free ? 'FREE' : ev.price_min ? 'R' + ev.price_min : 'TBA'}</span></div>
-          </div>
-        </div>`;
-    }).join('');
+    const evCards = evList.map(ev => _discEvCard(ev, today)).join('');
 
     if (append) {
       const existing = de.querySelector('.disc-load-more');
       if (existing) existing.remove();
       de.insertAdjacentHTML('beforeend', evCards);
     } else {
-      de.innerHTML = evCards || `<p style="grid-column:1/-1;padding:24px 16px;color:var(--mu);font-size:.8rem;text-align:center">${
-          q ? 'No events match "' + x(q) + '".'
-            : discGenre !== 'all' ? 'No ' + x(discGenre) + ' events coming up.'
-            : nearMeActive ? 'No events within ' + nearMeRadius + 'km.'
-            : 'No upcoming events yet.'}</p>`;
+      de.innerHTML = evCards || _discEvSkel(); // empty state waits for Quicket
     }
 
     // Show load more if a full page came back
@@ -4499,8 +4525,34 @@ async function loadDiscover(cat, append) {
       lm.innerHTML = `<button onclick="_discLoadMore()" style="background:var(--surf);border:1px solid var(--border);color:var(--tx);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;padding:10px 28px;border-radius:50px;cursor:pointer">Load more</button>`;
       de.appendChild(lm);
     }
-    if (!append) loadDiscoverSquadDeals(); // mid-feed squad deals strip (own request)
-  } catch(e) {}
+    if (append) return;
+
+    // Step 2: Quicket cards after the DB events (deduped against them)
+    let qktEv = await qktReq;
+    if (gen !== _discGen) return;
+    if (!qktEv) _discAt = 0; // Quicket failed: reopening the tab tries again
+    if (qktEv) {
+      const _dfp = new Set((rawEv || []).map(_evFp));
+      qktEv = qktEv.filter(e => !_dfp.has(_evFp(e)));
+      if (nearMe) qktEv = nearEv(qktEv);
+      const qkCards = qktEv.map(ev => _discEvCard(ev, today)).join('');
+      const lm = de.querySelector('.disc-load-more');
+      if (lm) lm.insertAdjacentHTML('beforebegin', qkCards); else de.insertAdjacentHTML('beforeend', qkCards);
+    }
+    if (!de.querySelector('.de')) {
+      if (evErr && !qktEv) throw evErr; // both event sources failed: retry message below
+      de.innerHTML = `<p style="grid-column:1/-1;padding:24px 16px;color:var(--mu);font-size:.8rem;text-align:center">${
+          q ? 'No events match "' + x(q) + '".'
+            : discGenre !== 'all' ? 'No ' + x(discGenre) + ' events coming up.'
+            : nearMeActive ? 'No events within ' + nearMeRadius + 'km.'
+            : 'No upcoming events yet.'}</p>`;
+    }
+  } catch(e) {
+    if (gen !== _discGen) return;
+    _discAt = 0; // reopening the tab tries again
+    if (dr) dr.querySelectorAll('.skel').forEach(el => el.remove());
+    if (de && !de.querySelector('.de')) de.innerHTML = `<button onclick="loadDiscover()" style="grid-column:1/-1;margin:16px auto;background:var(--surf);border:1px solid var(--border);color:var(--tx);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;padding:10px 22px;border-radius:50px;cursor:pointer">Couldn't load. Tap to retry</button>`;
+  }
 }
 
 // Squad Deals woven into Discover (group offers an admin featured for discovery).
