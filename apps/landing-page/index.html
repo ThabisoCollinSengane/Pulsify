@@ -3403,8 +3403,9 @@ async function openEv(evId) {
     window._tierCache = window._tierCache || {};
     window._tierCache[evId] = tiers;
     const iF = ev.is_free, bg = gg(ev.genre), emo = ge(ev.genre);
-    const srcMap = { eventbrite:'Eventbrite', ticketmaster:'Ticketmaster', quicket:'Quicket', manual:'Pulsefy Tickets', organizer:'Event Organiser', business:'Business' };
-    const srcClrDet = { eventbrite:'#F05537', ticketmaster:'#026CDF', quicket:'#00C89C', organizer:'#FF5C00', business:'#B026FF' }[ev.source] || '';
+    const onQk = ev.source === 'quicket' || /^https:\/\/(www\.)?quicket\.co\.za\//i.test(ev.external_url || ''); // tickets sold on Quicket
+    const srcMap = { eventbrite:'Eventbrite', ticketmaster:'Ticketmaster', quicket:'Tickets on Quicket', manual:'Pulsefy', organizer:'Event Organiser', business:'Business' };
+    const srcClrDet = onQk ? '#00C89C' : { eventbrite:'#F05537', ticketmaster:'#026CDF', organizer:'#FF5C00', business:'#B026FF' }[ev.source] || '';
     const lc = ev.like_count || 0, cc = ev.comment_count || 0;
     const totalCap = tiers.reduce((s, t) => s + (t.capacity || 0), 0) || ev.capacity || 0;
     const sold = tiers.reduce((s, t) => s + (t.sold || 0), 0) || ev.tickets_sold || ev.attendance_count || 0;
@@ -3418,7 +3419,7 @@ async function openEv(evId) {
     if (tiers.length && !iF) {
       // No payments on Pulsefy: paid tiers are information only; the organiser sells the tickets.
       const extUrl = _httpUrl(ev.external_url);
-      const extLabel = { eventbrite:'Eventbrite', ticketmaster:'Ticketmaster', quicket:'Quicket' }[ev.source] || 'Ticket Partner';
+      const extLabel = onQk ? 'Quicket' : { eventbrite:'Eventbrite', ticketmaster:'Ticketmaster' }[ev.source] || 'Ticket Partner';
       tkHTML = `<div class="tkb"><div class="tkt2">🎟 Tickets</div>
         ${tiers.map(t => `<div class="tier" style="cursor:default"><div><div class="tn">${x(t.name)}</div></div>
           <div class="tp">${t.price === 0 ? 'FREE' : 'R' + t.price}</div></div>`).join('')}
@@ -3461,7 +3462,7 @@ async function openEv(evId) {
     document.getElementById('ev-detail').innerHTML = `
       <div class="dh"${ev.image_url ? ` onclick="openBizLb(0,[{u:${jsStr(ev.image_url)},cap:''}])" style="cursor:zoom-in"` : ''}><img src="${x(iU(ev.image_url, 1200, 80))}" alt="${x(ev.name)}" onload="this.style.opacity=1" onerror="this.style.display='none'" style="opacity:0;transition:opacity .45s ease"/>
         <div class="dg"></div>
-        <div class="dhb"><div class="dbg"${srcClrDet ? ` style="background:${srcClrDet}22;border-color:${srcClrDet}55;color:${srcClrDet}"` : ''}>${emo} ${srcMap[ev.source] || ev.source || 'Event'}</div>
+        <div class="dhb"><div class="dbg"${srcClrDet ? ` style="background:${srcClrDet}22;border-color:${srcClrDet}55;color:${srcClrDet}"` : ''}>${emo} ${onQk ? 'Tickets on Quicket' : srcMap[ev.source] || x(ev.source || 'Event')}</div>
           <div class="dtt">${x(ev.name)}</div>
           <div class="ds">${x(ev.organiser_name || ev.venue_name || '')} · ${fdt(ev.date_local, ev.time_local)}</div>
         </div>
