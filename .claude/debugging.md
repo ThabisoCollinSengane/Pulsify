@@ -62,6 +62,16 @@ Updated after every resolved issue.
 
 ## Resolved Issues
 
+### [2026-12-04] New visitors had to tap through two pop-ups before seeing events
+- **Symptoms:** a live run measured 3 taps and 5.3 s to the first event card for a new phone visitor on slow 4G. An "Open Pulsify: Open the app / Continue in browser" box (~4.3 s) and the welcome tour (~4.6 s) covered the page. The Tonight rail stayed hidden although Quicket had 7 events that night, and the Tonight button left the Quicket cards unfiltered.
+- **Root cause:** `checkLaunchPref` showed the box to every non-standalone visitor, and nothing knew whether the app was installed; for people without the app, "Open the app" just reloaded the page. The tour auto-started via two `setTimeout(startOnboarding)` calls. `loadTonightRail` read only DB events, and "today" came from UTC (`toISOString`). `loadQuicketDirect` ignored `feedFrom`/`feedTo`.
+- **Fix:** see CLAUDE.md "Speed of light, journey 1" and docs/speed-of-light.md (G1–G7).
+- **Lessons:**
+  - Measure the journey as a brand-new visitor (fresh browser, phone, slow network); pop-ups only show there.
+  - Quicket is often the only source of events, so any "today" or "tonight" view must include it.
+  - Use `_sastDate()` for any "today" shown to users.
+- **Test:** reviewer, security, QA PASS (local, faked data, 390 px + desktop); `scripts/speed-of-light/fan-tonight.mjs` for the live before/after.
+
 ### [2026-11-27] Privacy settings did nothing
 - **Symptoms:** Settings → Privacy (profile visibility, who can comment, show attended, show email) saved and reloaded fine, but nothing was hidden.
 - **Root cause:** Values lived only in localStorage (`p_privacy`). Also, the posts RLS policy `"public read posts"` was `USING (true)`, so even non-public posts were readable.
