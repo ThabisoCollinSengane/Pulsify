@@ -1,0 +1,1733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<meta name="theme-color" content="#05080F"/>
+<title>Lead CRM — Pulsefy</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#05080F;--bg2:#090D1A;--surf:#0D1424;--surf2:#121B30;--border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.14);--or:#FF5C00;--li:#C6FF4A;--pk:#FF2D78;--cy:#00E5FF;--pu:#B026FF;--te:#00D4AA;--tx:#F0EEF8;--mu:#5A5870;--mu2:#9997B0}
+html,body{height:100%;background:var(--bg);color:var(--tx);font-family:'DM Sans',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body{padding-top:58px}
+/* topbar */
+.tb{position:fixed;top:0;left:0;right:0;height:58px;z-index:200;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:rgba(5,8,15,.96);backdrop-filter:blur(24px);border-bottom:1px solid var(--border)}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:1.7rem;letter-spacing:.06em;display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--tx)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--or);box-shadow:0 0 10px var(--or);animation:p 2s ease-in-out infinite}
+@keyframes p{0%,100%{transform:scale(1)}50%{transform:scale(1.5)}}
+.back{background:transparent;border:none;color:var(--mu2);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer}
+/* bulk action bar */
+.bulk-bar{position:sticky;top:58px;z-index:100;background:rgba(30,12,48,.96);border-bottom:1px solid rgba(176,38,255,.3);padding:8px 16px;align-items:center;gap:8px;display:none}
+.bulk-bar.show{display:flex}
+.bulk-count{font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--pu);flex:1;min-width:0}
+.bulk-btn{background:transparent;border:1px solid var(--border2);color:var(--mu2);min-height:44px;padding:0 14px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;cursor:pointer;transition:all .2s;white-space:nowrap}
+.bulk-btn:hover{border-color:var(--pu);color:var(--pu)}
+.bulk-btn.primary{background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;border:none}
+.main-wrap{max-width:1120px;margin:0 auto;padding:18px 16px 40px}
+.btn-sm{background:transparent;border:1px solid var(--border2);color:var(--mu2);min-height:40px;padding:0 16px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;cursor:pointer}
+.btn-sm:hover{border-color:var(--or);color:var(--or)}
+.btn-primary{background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;border:none;min-height:40px;padding:0 18px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.75rem;font-weight:700;cursor:pointer}
+.btn-primary:disabled{opacity:.5;cursor:default}
+/* header */
+.lh{position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.lh h1{font-family:'Bebas Neue',sans-serif;font-size:2.1rem;line-height:1;letter-spacing:.03em}
+.lh-scan{color:var(--mu2);font-size:.76rem;margin-top:4px;line-height:1.45}
+.tools-btn{min-height:44px;flex-shrink:0}
+.tools-menu{position:absolute;right:0;top:50px;z-index:150;width:min(290px,calc(100vw - 32px));background:var(--surf2);border:1px solid var(--border2);border-radius:16px;padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.55);display:none}
+.tools-menu.open{display:block}
+.tm-item{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;min-height:48px;padding:8px 12px;background:none;border:none;border-radius:10px;color:var(--tx);font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;text-align:left;cursor:pointer}
+.tm-item:hover,.tm-item:focus-visible{background:rgba(255,255,255,.05)}
+.tm-item:disabled{opacity:.6;cursor:default}
+.tm-sub{font-family:'DM Sans',sans-serif;font-weight:400;font-size:.7rem;color:var(--mu2);margin-top:2px}
+/* segmented view switch */
+.seg{display:flex;gap:4px;background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:4px;margin-bottom:14px;max-width:440px}
+.seg-btn{flex:1;min-height:44px;background:none;border:none;border-radius:50px;color:var(--mu2);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.seg-btn.active{background:var(--surf2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--border2)}
+.seg-badge{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:50px;background:var(--pk);color:#fff;font-size:.62rem}
+/* status tabs */
+.st-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+.st-tab{min-height:58px;background:var(--surf);border:1px solid var(--border);border-radius:14px;color:var(--mu2);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 4px;transition:border-color .2s}
+.st-tab .n{font-family:'Bebas Neue',sans-serif;font-size:1.45rem;line-height:1;color:var(--tx)}
+.st-tab .l{font-family:'Syne',sans-serif;font-size:.62rem;font-weight:700;letter-spacing:.03em;margin-top:3px;white-space:nowrap}
+.st-tab.active{border-color:var(--or);background:rgba(255,92,0,.07);color:var(--or)}
+.st-tab.active .n{color:var(--or)}
+/* type chips */
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 10px;padding:0 16px 2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex-shrink:0;min-height:40px;padding:0 14px;border-radius:50px;background:var(--surf);border:1px solid var(--border);color:var(--mu2);font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.chip .c{color:var(--mu);font-weight:400;margin-left:4px}
+.chip.active{border-color:var(--cy);color:var(--cy);background:rgba(0,229,255,.07)}
+.chip.active .c{color:var(--cy)}
+/* filter row */
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.search-inp{grid-column:1/-1;width:100%;min-height:44px;background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:0 16px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:16px;outline:none}
+.search-inp:focus{border-color:var(--or)}
+.search-inp::placeholder{color:var(--mu)}
+.filter-select{width:100%;min-height:44px;background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:0 12px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.8rem;outline:none;cursor:pointer}
+.tgl{min-height:44px;background:var(--surf);border:1px solid var(--border);border-radius:50px;color:var(--mu2);font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;cursor:pointer;padding:0 12px;white-space:nowrap}
+.tgl[aria-pressed="true"]{border-color:var(--li);color:var(--li);background:rgba(198,255,74,.07)}
+@media(min-width:760px){
+  .filters{grid-template-columns:minmax(220px,1fr) 170px 170px auto auto}
+  .search-inp{grid-column:auto}
+}
+/* lead list + card */
+.lead-list{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:900px){.lead-list{grid-template-columns:1fr 1fr;align-items:start}}
+.lc{background:var(--surf);border:1px solid var(--border);border-radius:16px;padding:12px 12px 10px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.lc.selected{border-color:var(--pu);background:rgba(176,38,255,.07)}
+.lc-main{display:flex;gap:10px;cursor:pointer;min-width:0}
+.lc-check{display:none;flex-shrink:0;width:44px;height:44px;margin:-8px 0 0 -8px;align-items:center;justify-content:center;cursor:pointer}
+.lc-check input{width:20px;height:20px;accent-color:var(--pu);cursor:pointer}
+.selecting .lc-check{display:flex}
+.lc-info{flex:1;min-width:0}
+.lc-top{display:flex;align-items:flex-start;gap:8px}
+.lc-name{flex:1;min-width:0;font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800;line-height:1.25;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lc-score{flex-shrink:0;font-family:'Bebas Neue',sans-serif;font-size:1rem;line-height:1;padding:4px 8px 3px;border-radius:8px;background:var(--surf2);color:var(--mu2)}
+.lc-score small{font-family:'DM Sans',sans-serif;font-size:.55rem;margin-left:3px;opacity:.75}
+.lc-score.hi{color:var(--li);background:rgba(198,255,74,.08)}
+.lc-score.mid{color:var(--or);background:rgba(255,92,0,.08)}
+.lc-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.tag{font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:50px;background:var(--surf2);color:var(--mu2);border:1px solid var(--border)}
+.kb-src{font-size:.6rem;font-weight:700;padding:3px 8px;border-radius:50px;font-family:'Syne',sans-serif;letter-spacing:.04em}
+.src-fb{background:#1877F2;color:#fff}.src-ig{background:#E4405F;color:#fff}
+.src-tt{background:#222;color:#fff;border:1px solid #444}.src-osm{background:rgba(0,212,170,.15);color:var(--te);border:1px solid rgba(0,212,170,.3)}.src-google{background:rgba(66,133,244,.15);color:#4285F4;border:1px solid rgba(66,133,244,.3)}.src-manual{background:var(--surf2);color:var(--mu2);border:1px solid var(--border)}
+.lc-meta{font-size:.76rem;color:var(--mu2);margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 10px}
+.lc-meta .past{color:var(--mu);text-decoration:line-through}
+.lc-snip{font-size:.78rem;line-height:1.45;color:var(--mu2);margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.lc-acts,.lc-st{display:flex;gap:6px;flex-wrap:wrap}
+.la{flex:1 1 0;min-width:0;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 8px;border-radius:12px;background:var(--surf2);border:1px solid var(--border);color:var(--tx);font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap}
+.la:hover{border-color:var(--border2)}
+.la.wa{color:#25D366;border-color:rgba(37,211,102,.3)}
+.ls{flex:1 1 0;min-height:44px;border-radius:12px;font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;cursor:pointer;background:transparent;border:1px solid var(--border2);color:var(--mu2)}
+.ls.go{background:rgba(198,255,74,.08);border-color:rgba(198,255,74,.35);color:var(--li)}
+.ls:disabled{opacity:.5;cursor:default}
+.list-msg{padding:36px 16px;text-align:center;color:var(--mu2);font-size:.84rem;line-height:1.6;background:var(--surf);border:1px dashed var(--border2);border-radius:16px}
+.list-msg b{display:block;color:var(--tx);font-family:'Syne',sans-serif;font-size:.9rem;margin-bottom:4px}
+.list-msg .btn-sm{margin-top:12px}
+.more-btn{display:block;width:100%;max-width:440px;margin:14px auto 0;min-height:48px}
+/* event drafts */
+.dr-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.dr-bar .seg{margin:0;flex:1 1 260px;min-width:0}
+.dr-bar .btn-primary{flex:0 0 auto}
+@media(max-width:600px){.dr-bar .btn-primary{flex:1 1 100%}}
+.dr-card{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--surf);border:1px solid var(--border);border-radius:16px;padding:12px;cursor:pointer;color:var(--tx);font-family:'DM Sans',sans-serif;min-width:0}
+.dr-card:hover{border-color:var(--border2)}
+.dr-img{width:60px;height:60px;border-radius:12px;object-fit:cover;flex-shrink:0;background:rgba(255,92,0,.12);display:flex;align-items:center;justify-content:center;font-size:1.6rem}
+.dr-t{font-family:'Syne',sans-serif;font-weight:800;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr-m{font-size:.72rem;color:var(--mu2);margin-top:3px;line-height:1.45}
+.dr-s{font-family:'Syne',sans-serif;font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-top:5px}
+.inp{width:100%;min-height:44px;background:var(--surf);border:1px solid var(--border);border-radius:10px;padding:10px 12px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:16px;outline:none;margin-bottom:10px;color-scheme:dark}
+.inp:focus{border-color:var(--or)}
+textarea.inp{resize:vertical;min-height:80px}
+.inp-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick-list{display:flex;flex-direction:column;gap:4px;margin:-4px 0 10px}
+.pick-item{min-height:44px;text-align:left;padding:6px 12px;background:var(--surf2);border:1px solid var(--border);border-radius:10px;color:var(--tx);font-size:.82rem;cursor:pointer}
+.pick-item small{color:var(--mu2)}
+.picked{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 6px 6px 12px;margin-bottom:10px;background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.3);border-radius:10px;font-size:.84rem}
+.picked span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* lead + draft-form modals: header and buttons stay put, the body scrolls */
+#lead-modal .modal,#df-modal .modal{overflow:hidden}
+#lead-modal .modal-body,#df-modal .modal-body{overflow-y:auto;min-height:0}
+@media(max-width:600px){
+  #lead-modal .modal-ftr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:10px 12px}
+  #lead-modal .modal-ftr>button{padding:0 4px;min-height:44px;font-size:.68rem}
+  #lead-modal .ftr-close{display:none}
+}
+@media(prefers-reduced-motion:reduce){.dot{animation:none}*{transition:none!important}}
+/* modal */
+.modal-ov{position:fixed;inset:0;background:rgba(0,0,0,.85);backdrop-filter:blur(14px);z-index:500;display:none;align-items:center;justify-content:center}
+.modal-ov.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:20px;width:94%;max-width:640px;max-height:88vh;overflow-y:auto;display:flex;flex-direction:column}
+.modal-hdr{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border);flex-shrink:0}
+.modal-title{font-family:'Bebas Neue',sans-serif;font-size:1.4rem}
+.modal-close{background:none;border:none;color:var(--mu2);font-size:1.2rem;cursor:pointer}
+.modal-body{padding:20px;flex:1}
+.modal-ftr{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--border)}
+/* tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.tab-btn{background:none;border:none;color:var(--mu);font-family:'Syne',sans-serif;font-size:.75rem;font-weight:700;padding:8px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;letter-spacing:.05em}
+.tab-btn.active{color:var(--or);border-bottom-color:var(--or)}
+.tab-pane{display:none}.tab-pane.active{display:block}
+/* detail fields */
+.dl{margin-bottom:14px}
+.dl-label{font-family:'Syne',sans-serif;font-size:.62rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:3px}
+.dl-val{font-size:.88rem;word-break:break-word}
+.dl-val a{color:var(--or);text-decoration:none}
+.status-sel{background:var(--surf);border:1px solid var(--border);border-radius:8px;padding:7px 12px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.82rem;margin-right:8px}
+/* notes */
+.note-item{background:var(--surf);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.note-text{font-size:.8rem;margin-bottom:3px}
+.note-meta{font-size:.63rem;color:var(--mu)}
+.txt-area{width:100%;background:var(--surf);border:1px solid var(--border);border-radius:10px;padding:10px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.8rem;resize:vertical;margin-bottom:10px;outline:none}
+.txt-area:focus{border-color:var(--or)}
+/* activity */
+.act-item{display:flex;gap:10px;margin-bottom:14px;align-items:flex-start}
+.act-icon{width:28px;height:28px;border-radius:50%;background:var(--surf);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:.78rem;flex-shrink:0;margin-top:2px}
+.act-body{}
+.act-sum{font-size:.8rem;color:var(--tx)}
+.act-time{font-size:.65rem;color:var(--mu);margin-top:2px}
+.act-empty{color:var(--mu);font-size:.8rem;padding:10px 0}
+/* follow-ups */
+.fu-item{display:flex;align-items:center;gap:10px;background:var(--surf);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.fu-date{font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;color:var(--cy);white-space:nowrap}
+.fu-note{flex:1;font-size:.78rem;color:var(--tx)}
+.fu-done{background:none;border:1px solid rgba(198,255,74,.3);color:var(--li);padding:4px 10px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.65rem;font-weight:700;cursor:pointer}
+.fu-done:hover{background:rgba(198,255,74,.1)}
+.fu-due-inp{width:100%;background:var(--surf);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.82rem;margin-bottom:10px;outline:none}
+.fu-due-inp:focus{border-color:var(--or)}
+/* email modal */
+.email-subject-inp{width:100%;background:var(--surf);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.82rem;margin-bottom:10px;outline:none}
+.email-subject-inp:focus{border-color:var(--or)}
+.tpl-btns{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+.tpl-btn{background:var(--surf2);border:1px solid var(--border);border-radius:50px;padding:5px 14px;font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;color:var(--mu2);cursor:pointer;transition:all .2s}
+.tpl-btn.active{border-color:var(--or);color:var(--or);background:rgba(255,92,0,.08)}
+.merge-hint{font-size:.68rem;color:var(--mu);margin-bottom:12px}
+.wa-list{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto}
+.wa-row{display:flex;align-items:center;gap:10px;background:var(--surf);border-radius:10px;padding:10px 12px}
+.wa-name{flex:1;font-size:.82rem}
+.wa-btn{background:rgba(37,211,102,.15);border:1px solid rgba(37,211,102,.35);color:#25D366;padding:5px 12px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;cursor:pointer;text-decoration:none}
+.wa-no-phone{font-size:.7rem;color:var(--mu)}
+/* toast */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:10px 22px;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--tx);z-index:1000;opacity:0;transition:all .3s;pointer-events:none;width:max-content;max-width:calc(100vw - 32px);text-align:center;display:flex;align-items:center;gap:12px}
+.toast.show{opacity:1}.toast.ok{border-color:rgba(198,255,74,.4);color:var(--li)}
+.toast.show.has-undo{pointer-events:auto;padding:4px 6px 4px 18px}
+.toast-undo{min-height:40px;padding:0 14px;border-radius:50px;background:var(--surf2);border:1px solid var(--border2);color:var(--tx);font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;cursor:pointer}
+/* templates panel */
+.tpl-panel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;padding:20px}
+.tpl-card{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.tpl-card-name{font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--or);letter-spacing:.05em}
+.tpl-card-body{font-size:.78rem;color:var(--mu2);line-height:1.6;white-space:pre-wrap;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px;max-height:160px;overflow-y:auto}
+.tpl-copy-btn{align-self:flex-start;background:transparent;border:1px solid var(--border2);color:var(--mu2);padding:6px 16px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;cursor:pointer;transition:all .2s}
+.tpl-copy-btn:hover{border-color:var(--li);color:var(--li)}
+.tpl-copy-btn.copied{border-color:var(--li);color:var(--li);background:rgba(198,255,74,.08)}
+/* auth gate */
+.auth-gate{position:fixed;inset:0;background:var(--bg);z-index:900;display:flex;align-items:center;justify-content:center;padding:24px}
+.auth-card{width:100%;max-width:380px;background:var(--bg2);border:1px solid var(--border2);border-radius:22px;padding:28px 24px 32px}
+.auth-logo{font-family:'Bebas Neue',sans-serif;font-size:1.9rem;letter-spacing:.06em;display:flex;align-items:center;gap:8px;margin-bottom:4px;color:var(--tx)}
+.auth-sub{font-size:.78rem;color:var(--mu);margin-bottom:24px}
+.auth-title{font-family:'Bebas Neue',sans-serif;font-size:1.5rem;margin-bottom:4px}
+.auth-desc{font-size:.78rem;color:var(--mu2);margin-bottom:20px}
+.auth-lbl{font-family:'Syne',sans-serif;font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu2);margin-bottom:5px;display:block}
+.auth-inp{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:12px;padding:12px 14px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.88rem;outline:none;margin-bottom:14px;transition:border-color .2s}
+.auth-inp:focus{border-color:var(--or)}
+.auth-inp::placeholder{color:var(--mu)}
+.pw-wrap{position:relative;margin-bottom:14px}
+.pw-wrap .auth-inp{margin-bottom:0;padding-right:48px}
+.pw-eye{position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--mu);cursor:pointer;font-size:.78rem;font-family:'Syne',sans-serif;font-weight:700}
+.auth-btn{width:100%;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;border:none;padding:14px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.88rem;font-weight:700;cursor:pointer;transition:opacity .2s;margin-top:4px}
+.auth-btn:active{opacity:.85}.auth-btn:disabled{opacity:.4;cursor:not-allowed}
+.auth-err{background:rgba(255,45,120,.08);border:1px solid rgba(255,45,120,.3);border-radius:10px;padding:10px 14px;font-size:.78rem;color:var(--pk);margin-bottom:14px;display:none}
+.auth-err.show{display:block}
+.google-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#3c4043;border:1px solid #dadce0;border-radius:50px;padding:11px 16px;font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;cursor:pointer;transition:box-shadow .2s;margin-bottom:14px}
+.google-btn:hover{box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.google-icon{width:18px;height:18px;flex-shrink:0}
+.or-divider{display:flex;align-items:center;gap:10px;color:var(--mu);font-size:.7rem;margin:6px 0 14px;font-family:'Syne',sans-serif;letter-spacing:.15em}
+.or-divider::before,.or-divider::after{content:'';flex:1;height:1px;background:var(--border)}
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <a href="/" class="logo"><span class="dot"></span>PULSEFY</a>
+  <button class="back" onclick="window.location.href='/admin'">← Dashboard</button>
+</div>
+
+<!-- Bulk action bar -->
+<div class="bulk-bar" id="bulk-bar">
+  <span class="bulk-count" id="bulk-count">0 selected</span>
+  <button class="bulk-btn primary" onclick="openBulkEmail()">📧 Email</button>
+  <button class="bulk-btn" onclick="openBulkWhatsApp()">💬 WhatsApp</button>
+  <button class="bulk-btn" onclick="clearSelection()" aria-label="Clear selection">✕</button>
+</div>
+
+<!-- Email warning (only shown when email isn't set up; status lives in Tools) -->
+<div id="email-status-banner" style="display:none"></div>
+
+<div class="main-wrap">
+  <div class="lh">
+    <div>
+      <h1>Leads</h1>
+      <p class="lh-scan" id="scan-line">Loading…</p>
+    </div>
+    <button class="btn-sm tools-btn" id="tools-btn" onclick="toggleTools()" aria-haspopup="true" aria-expanded="false">Tools ▾</button>
+    <div class="tools-menu" id="tools-menu" role="menu">
+      <button class="tm-item" role="menuitem" onclick="closeTools();openTemplatesModal()">📋 Outreach templates</button>
+      <button class="tm-item" role="menuitem" onclick="closeTools();exportToCSV()">📎 Export CSV<span class="tm-sub">Everything matching the current filters</span></button>
+      <button class="tm-item" role="menuitem" id="hs-sync-btn" onclick="syncAllToHubSpot(this)">⇪ Sync all to HubSpot</button>
+      <button class="tm-item" role="menuitem" onclick="closeTools();openScrapeModal()">🔍 Scrape map venues (OSM)<span class="tm-sub">May return 0 — the map server often blocks us</span></button>
+      <button class="tm-item" role="menuitem" id="tm-email" onclick="emailToolClick()">✉️ Email status<span class="tm-sub" id="tm-email-sub">Checking…</span></button>
+    </div>
+  </div>
+
+  <div class="seg" role="tablist">
+    <button class="seg-btn active" id="seg-leads" role="tab" onclick="setView('leads')">Leads</button>
+    <button class="seg-btn" id="seg-drafts" role="tab" onclick="setView('drafts')">Event drafts <span class="seg-badge" id="drafts-badge" style="display:none"></span></button>
+  </div>
+
+  <!-- Leads view -->
+  <section id="view-leads">
+    <div class="st-tabs" id="st-tabs"></div>
+    <div class="chips" id="type-chips"></div>
+    <div class="filters">
+      <input type="search" id="srch" class="search-inp" placeholder="🔍 Search name, city, email…" oninput="schedSearch()" autocomplete="off"/>
+      <select id="flt-source" class="filter-select" onchange="onFilter()" aria-label="Source">
+        <option value="all">All sources</option>
+        <option value="instagram">Instagram</option>
+        <option value="tiktok">TikTok</option>
+        <option value="osm">Map (OSM)</option>
+        <option value="google">Google</option>
+        <option value="manual">Manual</option>
+      </select>
+      <select id="flt-sort" class="filter-select" onchange="onFilter()" aria-label="Sort">
+        <option value="best">Best match</option>
+        <option value="upcoming">Upcoming events</option>
+        <option value="newest">Newest</option>
+        <option value="followers">Most followers</option>
+      </select>
+      <button class="tgl" id="flt-contact" aria-pressed="false" onclick="toggleContactFilter()">Has email/phone</button>
+      <button class="tgl" id="sel-mode-btn" aria-pressed="false" onclick="toggleSelectMode()">Select</button>
+    </div>
+    <div class="lead-list" id="lead-list"><div class="list-msg">Loading…</div></div>
+    <button class="btn-sm more-btn" id="more-btn" style="display:none" onclick="loadMore()">Load more</button>
+  </section>
+
+  <!-- Event drafts view -->
+  <section id="view-drafts" style="display:none">
+    <div class="dr-bar">
+      <div class="seg" id="dr-filter">
+        <button class="seg-btn active" data-st="pending" onclick="setDraftFilter('pending')">Pending</button>
+        <button class="seg-btn" data-st="approved" onclick="setDraftFilter('approved')">Posted</button>
+        <button class="seg-btn" data-st="rejected" onclick="setDraftFilter('rejected')">Rejected</button>
+      </div>
+      <button class="btn-primary" style="min-height:44px" onclick="openDraftForm(null)">+ Add event draft</button>
+    </div>
+    <div class="lead-list" id="dr-list"><div class="list-msg">Loading…</div></div>
+  </section>
+</div>
+
+<!-- Lead detail modal -->
+<div class="modal-ov" id="lead-modal" onclick="if(event.target===this)closeModal('lead-modal')">
+  <div class="modal">
+    <div class="modal-hdr">
+      <span class="modal-title" id="modal-title">Lead</span>
+      <button class="modal-close" onclick="closeModal('lead-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="tabs">
+        <button class="tab-btn active" onclick="showTab('details')">Details</button>
+        <button class="tab-btn" onclick="showTab('notes')">Notes</button>
+        <button class="tab-btn" onclick="showTab('activity')">Activity</button>
+        <button class="tab-btn" onclick="showTab('followups')">Follow-ups</button>
+      </div>
+      <div class="tab-pane active" id="tab-details"></div>
+      <div class="tab-pane" id="tab-notes"></div>
+      <div class="tab-pane" id="tab-activity"><div class="act-empty">Loading…</div></div>
+      <div class="tab-pane" id="tab-followups"><div class="act-empty">Loading…</div></div>
+    </div>
+    <div class="modal-ftr">
+      <button class="btn-sm ftr-close" onclick="closeModal('lead-modal')">Close</button>
+      <button class="btn-sm" onclick="openTemplatesModal()">📋 Templates</button>
+      <button class="btn-sm" id="hs-push-btn" onclick="pushToHubSpot(_activeLead.id,this)">⇪ HubSpot</button>
+      <button class="btn-sm" onclick="openDraftForm(_activeLead)">+ Event draft</button>
+      <button class="btn-sm" id="claim-link-btn" onclick="sendClaimLink()" style="display:none">🔗 Claim Link</button>
+      <button class="btn-primary" onclick="openEmailForActive()">✉️ Send Email</button>
+      <button class="btn-primary" style="background:linear-gradient(135deg,#25D366,#128C7E)" onclick="openWaForActive()">💬 WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bulk / Single Email modal -->
+<div class="modal-ov" id="email-modal" onclick="if(event.target===this)closeModal('email-modal')">
+  <div class="modal" style="max-width:620px">
+    <!-- branded gradient header -->
+    <div style="background:linear-gradient(135deg,#B026FF 0%,#FF5C00 100%);border-radius:20px 20px 0 0;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0">
+      <div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:1.15rem;letter-spacing:.05em;color:#fff" id="email-modal-title">📧 Send Email</div>
+        <div style="font-size:.65rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.7);margin-top:2px">Pulsefy Lead Outreach</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('email-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="dl-label" style="margin-bottom:6px">Recipients</div>
+      <div id="email-recipients" style="font-size:.8rem;color:var(--mu2);margin-bottom:14px;max-height:80px;overflow-y:auto"></div>
+      <div class="dl-label" style="margin-bottom:6px">Template</div>
+      <div class="tpl-btns" id="tpl-btns"></div>
+      <div class="merge-hint" id="email-hint"></div>
+      <div class="dl-label" style="margin-bottom:6px">Subject</div>
+      <input type="text" id="email-subject" class="email-subject-inp" placeholder="Subject"/>
+      <div class="dl-label" style="margin-bottom:6px">Message</div>
+      <textarea id="email-body" class="txt-area" style="min-height:180px" placeholder="Write your message…"></textarea>
+      <div style="margin-top:10px">
+        <button class="btn-sm" onclick="saveTplModal()">💾 Save as template</button>
+      </div>
+    </div>
+    <div class="modal-ftr">
+      <button class="btn-sm" onclick="closeModal('email-modal')">Cancel</button>
+      <button class="btn-primary" onclick="sendEmail()">Send ✉️</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bulk WhatsApp modal -->
+<div class="modal-ov" id="wa-modal" onclick="if(event.target===this)closeModal('wa-modal')">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-hdr">
+      <span class="modal-title">💬 WhatsApp Outreach</span>
+      <button class="modal-close" onclick="closeModal('wa-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="dl-label" style="margin-bottom:6px">Template</div>
+      <div class="tpl-btns" id="wa-tpl-btns"></div>
+      <div class="dl-label" style="margin-bottom:8px">Message</div>
+      <textarea id="wa-msg" class="txt-area" rows="8"></textarea>
+      <div class="merge-hint" id="wa-hint"></div>
+      <div class="wa-list" id="wa-list"></div>
+    </div>
+    <div class="modal-ftr"><button class="btn-sm" onclick="closeModal('wa-modal')">Close</button></div>
+  </div>
+</div>
+
+<!-- Templates modal -->
+<div class="modal-ov" id="tpl-modal" onclick="if(event.target===this)closeModal('tpl-modal')">
+  <div class="modal" style="max-width:920px;max-height:90vh">
+    <div style="background:linear-gradient(135deg,#B026FF 0%,#FF5C00 100%);border-radius:20px 20px 0 0;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0">
+      <div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:1.15rem;letter-spacing:.05em;color:#fff">📋 Outreach Templates</div>
+        <div style="font-size:.65rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.7);margin-top:2px">Click Copy → paste anywhere (WhatsApp, email, DM)</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('tpl-modal')">✕</button>
+    </div>
+    <div style="padding:12px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap">
+      <span style="font-size:.72rem;color:var(--mu2);font-family:'Syne',sans-serif">Placeholders replaced automatically when opened from a lead card:</span>
+      <code style="font-size:.68rem;color:var(--or);background:rgba(255,92,0,.08);padding:2px 8px;border-radius:6px">{{name}}</code>
+      <code style="font-size:.68rem;color:var(--or);background:rgba(255,92,0,.08);padding:2px 8px;border-radius:6px">{{city}}</code>
+    </div>
+    <div id="tpl-autofill-banner" style="display:none;padding:9px 20px;background:rgba(198,255,74,.07);border-bottom:1px solid rgba(198,255,74,.2);font-family:'Syne',sans-serif;font-size:.73rem;font-weight:700;color:#C6FF4A;gap:8px;align-items:center"></div>
+    <div class="tpl-panel-grid" id="tpl-panel-grid"></div>
+  </div>
+</div>
+
+<!-- Event draft preview -->
+<div class="modal-ov" id="dr-modal" onclick="if(event.target===this)closeModal('dr-modal')">
+  <div class="modal" style="max-width:500px">
+    <div id="dr-modal-img" style="height:180px;background:var(--surf);display:flex;align-items:center;justify-content:center;font-size:3rem;flex-shrink:0;border-radius:20px 20px 0 0;overflow:hidden"></div>
+    <div class="modal-body">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px">
+        <div id="dr-modal-title" style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;line-height:1.1;min-width:0;word-break:break-word"></div>
+        <span class="tag" id="dr-modal-genre" style="margin-top:6px;flex-shrink:0"></span>
+      </div>
+      <div id="dr-modal-meta" style="font-size:.8rem;color:var(--mu2);line-height:1.8;margin-bottom:10px"></div>
+      <div id="dr-modal-desc" style="font-size:.84rem;color:var(--mu2);line-height:1.6;margin-bottom:14px;white-space:pre-wrap;word-break:break-word"></div>
+      <div style="background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:14px;font-size:.8rem;line-height:1.7;word-break:break-word">
+        <div class="dl-label">Lead / organiser</div>
+        <div id="dr-modal-lead"></div>
+      </div>
+      <div id="dr-modal-src" style="margin-bottom:14px;font-size:.8rem"></div>
+      <div id="dr-modal-actions">
+        <textarea id="dr-modal-note" class="txt-area" rows="2" placeholder="Note (optional)…"></textarea>
+        <div style="display:flex;gap:8px">
+          <button class="ls go" style="flex:2;color:#000;background:linear-gradient(135deg,#00e5ff,#00b8cc);border:none" onclick="decideDraft('approve',this)">✅ Post to Pulsefy</button>
+          <button class="ls" style="color:var(--pk);border-color:rgba(255,45,120,.4)" onclick="decideDraft('reject',this)">✕ Reject</button>
+        </div>
+      </div>
+      <div id="dr-modal-done" style="font-size:.8rem;color:var(--mu2)"></div>
+    </div>
+    <div class="modal-ftr"><button class="btn-sm" onclick="closeModal('dr-modal')">Close</button></div>
+  </div>
+</div>
+
+<!-- Add event draft -->
+<div class="modal-ov" id="df-modal" onclick="if(event.target===this)closeModal('df-modal')">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-hdr">
+      <span class="modal-title">Add event draft</span>
+      <button class="modal-close" onclick="closeModal('df-modal')" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="dl-label" style="margin-bottom:6px">Lead *</div>
+      <div class="picked" id="df-picked" style="display:none"><span id="df-picked-name"></span><button class="btn-sm" onclick="pickDraftLead(null)">Change</button></div>
+      <div id="df-pick-wrap">
+        <input class="inp" id="df-lead-q" type="search" placeholder="Search leads by name or city…" oninput="schedLeadPick()" autocomplete="off"/>
+        <div class="pick-list" id="df-pick-list"></div>
+      </div>
+      <input class="inp" id="df-title" placeholder="Event title *" maxlength="120"/>
+      <textarea class="inp" id="df-desc" placeholder="Description" rows="3"></textarea>
+      <div class="inp-row">
+        <input class="inp" id="df-date" type="date" aria-label="Date"/>
+        <input class="inp" id="df-time" type="time" aria-label="Time"/>
+      </div>
+      <input class="inp" id="df-venue" placeholder="Venue name"/>
+      <input class="inp" id="df-city" placeholder="City"/>
+      <select class="inp" id="df-genre" aria-label="Genre">
+        <option value="nightlife">Nightlife</option><option value="amapiano">Amapiano</option>
+        <option value="gqom">Gqom</option><option value="house">House</option>
+        <option value="afrobeats">Afrobeats</option><option value="gospel">Gospel</option>
+        <option value="comedy">Comedy</option><option value="jazz">Jazz</option>
+        <option value="kwaito">Kwaito</option><option value="festival">Festival</option>
+        <option value="hiphop">Hip Hop</option><option value="rnb">R&amp;B</option>
+        <option value="outdoor">Outdoor</option><option value="wellness">Wellness</option>
+        <option value="theatre">Theatre</option><option value="food">Food</option>
+      </select>
+      <div class="inp-row">
+        <label style="display:flex;align-items:center;gap:8px;font-size:.84rem;color:var(--mu2);min-height:44px;margin-bottom:10px"><input type="checkbox" id="df-free" style="width:20px;height:20px" onchange="document.getElementById('df-price').style.display=this.checked?'none':''"/> Free event</label>
+        <input class="inp" id="df-price" type="number" placeholder="Min price (R)" min="0" inputmode="numeric"/>
+      </div>
+      <button type="button" class="btn-sm" style="width:100%;min-height:44px;margin-bottom:10px" onclick="document.getElementById('df-img-file').click()" id="df-img-btn">📷 Choose image</button>
+      <input type="file" id="df-img-file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="pickDraftImage(this)"/>
+      <img id="df-img-thumb" alt="" style="display:none;width:100%;max-height:120px;object-fit:cover;border-radius:10px;margin-bottom:10px"/>
+      <input class="inp" id="df-src" placeholder="Source URL (Instagram post, website…)" inputmode="url"/>
+      <input class="inp" id="df-org" placeholder="Organiser name"/>
+    </div>
+    <div class="modal-ftr">
+      <button class="btn-sm" onclick="closeModal('df-modal')">Cancel</button>
+      <button class="btn-primary" id="df-save" onclick="submitDraft()">Save draft</button>
+    </div>
+  </div>
+</div>
+
+<!-- Auth gate -->
+<div class="auth-gate" id="auth-gate">
+  <div class="auth-card">
+    <div class="auth-logo"><span class="dot"></span>PULSEFY</div>
+    <div class="auth-sub">Admin Access</div>
+    <div class="auth-title">Sign In</div>
+    <div class="auth-desc">Lead CRM is restricted to authorised team members.</div>
+    <div class="auth-err" id="auth-err"></div>
+    <button class="google-btn" onclick="signInWithGoogle()">
+      <svg class="google-icon" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      Continue with Google
+    </button>
+    <div class="or-divider">or</div>
+    <label class="auth-lbl">Email</label>
+    <input id="auth-email" class="auth-inp" type="email" placeholder="you@example.com" autocomplete="email"/>
+    <label class="auth-lbl">Password</label>
+    <div class="pw-wrap">
+      <input id="auth-pw" class="auth-inp" type="password" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')doSignIn()"/>
+      <button class="pw-eye" type="button" onclick="togglePw()">SHOW</button>
+    </div>
+    <button class="auth-btn" id="auth-btn" onclick="doSignIn()">Sign In →</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '/api';
+const SUPA_URL = 'https://cjzewfvtdayjgjdpdmln.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
+const sbAuth = supabase.createClient(SUPA_URL, SUPA_KEY);
+
+const ST_KEYS  = ['new','contacted','converted','ignored'];
+const ST_LABEL = { new:'To contact', contacted:'Contacted', converted:'Signed up', ignored:'Not a fit' };
+const TYPES = [
+  { key:'all',     label:'All',         cats:null },
+  { key:'org',     label:'Organisers',  cats:['event_organizer','organizer'] },
+  { key:'event',   label:'Event posts', cats:['event'] },
+  { key:'food',    label:'Food places', cats:['food'] },
+  { key:'creator', label:'Creators',    cats:['creator'] },
+  { key:'venue',   label:'Venues',      cats:['venue','business','club','bar','bnb','hotel','shisanyama'] },
+];
+const CAT_LABEL = { event_organizer:'Organiser', organizer:'Organiser', event:'Event post', food:'Food place', creator:'Creator', venue:'Venue', business:'Business', club:'Club', bar:'Bar', bnb:'B&B', hotel:'Hotel', shisanyama:'Shisanyama' };
+const PAGE_LIMIT = 30;
+const UI_KEY = 'pf_leads_ui';
+// Remembered view / tab / filters (search is not remembered).
+let _ui = { view:'leads', status:'new', type:'all', source:'all', sort:'best', contact:false, drafts:'pending' };
+try { Object.assign(_ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch {}
+if (!ST_KEYS.includes(_ui.status)) _ui.status = 'new';
+if (!TYPES.some(t => t.key === _ui.type)) _ui.type = 'all';
+if (!['pending','approved','rejected'].includes(_ui.drafts)) _ui.drafts = 'pending';
+function saveUi() { try { localStorage.setItem(UI_KEY, JSON.stringify(_ui)); } catch {} }
+
+let _cache = {};        // id → lead
+let _selected = new Set();
+let _sendIds = [];      // leads the email / WhatsApp modal is for
+let _activeLead = null;
+let _templates = [];
+let _searchTimer = null;
+let _total = 0, _reqSeq = 0;
+let _byStatus = null, _byCat = null;
+let _selectMode = false;
+
+function getToken() { return localStorage.getItem('p_token') || sessionStorage.getItem('p_token') || ''; }
+function authHeaders() {
+  const t = getToken();
+  return t ? { 'Content-Type':'application/json', 'Authorization':`Bearer ${t}` }
+           : { 'Content-Type':'application/json' };
+}
+async function safeJson(r) { try { const t = await r.text(); return t ? JSON.parse(t) : {}; } catch { return {}; } }
+
+// ── Auth ─────────────────────────────────────────────────────────────────────
+function togglePw() {
+  const i = document.getElementById('auth-pw'); const b = document.querySelector('.pw-eye');
+  i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'SHOW' : 'HIDE';
+}
+async function doSignIn() {
+  const email = document.getElementById('auth-email').value.trim();
+  const pw    = document.getElementById('auth-pw').value;
+  const err   = document.getElementById('auth-err'); const btn = document.getElementById('auth-btn');
+  err.className = 'auth-err';
+  if (!email || !pw) { err.textContent = 'Email and password required.'; err.className = 'auth-err show'; return; }
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    const { data, error } = await sbAuth.auth.signInWithPassword({ email, password: pw });
+    if (error || !data.session) { err.textContent = error?.message || 'Sign in failed.'; err.className = 'auth-err show'; btn.disabled = false; btn.textContent = 'Sign In →'; return; }
+    localStorage.setItem('p_token', data.session.access_token);
+    document.getElementById('auth-gate').style.display = 'none';
+    init();
+  } catch(e) { err.textContent = 'Network error.'; err.className = 'auth-err show'; btn.disabled = false; btn.textContent = 'Sign In →'; }
+}
+async function signInWithGoogle() {
+  const { error } = await sbAuth.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: window.location.origin+'/leads' }});
+  if (error) { const e=document.getElementById('auth-err'); e.textContent=error.message; e.className='auth-err show'; }
+}
+async function checkAuth() {
+  const { data: { session } } = await sbAuth.auth.getSession();
+  if (session?.access_token) {
+    localStorage.setItem('p_token', session.access_token);
+    document.getElementById('auth-gate').style.display = 'none';
+    init();
+  } else {
+    localStorage.removeItem('p_token'); sessionStorage.removeItem('p_token');
+  }
+}
+// Keep the stored API token fresh: Supabase refreshes the session every hour.
+sbAuth.auth.onAuthStateChange((event, session) => {
+  if (session?.access_token) localStorage.setItem('p_token', session.access_token);
+  else if (event === 'SIGNED_OUT') { localStorage.removeItem('p_token'); sessionStorage.removeItem('p_token'); }
+});
+async function switchAccount() {
+  try { await sbAuth.auth.signOut(); } catch {}
+  localStorage.removeItem('p_token'); sessionStorage.removeItem('p_token');
+  document.getElementById('auth-gate').style.display = '';
+}
+checkAuth();
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+let _inited = false;
+async function init() {
+  if (_inited) return; _inited = true;
+  syncControls();
+  renderStatusTabs(); renderTypeChips();
+  reloadList();
+  setView(_ui.view);
+  checkEmailStatus();
+  loadDraftsBadge();
+  await loadTemplates();
+}
+
+// ── Tools menu ───────────────────────────────────────────────────────────────
+function toggleTools() {
+  const m = document.getElementById('tools-menu');
+  const open = !m.classList.contains('open');
+  m.classList.toggle('open', open);
+  document.getElementById('tools-btn').setAttribute('aria-expanded', String(open));
+}
+function closeTools() {
+  document.getElementById('tools-menu').classList.remove('open');
+  document.getElementById('tools-btn').setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('click', e => { if (!e.target.closest('#tools-menu,#tools-btn')) closeTools(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTools(); });
+
+let _emailOk = null;
+async function checkEmailStatus() {
+  const banner = document.getElementById('email-status-banner');
+  const sub = document.getElementById('tm-email-sub');
+  sub.textContent = 'Checking…';
+  try {
+    const r = await fetch(`${API}/admin/email-status`, { headers: authHeaders() });
+    if (!r.ok) { sub.textContent = 'Could not check — tap to retry'; return; }
+    const { configured, provider, from } = await safeJson(r);
+    _emailOk = !!configured;
+    if (configured) {
+      banner.style.display = 'none';
+      sub.textContent = `Active · ${provider === 'resend' ? 'Resend' : 'SMTP'} · from ${from || 'unknown'} — tap to send a test`;
+    } else {
+      sub.textContent = 'Not set up — bulk email is off';
+      banner.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 16px;background:rgba(255,45,120,.07);border-bottom:1px solid rgba(255,45,120,.2);font-family:\'Syne\',sans-serif;font-size:.75rem;font-weight:700;color:#FF2D78';
+      banner.innerHTML = `<span>⚠️ Email not configured</span><span style="font-weight:400;color:rgba(255,45,120,.7)">Add RESEND_API_KEY to Vercel env vars — bulk email is disabled until then.</span>`;
+    }
+  } catch(e) { sub.textContent = 'Could not check — tap to retry'; }
+}
+function emailToolClick() {
+  if (_emailOk) { closeTools(); sendTestEmail(); }
+  else checkEmailStatus();
+}
+async function sendTestEmail() {
+  toast('Sending a test email…');
+  const r = await fetch(`${API}/admin/test-email`, { method: 'POST', headers: authHeaders() });
+  const j = await safeJson(r);
+  toast(r.ok ? `✅ Test email sent to ${j.to}` : `❌ ${j.error || 'Send failed'}`, r.ok);
+}
+
+// ── Last scan line ───────────────────────────────────────────────────────────
+const SA_TZ = 'Africa/Johannesburg';
+function nextScanLabel() {
+  // The weekly scrape runs Monday 05:00 UTC = 07:00 SAST.
+  const now = new Date(), n = new Date(now);
+  n.setUTCHours(5, 0, 0, 0);
+  n.setUTCDate(n.getUTCDate() + (8 - n.getUTCDay()) % 7);
+  if (n <= now) n.setUTCDate(n.getUTCDate() + 7);
+  const sameDay = n.toLocaleDateString('en-ZA', { timeZone: SA_TZ }) === now.toLocaleDateString('en-ZA', { timeZone: SA_TZ });
+  return (sameDay ? 'today' : 'Monday') + ' 07:00';
+}
+function renderScanLine(j) {
+  const el = document.getElementById('scan-line');
+  const next = nextScanLabel();
+  const ls = j && j.last_scan;
+  if (ls && ls.at) {
+    const day = new Date(ls.at).toLocaleDateString('en-GB', { timeZone: SA_TZ, day: 'numeric', month: 'short' });
+    el.textContent = `Last Instagram/TikTok scan: ${day} · ${ls.count || 0} leads · next scan ${next}`;
+  } else if (j && 'last_scan' in j) {
+    el.textContent = `No Instagram/TikTok scan yet · next scan ${next}`;
+  } else {
+    el.textContent = `Next Instagram/TikTok scan ${next}`;
+  }
+}
+
+// ── Templates ─────────────────────────────────────────────────────────────────
+async function loadTemplates() {
+  const r = await fetch(`${API}/admin/email-templates`, { headers: authHeaders() });
+  if (r.ok) { const j = await safeJson(r); _templates = j.templates || []; }
+}
+
+// ── Leads list ───────────────────────────────────────────────────────────────
+function syncControls() {
+  const src = document.getElementById('flt-source'), sort = document.getElementById('flt-sort');
+  src.value = _ui.source;  if (src.value !== _ui.source) { _ui.source = 'all'; src.value = 'all'; }
+  sort.value = _ui.sort;   if (sort.value !== _ui.sort) { _ui.sort = 'best'; sort.value = 'best'; }
+  _ui.contact = !!_ui.contact;
+  document.getElementById('flt-contact').setAttribute('aria-pressed', String(_ui.contact));
+}
+function onFilter() {
+  _ui.source = document.getElementById('flt-source').value;
+  _ui.sort   = document.getElementById('flt-sort').value;
+  saveUi(); reloadList();
+}
+function toggleContactFilter() {
+  _ui.contact = !_ui.contact; saveUi();
+  document.getElementById('flt-contact').setAttribute('aria-pressed', String(_ui.contact));
+  reloadList();
+}
+function setStatusTab(s) { if (!ST_KEYS.includes(s)) return; _ui.status = s; saveUi(); renderStatusTabs(); reloadList(); }
+function setType(t) { if (!TYPES.some(x => x.key === t)) return; _ui.type = t; saveUi(); renderTypeChips(); reloadList(); }
+function clearFilters() {
+  Object.assign(_ui, { type:'all', source:'all', sort:'best', contact:false }); saveUi();
+  document.getElementById('srch').value = '';
+  syncControls(); renderTypeChips(); reloadList();
+}
+function schedSearch() {
+  clearTimeout(_searchTimer);
+  _searchTimer = setTimeout(reloadList, 420);
+}
+
+function leadParams(page, limit) {
+  const p = new URLSearchParams({ status: _ui.status, sort: _ui.sort, page: String(page), limit: String(limit) });
+  const t = TYPES.find(x => x.key === _ui.type);
+  if (t && t.cats) p.set('category', t.cats.join(','));
+  if (_ui.source !== 'all') p.set('source', _ui.source);
+  const q = document.getElementById('srch').value.trim();
+  if (q) p.set('search', q);
+  if (_ui.contact) p.set('has_contact', '1');
+  return p;
+}
+
+function shownCount() { return document.querySelectorAll('#lead-list .lc').length; }
+function reloadList() {
+  clearSelection();
+  document.getElementById('lead-list').innerHTML = '<div class="list-msg">Loading…</div>';
+  document.getElementById('more-btn').style.display = 'none';
+  loadPage(true);
+}
+function loadMore() { loadPage(false); }
+
+async function loadPage(replace) {
+  const seq = ++_reqSeq;
+  const list = document.getElementById('lead-list');
+  const more = document.getElementById('more-btn');
+  // Cards moved to another status shift the server's offsets, so ask for the page that
+  // contains the next unseen row and drop the ones already on screen.
+  const page = replace ? 1 : Math.floor(shownCount() / PAGE_LIMIT) + 1;
+  if (!replace) { more.disabled = true; more.textContent = 'Loading…'; }
+  let r = null, j = {};
+  try { r = await fetch(`${API}/leads?${leadParams(page, PAGE_LIMIT)}`, { headers: authHeaders() }); j = await safeJson(r); } catch {}
+  if (seq !== _reqSeq) return;
+  more.disabled = false;
+  if (!r || !r.ok) {
+    if (r && (r.status === 401 || r.status === 403)) {
+      list.innerHTML = adminOnlyHtml(); more.style.display = 'none';
+      document.getElementById('scan-line').textContent = '';
+      return;
+    }
+    if (replace) list.innerHTML = `<div class="list-msg"><b>Couldn't load leads</b>${escH(j.error || 'Check your connection and try again.')}<br><button class="btn-sm" data-act="retry">Try again</button></div>`;
+    else { more.textContent = 'Load more'; toast('Could not load more', false); }
+    return;
+  }
+  const leads = j.leads || [];
+  leads.forEach(l => { _cache[l.id] = l; });
+  _total = j.total || 0;
+  if (j.by_status || j.stats) _byStatus = Object.assign({}, j.by_status || j.stats);
+  if (j.by_category) _byCat = Object.assign({}, j.by_category);
+  if (replace) {
+    list.innerHTML = leads.map(cardHtml).join('') || emptyHtml();
+    renderScanLine(j);
+  } else {
+    const have = new Set([...list.querySelectorAll('.lc')].map(e => e.dataset.id));
+    list.insertAdjacentHTML('beforeend', leads.filter(l => !have.has(String(l.id))).map(cardHtml).join(''));
+  }
+  renderStatusTabs(); renderTypeChips(); updateMore();
+}
+function updateMore() {
+  const more = document.getElementById('more-btn');
+  const left = Math.max(0, _total - shownCount());
+  more.style.display = left > 0 && shownCount() > 0 ? '' : 'none';
+  more.textContent = `Load more (${left} left)`;
+}
+
+function renderStatusTabs() {
+  document.getElementById('st-tabs').innerHTML = ST_KEYS.map(s => {
+    const on = _ui.status === s;
+    const n = _byStatus ? (_byStatus[s] || 0) : '–';
+    return `<button class="st-tab${on ? ' active' : ''}" data-st="${s}" role="tab" aria-selected="${on}"><span class="n">${n}</span><span class="l">${ST_LABEL[s]}</span></button>`;
+  }).join('');
+}
+function typeCount(t) {
+  if (!_byCat) return null;
+  return Object.entries(_byCat).reduce((n, [k, v]) => n + ((!t.cats || t.cats.includes(k)) ? (+v || 0) : 0), 0);
+}
+function renderTypeChips() {
+  document.getElementById('type-chips').innerHTML = TYPES.map(t => {
+    const c = typeCount(t);
+    return `<button class="chip${_ui.type === t.key ? ' active' : ''}" data-type="${t.key}">${t.label}${c === null ? '' : `<span class="c">${c}</span>`}</button>`;
+  }).join('');
+}
+
+function emptyHtml() {
+  const filtered = _ui.type !== 'all' || _ui.source !== 'all' || _ui.contact || _ui.sort === 'upcoming' || document.getElementById('srch').value.trim();
+  if (filtered) {
+    const why = _ui.sort === 'upcoming' ? '“Upcoming events” only shows leads with an event date from today on.' : 'Try another type or source.';
+    return `<div class="list-msg"><b>No leads match these filters</b>${why}<br><button class="btn-sm" data-act="clear-filters">Clear filters</button></div>`;
+  }
+  const msg = {
+    new:       ['Nobody left to contact', 'New Instagram and TikTok leads arrive every Monday morning.'],
+    contacted: ['No one contacted yet', 'After you message a lead, tap “✓ Contacted” and it moves here.'],
+    converted: ['No sign-ups yet', 'When a lead creates a Pulsefy account, tap “Signed up” on it.'],
+    ignored:   ['Nothing marked “Not a fit”', 'Leads you skip land here, in case you change your mind.'],
+  }[_ui.status];
+  return `<div class="list-msg"><b>${msg[0]}</b>${msg[1]}</div>`;
+}
+function adminOnlyHtml() {
+  return `<div class="list-msg"><b>This page is for Pulsefy admins</b>The account you're signed in with doesn't have admin access.<br><button class="btn-sm" data-act="switch-account">Sign in with another account</button></div>`;
+}
+
+function srcClass(src) {
+  const m = { facebook:'src-fb', instagram:'src-ig', tiktok:'src-tt', osm:'src-osm', google:'src-google', manual:'src-manual' };
+  return m[src] || 'src-manual';
+}
+function srcLabel(src) {
+  const m = { facebook:'FB', instagram:'IG', tiktok:'TikTok', osm:'Map', google:'Google', manual:'Manual' };
+  return m[src] || escH(src || '?');
+}
+function fmtNum(n) { return n >= 1000 ? (n/1000).toFixed(1)+'k' : String(n); }
+
+const WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MO = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fmtEvDate(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`;
+}
+function sastToday() { return new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); }
+// Post text = the part of the description after "Post: " (the bio comes first, if any).
+function postText(desc) {
+  const s = String(desc || '');
+  const k = s.indexOf('\n\nPost: ');
+  return (k >= 0 ? s.slice(k + 8) : s.startsWith('Post: ') ? s.slice(6) : s).replace(/\s+/g, ' ').trim();
+}
+function cleanHandle(h) {
+  return String(h || '').trim().replace(/^https?:\/\/(www\.)?(instagram|tiktok)\.com\/@?/i, '').replace(/[/?#].*$/, '').replace(/^@/, '');
+}
+function profileUrl(l) {
+  const ig = cleanHandle(l.instagram), tt = cleanHandle(l.tiktok);
+  if (tt && (l.source === 'tiktok' || !ig)) return `https://www.tiktok.com/@${encodeURIComponent(tt)}`;
+  if (ig) return `https://www.instagram.com/${encodeURIComponent(ig)}/`;
+  return '';
+}
+// wa.me needs the international number: 082… → 2782…
+function waPhone(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.length === 10 && d.startsWith('0')) d = '27' + d.slice(1);
+  return d.length >= 9 ? d : '';
+}
+function waHref(l, text) {
+  return `https://wa.me/${waPhone(l.phone)}?text=${encodeURIComponent(fillTpl(text, l))}`;
+}
+function safeUrl(u) { const s = String(u || '').trim(); return /^https?:\/\//i.test(s) ? s : ''; }
+
+function cardHtml(l) {
+  const post = /^https:\/\//i.test(l.post_url || '') ? l.post_url : '';
+  const prof = profileUrl(l);
+  const hasScore = l.score !== null && l.score !== undefined && l.score !== '' && isFinite(l.score);
+  const score = hasScore ? Math.round(+l.score) : null;
+  const meta = [];
+  if (l.follower_count) meta.push(`<span>👥 ${fmtNum(+l.follower_count)}</span>`);
+  const ev = fmtEvDate(l.event_date);
+  if (ev) {
+    const past = String(l.event_date).slice(0, 10) < sastToday();
+    meta.push(`<span${past ? ' class="past" title="This event date has passed"' : ''}>📅 ${ev}</span>`);
+  }
+  if (l.city || l.province) meta.push(`<span>📍 ${escH(l.city || l.province)}</span>`);
+  const snip = postText(l.description);
+  const acts = [];
+  if (post) acts.push(`<a class="la" href="${escH(post)}" target="_blank" rel="noopener">↗ Open post</a>`);
+  if (prof) acts.push(`<a class="la" href="${escH(prof)}" target="_blank" rel="noopener" title="Open their profile to send a DM">👤 Profile</a>`);
+  if (waPhone(l.phone)) acts.push(`<button class="la wa" data-act="wa">💬 WhatsApp</button>`);
+  if (l.email) acts.push(`<button class="la" data-act="email">✉️ Email</button>`);
+  const st = ST_KEYS.includes(l.status) ? l.status : _ui.status;
+  const mv = (to, label, go) => `<button class="ls${go ? ' go' : ''}" data-act="move" data-to="${to}">${label}</button>`;
+  const stBtns = st === 'new' ? mv('contacted', '✓ Contacted', 1) + mv('ignored', 'Not a fit')
+               : st === 'contacted' ? mv('converted', '✓ Signed up', 1) + mv('ignored', 'Not a fit')
+               : mv('new', '↩ Move back to To contact');
+  return `<article class="lc" data-id="${escH(l.id)}">
+    <div class="lc-main" data-act="open">
+      <label class="lc-check" data-act="check"><input type="checkbox" data-act="check" aria-label="Select ${escH(l.name)}"/></label>
+      <div class="lc-info">
+        <div class="lc-top">
+          <div class="lc-name" title="${escH(l.name)}">${escH(l.name || 'Unnamed')}</div>
+          ${score === null ? '' : `<span class="lc-score${score >= 70 ? ' hi' : score >= 40 ? ' mid' : ''}" title="Match score out of 100">${score}<small>/100</small></span>`}
+        </div>
+        <div class="lc-tags">${l.category ? `<span class="tag">${escH(CAT_LABEL[l.category] || l.category)}</span>` : ''}<span class="kb-src ${srcClass(l.source)}">${srcLabel(l.source)}</span></div>
+        ${meta.length ? `<div class="lc-meta">${meta.join('')}</div>` : ''}
+        ${snip ? `<p class="lc-snip">${escH(snip)}</p>` : ''}
+      </div>
+    </div>
+    ${acts.length ? `<div class="lc-acts">${acts.join('')}</div>` : ''}
+    <div class="lc-st">${stBtns}</div>
+  </article>`;
+}
+
+// One click handler for the list: data-act says what was tapped.
+document.getElementById('lead-list').addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act;
+  if (act === 'clear-filters') return clearFilters();
+  if (act === 'switch-account') return switchAccount();
+  if (act === 'retry') return reloadList();
+  const card = a.closest('.lc'); if (!card) return;
+  const id = card.dataset.id;
+  if (act === 'check') return;                       // the checkbox's change event handles it
+  if (act === 'open') {
+    if (_selectMode) { const cb = card.querySelector('.lc-check input'); cb.checked = !cb.checked; toggleSelect(id, cb.checked); }
+    else openLead(id);
+    return;
+  }
+  if (act === 'wa') return waLead(id);
+  if (act === 'email') return emailLead(id);
+  if (act === 'move') return setLeadStatus(id, a.dataset.to, a);
+});
+document.getElementById('lead-list').addEventListener('change', e => {
+  if (e.target.matches('.lc-check input')) toggleSelect(e.target.closest('.lc').dataset.id, e.target.checked);
+});
+document.getElementById('st-tabs').addEventListener('click', e => { const b = e.target.closest('.st-tab'); if (b) setStatusTab(b.dataset.st); });
+document.getElementById('type-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) setType(b.dataset.type); });
+
+// ── Status changes ───────────────────────────────────────────────────────────
+async function setLeadStatus(id, to, btn, opts = {}) {
+  const l = _cache[id]; if (!l || !ST_KEYS.includes(to)) return false;
+  const from = l.status;
+  if (from === to) return true;
+  if (btn) btn.disabled = true;
+  let r = null;
+  try { r = await fetch(`${API}/leads/${encodeURIComponent(id)}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ status: to }) }); } catch {}
+  if (!r || !r.ok) {
+    if (btn) btn.disabled = false;
+    const j = r ? await safeJson(r) : {};
+    toast('Could not update: ' + (j.error || 'network error'), false);
+    return false;
+  }
+  l.status = to;
+  if (_activeLead && _activeLead.id === id) _activeLead.status = to;
+  applyMove(l, from, to);
+  if (!opts.silent) toast(`${l.name ? l.name.slice(0, 28) + ' → ' : 'Moved to '}${ST_LABEL[to]}`, true,
+    opts.noUndo ? null : () => setLeadStatus(id, from, null, { noUndo: true }));
+  return true;
+}
+// Update the list and the counts after a lead changed status (no refetch).
+function applyMove(l, from, to) {
+  if (_byStatus) {
+    if (ST_KEYS.includes(from)) _byStatus[from] = Math.max(0, (_byStatus[from] || 0) - 1);
+    _byStatus[to] = (_byStatus[to] || 0) + 1;
+  }
+  if (to === _ui.status && from !== _ui.status) { reloadList(); return; }   // e.g. Undo: bring it back in place
+  if (from === _ui.status) {
+    const card = document.querySelector(`#lead-list .lc[data-id="${CSS.escape(String(l.id))}"]`);
+    if (card) {
+      card.remove();
+      _total = Math.max(0, _total - 1);
+      if (_byCat && l.category in _byCat) _byCat[l.category] = Math.max(0, _byCat[l.category] - 1);
+      if (_selected.delete(String(l.id))) updateBulkBar();
+    }
+    if (!shownCount()) { if (_total > 0) reloadList(); else document.getElementById('lead-list').innerHTML = emptyHtml(); }
+  }
+  renderStatusTabs(); renderTypeChips(); updateMore();
+}
+function changeStatusFromModal(to) {
+  if (!_activeLead) return;
+  setLeadStatus(_activeLead.id, to).then(ok => { if (!ok) renderDetails(); });
+}
+
+// ── Selection ─────────────────────────────────────────────────────────────────
+function toggleSelectMode() {
+  _selectMode = !_selectMode;
+  document.getElementById('lead-list').classList.toggle('selecting', _selectMode);
+  const b = document.getElementById('sel-mode-btn');
+  b.setAttribute('aria-pressed', String(_selectMode));
+  b.textContent = _selectMode ? 'Done' : 'Select';
+  if (!_selectMode) clearSelection();
+}
+function toggleSelect(id, checked) {
+  checked ? _selected.add(id) : _selected.delete(id);
+  document.querySelector(`.lc[data-id="${CSS.escape(id)}"]`)?.classList.toggle('selected', checked);
+  updateBulkBar();
+}
+function updateBulkBar() {
+  document.getElementById('bulk-bar').classList.toggle('show', _selected.size > 0);
+  document.getElementById('bulk-count').textContent = `${_selected.size} selected`;
+}
+function clearSelection() {
+  _selected.clear();
+  document.querySelectorAll('.lc.selected').forEach(c => c.classList.remove('selected'));
+  document.querySelectorAll('.lc-check input').forEach(c => c.checked = false);
+  updateBulkBar();
+}
+
+// ── Lead Detail Modal ─────────────────────────────────────────────────────────
+function openLead(id) {
+  const l = _cache[id]; if (!l) return;
+  _activeLead = l;
+  document.getElementById('modal-title').textContent = l.name;
+  document.getElementById('claim-link-btn').style.display = l.email ? '' : 'none';
+  const hs = document.getElementById('hs-push-btn'); hs.textContent = '⇪ HubSpot'; hs.disabled = false; hs.style.color = '';
+  showTab('details');
+  document.getElementById('lead-modal').classList.add('open');
+}
+
+function showTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.textContent.trim().toLowerCase().startsWith(name)));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-'+name));
+  if (name === 'details') renderDetails();
+  else if (name === 'notes') renderNotes();
+  else if (name === 'activity') loadActivity();
+  else if (name === 'followups') loadFollowups();
+}
+
+function renderDetails() {
+  const l = _activeLead; if (!l) return;
+  document.getElementById('tab-details').innerHTML = `
+    <div class="dl"><div class="dl-label">Status</div><div class="dl-val">
+      <select class="status-sel" onchange="changeStatusFromModal(this.value)">
+        ${ST_KEYS.map(s=>`<option value="${s}"${l.status===s?' selected':''}>${ST_LABEL[s]}</option>`).join('')}
+      </select>
+    </div></div>
+    <div class="dl"><div class="dl-label">Category</div><div class="dl-val">${escH(CAT_LABEL[l.category]||l.category||'—')}</div></div>
+    <div class="dl"><div class="dl-label">Location</div><div class="dl-val">${escH([l.city,l.province].filter(Boolean).join(', ')||'—')}</div></div>
+    <div class="dl"><div class="dl-label">Source</div><div class="dl-val"><span class="kb-src ${srcClass(l.source)}">${srcLabel(l.source)}</span></div></div>
+    ${l.email    ? `<div class="dl"><div class="dl-label">Email</div><div class="dl-val"><a href="mailto:${escH(l.email)}">${escH(l.email)}</a></div></div>` : ''}
+    ${l.phone    ? `<div class="dl"><div class="dl-label">Phone</div><div class="dl-val"><a href="tel:${escH(l.phone)}">${escH(l.phone)}</a></div></div>` : ''}
+    ${safeUrl(l.website) ? `<div class="dl"><div class="dl-label">Website</div><div class="dl-val"><a href="${escH(safeUrl(l.website))}" target="_blank" rel="noopener">${escH(l.website)}</a></div></div>` : ''}
+    ${cleanHandle(l.instagram) ? `<div class="dl"><div class="dl-label">Instagram</div><div class="dl-val"><a href="https://www.instagram.com/${encodeURIComponent(cleanHandle(l.instagram))}/" target="_blank" rel="noopener">@${escH(cleanHandle(l.instagram))}</a></div></div>` : ''}
+    ${cleanHandle(l.tiktok) ? `<div class="dl"><div class="dl-label">TikTok</div><div class="dl-val"><a href="https://www.tiktok.com/@${encodeURIComponent(cleanHandle(l.tiktok))}" target="_blank" rel="noopener">@${escH(cleanHandle(l.tiktok))}</a></div></div>` : ''}
+    ${safeUrl(l.facebook) ? `<div class="dl"><div class="dl-label">Facebook</div><div class="dl-val"><a href="${escH(safeUrl(l.facebook))}" target="_blank" rel="noopener">${escH(l.facebook)}</a></div></div>` : ''}
+    ${l.follower_count ? `<div class="dl"><div class="dl-label">Followers</div><div class="dl-val">👥 ${fmtNum(l.follower_count)}</div></div>` : ''}
+    ${l.event_date ? `<div class="dl"><div class="dl-label">Event date</div><div class="dl-val">📅 ${escH(fmtEvDate(l.event_date) || l.event_date)}</div></div>` : ''}
+    ${/^https:\/\//.test(l.post_url||'') ? `<div class="dl"><div class="dl-label">Post</div><div class="dl-val"><a href="${escH(l.post_url)}" target="_blank" rel="noopener">Open the post</a></div></div>` : ''}
+    ${l.description ? `<div class="dl"><div class="dl-label">Description</div><div class="dl-val" style="white-space:pre-wrap">${escH(l.description)}</div></div>` : ''}`;
+}
+
+function renderNotes() {
+  const l = _activeLead; if (!l) return;
+  const notes = Array.isArray(l.notes) ? l.notes : [];
+  document.getElementById('tab-notes').innerHTML = `
+    <div id="notes-list">${notes.map(n=>`<div class="note-item"><div class="note-text">${escH(n.text||n)}</div><div class="note-meta">${escH(n.date||'')}</div></div>`).join('') || '<div class="act-empty">No notes yet</div>'}</div>
+    <textarea class="txt-area" id="note-inp" placeholder="Add a note…" rows="3"></textarea>
+    <button class="btn-primary" onclick="addNote('${jsStr(l.id)}')">Add Note</button>`;
+}
+
+async function loadActivity() {
+  const l = _activeLead; if (!l) return;
+  document.getElementById('tab-activity').innerHTML = '<div class="act-empty">Loading…</div>';
+  const r = await fetch(`${API}/leads/${l.id}/activity`, { headers: authHeaders() });
+  if (!r.ok) { document.getElementById('tab-activity').innerHTML = '<div class="act-empty">Failed to load</div>'; return; }
+  const { activities } = await safeJson(r);
+  const icons = { email_sent:'✉️', whatsapp_sent:'💬', status_changed:'🔄', note_added:'📝', follow_up_scheduled:'📅', follow_up_completed:'✅', event_created:'🎉' };
+  const html = (activities||[]).map(a => `<div class="act-item">
+    <div class="act-icon">${icons[a.type]||'📌'}</div>
+    <div class="act-body"><div class="act-sum">${escH(a.summary||a.type)}</div>${a.data?.text || a.data?.body ? `<details style="margin-top:4px;font-size:.72rem;color:var(--mu)"><summary style="cursor:pointer">Full message</summary><div style="white-space:pre-wrap;margin-top:4px">${escH(a.data.text || a.data.body)}</div></details>` : ''}<div class="act-time">${fmtDate(a.created_at)}</div></div>
+  </div>`).join('');
+  document.getElementById('tab-activity').innerHTML = html || '<div class="act-empty">No activity yet</div>';
+}
+
+async function loadFollowups() {
+  const l = _activeLead; if (!l) return;
+  const r = await fetch(`${API}/leads/followups`, { headers: authHeaders() });
+  if (!r.ok) { document.getElementById('tab-followups').innerHTML = '<div class="act-empty">Failed to load</div>'; return; }
+  const { followups } = await safeJson(r);
+  const mine = (followups||[]).filter(f => f.lead_id === l.id);
+  const listHtml = mine.map(f => `<div class="fu-item" id="fu-${escH(f.id)}">
+    <div class="fu-date">📅 ${escH(f.due_date)}</div>
+    <div class="fu-note">${escH(f.note||'Follow-up')}</div>
+    <button class="fu-done" onclick="markFuDone('${jsStr(f.id)}')">Done ✓</button>
+  </div>`).join('') || '<div class="act-empty" style="margin-bottom:14px">No pending follow-ups</div>';
+
+  document.getElementById('tab-followups').innerHTML = listHtml + `
+    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+      <div class="dl-label" style="margin-bottom:6px">Schedule Follow-up</div>
+      <input type="date" id="fu-date" class="fu-due-inp" min="${new Date().toISOString().slice(0,10)}"/>
+      <textarea class="txt-area" id="fu-note" placeholder="What to follow up on…" rows="2"></textarea>
+      <button class="btn-primary" onclick="scheduleFollowup('${jsStr(l.id)}')">Schedule 📅</button>
+    </div>`;
+}
+
+async function scheduleFollowup(leadId) {
+  const due  = document.getElementById('fu-date').value;
+  const note = document.getElementById('fu-note').value.trim();
+  if (!due) { toast('Pick a date', false); return; }
+  const r = await fetch(`${API}/leads/follow-up`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ lead_id:leadId, due_date:due, note:note||null }) });
+  if (r.ok) { toast('Follow-up scheduled ✓'); loadFollowups(); }
+  else { const e=await r.text(); toast('Error: '+e, false); }
+}
+
+async function markFuDone(fuId) {
+  const r = await fetch(`${API}/leads/followups/${fuId}`, { method:'PATCH', headers:authHeaders(), body:'{}' });
+  if (r.ok) { toast('Done!'); document.getElementById('fu-'+fuId)?.remove(); }
+  else toast('Error', false);
+}
+
+async function addNote(id) {
+  const text = document.getElementById('note-inp').value.trim(); if (!text) return;
+  const l = _cache[id]; const notes = Array.isArray(l?.notes) ? [...l.notes] : [];
+  notes.push({ text, date: new Date().toLocaleDateString('en-ZA') });
+  const r = await fetch(`${API}/leads/${id}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ notes }) });
+  if (r.ok) { toast('Note added'); if (_cache[id]) { _cache[id].notes = notes; _activeLead = _cache[id]; } renderNotes(); }
+  else toast('Error', false);
+}
+
+// ── Email ─────────────────────────────────────────────────────────────────────
+function openEmailForActive() {
+  if (!_activeLead) return;
+  emailLead(_activeLead.id);
+}
+function emailLead(id) { _sendIds = [id]; openEmailModal(); }
+function openBulkEmail() {
+  _sendIds = [..._selected];
+  if (!_sendIds.length) { toast('Select some leads first', false); return; }
+  openEmailModal();
+}
+function openEmailModal() {
+  const ids = _sendIds;
+  const leads = ids.map(id => _cache[id]).filter(Boolean);
+  document.getElementById('email-modal-title').textContent = ids.length === 1 ? `📧 Email — ${leads[0]?.name||''}` : `📧 Bulk Email (${ids.length})`;
+  document.getElementById('email-recipients').innerHTML = leads.map(l => `<span style="display:inline-block;background:var(--surf);border-radius:50px;padding:2px 10px;margin:2px;font-size:.72rem">${escH(l.name)}${l.email ? '' : ' <span style="color:var(--pk)">no email</span>'}</span>`).join('');
+  const l = sendLead();
+  pickEmailTpl(tplFor(l || leads[0]));
+  document.getElementById('email-hint').textContent = fillHint(l, 'sends');
+  document.getElementById('email-modal').classList.add('open');
+}
+// The 5 outreach templates first, then any template you saved yourself.
+function renderTemplateButtons(active) {
+  const saved = _templates.filter(t => String(t.key).startsWith('custom_'));
+  document.getElementById('tpl-btns').innerHTML =
+    tplChips(OUTREACH.map(t => [t.key, t.label]).concat(saved.map(t => ['saved:' + t.key, '💾 ' + t.name])), active, 'pickEmailTpl');
+}
+function pickEmailTpl(key) {
+  let subject, body;
+  if (key.startsWith('saved:')) {
+    const t = _templates.find(x => x.key === key.slice(6)); if (!t) return;
+    subject = t.subject; body = t.body;
+  } else {
+    const t = OUTREACH.find(x => x.key === key) || OUTREACH[0];
+    key = t.key; subject = t.subject; body = t.text + SIGN;
+  }
+  renderTemplateButtons(key);
+  const l = sendLead();
+  document.getElementById('email-subject').value = fillTpl(subject, l);
+  document.getElementById('email-body').value    = fillTpl(body, l);
+}
+async function sendEmail() {
+  const ids = [..._sendIds];
+  if (!ids.length) { toast('No leads selected', false); return; }
+  const subject = document.getElementById('email-subject').value.trim();
+  const body    = document.getElementById('email-body').value.trim();
+  if (!subject || !body) { toast('Subject and message required', false); return; }
+  const r = await fetch(`${API}/leads/bulk-email`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ lead_ids:ids, subject, body }) });
+  const j = await safeJson(r);
+  if (r.ok) {
+    if (j.warning) toast('⚠️ '+j.warning, false);
+    else toast(`Sent ${j.sent} · Skipped ${j.skipped}`);
+    // Auto-move "new" leads to "contacted"
+    await Promise.all(ids.filter(id => _cache[id]?.status === 'new').map(id =>
+      fetch(`${API}/leads/${id}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ status:'contacted' }) })
+        .then(() => { if (_cache[id]) _cache[id].status = 'contacted'; })
+        .catch(() => {})
+    ));
+    closeModal('email-modal'); clearSelection(); reloadList();
+  } else toast('Error: '+(j.error||'send failed'), false);
+}
+async function saveTplModal() {
+  const subject = document.getElementById('email-subject').value.trim();
+  const body    = document.getElementById('email-body').value.trim();
+  const key     = 'custom_' + Date.now();
+  const name    = prompt('Template name?'); if (!name) return;
+  const r = await fetch(`${API}/admin/email-templates`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ key, name, subject, body }) });
+  if (r.ok) { toast('Template saved'); await loadTemplates(); renderTemplateButtons(); }
+  else toast('Error saving template', false);
+}
+
+// ── WhatsApp ──────────────────────────────────────────────────────────────────
+function waLead(id) { _sendIds = [id]; openWaModal(); }
+function openWaForActive() {
+  if (!_activeLead) return;
+  waLead(_activeLead.id);
+}
+function openBulkWhatsApp() {
+  _sendIds = [..._selected];
+  if (!_sendIds.length) { toast('Select some leads first', false); return; }
+  openWaModal();
+}
+function openWaModal() {
+  const l = sendLead();
+  pickWaTpl(tplFor(l || _cache[_sendIds[0]]));
+  document.getElementById('wa-hint').textContent = fillHint(l, 'opens');
+  document.getElementById('wa-modal').classList.add('open');
+}
+function pickWaTpl(key) {
+  const t = OUTREACH.find(x => x.key === key) || OUTREACH[0];
+  document.getElementById('wa-tpl-btns').innerHTML = tplChips(OUTREACH.map(x => [x.key, x.label]), t.key, 'pickWaTpl');
+  document.getElementById('wa-msg').value = fillTpl(t.text, sendLead());
+  renderWaList();
+}
+// The Open WhatsApp links follow whatever is in the message box (edits included).
+function renderWaList() {
+  const text = document.getElementById('wa-msg').value.trim();
+  const leads = _sendIds.map(id => _cache[id]).filter(Boolean);
+  document.getElementById('wa-list').innerHTML = leads.map(l => {
+    const phone = waPhone(l.phone);
+    return `<div class="wa-row">
+      <div class="wa-name">${escH(l.name)}${l.city ? `<br><small style="color:var(--mu)">${escH(l.city)}</small>` : ''}</div>
+      ${phone ? `<a class="wa-btn" href="${escH(waHref(l, text))}" target="_blank" rel="noopener" onclick="logWa('${jsStr(l.id)}')">Open WhatsApp</a>`
+              : `<span class="wa-no-phone">No phone number</span>`}
+    </div>`;
+  }).join('');
+}
+document.getElementById('wa-msg').addEventListener('input', renderWaList);
+async function logWa(leadId) {
+  // Keep the exact words in the lead's Activity: our record of what we asked and when (POPIA)
+  const l = _cache[leadId], text = fillTpl(document.getElementById('wa-msg').value.trim(), l);
+  fetch(`${API}/leads/${encodeURIComponent(leadId)}/activity`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ type:'whatsapp_sent', summary:'WhatsApp opened with message: ' + text.slice(0, 80), data: { text: text.slice(0, 3000) } }) }).catch(()=>{});
+  if (_cache[leadId]?.status === 'new') setLeadStatus(leadId, 'contacted');
+}
+
+// ── HubSpot CRM push ──────────────────────────────────────────────────────────
+async function pushToHubSpot(leadId, btn) {
+  const orig = btn.textContent;
+  btn.textContent = '…'; btn.disabled = true;
+  const r = await fetch(`${API}/leads/${leadId}/push-hubspot`, { method:'POST', headers:authHeaders() });
+  const j = await safeJson(r);
+  if (r.ok) { toast('Pushed to HubSpot ✓', true); btn.textContent = '✓'; btn.style.color='var(--li)'; }
+  else { toast('HubSpot push failed: '+(j.error||''), false); btn.textContent = orig; btn.disabled = false; }
+}
+
+async function syncAllToHubSpot(btn) {
+  const st = await safeJson(await fetch(`${API}/admin/hubspot-status`, { headers:authHeaders() }));
+  if (!st.configured) return toast('HubSpot isn\'t connected — add HUBSPOT_TOKEN in Vercel → Settings → Environment Variables', false);
+  if (!st.ok) return toast(`HubSpot rejected the token (contacts ${st.contacts}, companies ${st.companies}) — check the private app's scopes`, false);
+  const orig = btn.textContent; btn.disabled = true;
+  let offset = 0, pushed = 0, failed = 0, lastError = null, total = 0;
+  try {
+    while (true) {
+      btn.textContent = `Syncing… ${offset}${total ? '/' + total : ''}`;
+      const r = await fetch(`${API}/admin/hubspot-sync-leads?offset=${offset}`, { method:'POST', headers:authHeaders() });
+      const j = await safeJson(r);
+      if (!r.ok) { lastError = j.error || `HTTP ${r.status}`; break; }
+      pushed += j.pushed; failed += j.failed; total = j.total; offset = j.next;
+      if (j.lastError) lastError = j.lastError;
+      if (j.done) break;
+    }
+  } finally { btn.textContent = orig; btn.disabled = false; }
+  toast(`HubSpot: ${pushed} leads synced${failed ? `, ${failed} failed` : ''}${lastError ? ' — ' + lastError : ''}`, !lastError);
+}
+
+// ── Scrape modal (simple trigger) ─────────────────────────────────────────────
+async function openScrapeModal() {
+  const cities = prompt('Scrape OSM cities (comma-separated):', 'Durban,Umhlanga,Ballito,Pinetown,Amanzimtoti,Pietermaritzburg'); if (!cities) return;
+  const r = await fetch(`${API}/admin/scrape?cities=${encodeURIComponent(cities)}`, { method:'POST', headers:authHeaders() });
+  const j = await safeJson(r);
+  if (r.ok) { toast(`Scraped: ${j.inserted} new, ${j.skipped} skipped`); reloadList(); }
+  else toast('Scrape error: '+(j.error||''), false);
+}
+
+// ── Export ────────────────────────────────────────────────────────────────────
+// Exports every lead matching the current tab + filters (all pages, not just what's loaded).
+async function exportToCSV() {
+  toast('Preparing CSV…');
+  const byId = new Map();
+  for (let page = 1; page <= 100; page++) {
+    let r = null, j = {};
+    try { r = await fetch(`${API}/leads?${leadParams(page, 100)}`, { headers: authHeaders() }); j = await safeJson(r); } catch {}
+    if (!r || !r.ok) { toast('Export failed: ' + (j.error || 'network error'), false); return; }
+    const rows = j.leads || [];
+    rows.forEach(l => byId.set(l.id, l));
+    const hasNext = j.has_next !== undefined ? j.has_next : page * 100 < (j.total || 0);
+    if (!hasNext || !rows.length) break;
+  }
+  const leads = [...byId.values()];
+  if (!leads.length) { toast('Nothing to export with these filters', false); return; }
+  const cols = ['name','category','province','city','email','phone','website','instagram','tiktok','facebook','source','status','score','follower_count','event_date','post_url'];
+  // Stop spreadsheet apps from running a cell as a formula (phone numbers like +27… stay as they are).
+  const cell = v => { let s = (v ?? '').toString(); if (/^[=+\-@\t\r]/.test(s) && !/^\+?\d[\d\s()-]*$/.test(s)) s = "'" + s; return `"${s.replace(/"/g,'""')}"`; };
+  const rows = [cols.join(','), ...leads.map(l => cols.map(c => cell(l[c])).join(','))];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type:'text/csv' }));
+  a.download = `pulsefy-leads-${_ui.status}-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`Exported ${leads.length} leads`);
+}
+
+// ── Claim link ────────────────────────────────────────────────────────────────
+async function sendClaimLink() {
+  const l = _activeLead; if (!l?.email) return;
+  const btn = document.getElementById('claim-link-btn');
+  btn.textContent = 'Sending…'; btn.disabled = true;
+  const r = await fetch(`${API}/leads/email/${l.id}`, { method: 'POST', headers: authHeaders() });
+  const j = await safeJson(r);
+  btn.textContent = '🔗 Claim Link'; btn.disabled = false;
+  if (r.ok) {
+    toast(`Claim link sent to ${j.to} ✓`);
+    if (l.status === 'new') { l.status = 'contacted'; applyMove(l, 'new', 'contacted'); }
+  } else {
+    toast('Error: ' + (j.error || 'send failed'), false);
+  }
+}
+
+// ── Outreach Templates ────────────────────────────────────────────────────────
+// One set of 6 templates for WhatsApp, email and the Templates sheet. Venues (lounges, bars, clubs)
+// get the food spot / venue one.
+// {{name}} = the business or account name, {{city}} = its city; both are filled in per lead.
+// Keep the claims true: listing is free, new organiser/business accounts get Premium free
+// for 3 months (trg_start_free_trial), ticket checkout is still in beta.
+const SIGN = '\n\nThabiso\nPulsefy · pulsefy.co.za\nWhatsApp 067 913 2678 · hello@pulsefy.co.za';
+// POPIA s69 / ECTA s45: a first marketing message must say who we are and offer an easy opt-out.
+const OPTOUT = "\n\nNot interested? Reply STOP and I won't message again.";
+const OUTREACH = [
+  { key: 'listed', label: '📍 Already listed',
+    subject: '{{name}} is on Pulsefy: claim it or have it removed',
+    text: `Hi {{name}} 👋
+
+I'm Thabiso from Pulsefy (pulsefy.co.za), a free guide to events and places to go in {{city}}.
+
+We've listed {{name}} using only your public details (name, address, hours), so people looking for somewhere to go can find you. To see it, open pulsefy.co.za, tap Discover and search "{{name}}".
+
+It's your business, so it's your call:
+✅ Claim it, free: add your own photos, menu and specials (tap "Claim Profile" on your listing). New businesses get Premium free for the first 3 months.
+❌ Rather not be listed? Reply "remove" and we'll take it down within 48 hours.
+
+We never use your photos or menu without your OK.` + OPTOUT },
+  { key: 'spot', label: '🍽 Food spot / venue',
+    subject: 'Put {{name}} on the Pulsefy map (free)',
+    text: `Hi {{name}} 👋
+
+I'm Thabiso from Pulsefy (pulsefy.co.za), a free app that shows people in {{city}} where to eat, drink and go out.
+
+I'd love to put {{name}} on our map and in "Spots near you", so people nearby can find you. You can post your specials and events on it too. Listing is free, and new businesses get Premium free for the first 3 months.
+
+It takes about 5 minutes: https://pulsefy.co.za/create-account?type=business
+
+Or send me your menu and a few photos and I'll set it up for you 🙌` + OPTOUT },
+  { key: 'organiser', label: '🎧 Event organiser',
+    subject: 'List your next event on Pulsefy (free)',
+    text: `Hi {{name}} 👋
+
+I'm Thabiso from Pulsefy (pulsefy.co.za). We show people in {{city}} what's on this week, in one feed and on a live map.
+
+I've seen your events and I'd love to have your next one on Pulsefy. Listing is free, and new organisers get Premium free for the first 3 months.
+
+Sign up in about 5 minutes: https://pulsefy.co.za/create-account?type=organizer
+
+Or send me the poster and details and I'll list it for you 🔥` + OPTOUT },
+  { key: 'event', label: '📅 Their upcoming event',
+    subject: 'Can we list your event on Pulsefy?',
+    text: `Hi {{name}} 👋
+
+Saw your post about your upcoming event 🔥 I'm Thabiso from Pulsefy (pulsefy.co.za), an app that shows people in {{city}} what's on.
+
+Can I list it for free so more people see it? Send me the poster, date, venue and ticket link and I'll put it on the feed and the map.
+
+Or add it yourself: https://pulsefy.co.za/create-account?type=organizer` + OPTOUT },
+  { key: 'creator', label: '📸 Creator collab',
+    subject: 'Collab with Pulsefy?',
+    text: `Hi {{name}} 👋
+
+Love your content! I'm Thabiso from Pulsefy (pulsefy.co.za), a new app for finding events and spots in {{city}}.
+
+We're looking for a few local creators to try it out and share the places and events they find. Would you be open to a collab, or could you send me your rates for a paid promo? Happy to chat about what works for you 🙌` + OPTOUT },
+  { key: 'followup', label: '🔄 Follow-up',
+    subject: 'Following up: {{name}} on Pulsefy',
+    text: `Hi {{name}} 👋
+
+Just following up on my message about putting {{name}} on Pulsefy (pulsefy.co.za). It's still free, and new accounts get Premium free for the first 3 months.
+
+If you're keen, reply here and I'll set it up for you 🙏 If not, no stress: this is my last message unless you reply.` },
+];
+// Best first pick for a lead: follow-up once contacted, otherwise by what kind of lead it is.
+function tplFor(l) {
+  if (!l) return 'spot';
+  if (l.status === 'contacted') return 'followup';
+  const c = l.category;
+  return c === 'creator' ? 'creator' : c === 'event' ? 'event' : (c === 'event_organizer' || c === 'organizer') ? 'organiser' : 'spot';
+}
+function fillTpl(s, l) {
+  return l ? String(s).replace(/\{\{(name|business_name)\}\}/g, () => l.name || 'there').replace(/\{\{city\}\}/g, () => l.city || 'Durban') : String(s);
+}
+function sendLead() { return _sendIds.length === 1 ? _cache[_sendIds[0]] || null : null; }
+function fillHint(l, verb) {
+  return l ? `Filled in for ${l.name || 'this lead'}. Edit anything before you send.`
+           : `{{name}} and {{city}} become each business's own name and city when it ${verb}.`;
+}
+function tplChips(items, active, fn) {
+  return items.map(([key, label]) =>
+    `<button type="button" class="tpl-btn${key === active ? ' active' : ''}" onclick="${fn}('${jsStr(key)}')">${escH(label)}</button>`).join('');
+}
+
+function openTemplatesModal() {
+  const l = _activeLead;
+
+  // Show/hide the auto-fill banner
+  const banner = document.getElementById('tpl-autofill-banner');
+  if (banner) {
+    if (l) {
+      banner.style.display = 'flex';
+      banner.innerHTML = `<span>✨ Auto-filling for <strong style="color:var(--or)">${escH(l.name)}</strong>${l.city ? ` in ${escH(l.city)}` : ''} — placeholders replaced on copy</span>`;
+    } else {
+      banner.style.display = 'none';
+    }
+  }
+
+  const grid = document.getElementById('tpl-panel-grid');
+  grid.innerHTML = OUTREACH.map((t, i) => {
+    const preview = escH(fillTpl(t.text, l));
+    return `<div class="tpl-card">
+      <div><span class="tpl-card-name">${escH(t.label)}</span></div>
+      <div class="tpl-card-body">${preview}</div>
+      <button class="tpl-copy-btn" id="copy-btn-${i}" onclick="copyTpl(${i})">📋 Copy message</button>
+    </div>`;
+  }).join('');
+  document.getElementById('tpl-modal').classList.add('open');
+}
+
+function copyTpl(idx) {
+  const t = OUTREACH[idx]; if (!t) return;
+  const text = fillTpl(t.text, _activeLead);
+  const markDone = () => {
+    const btn = document.getElementById('copy-btn-'+idx);
+    if (btn) { btn.textContent = '✅ Copied!'; btn.classList.add('copied'); setTimeout(() => { btn.textContent = '📋 Copy message'; btn.classList.remove('copied'); }, 2000); }
+  };
+  navigator.clipboard.writeText(text).then(markDone).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta);
+    markDone();
+  });
+}
+
+// ── Views ─────────────────────────────────────────────────────────────────────
+function setView(v) {
+  _ui.view = v === 'drafts' ? 'drafts' : 'leads'; saveUi();
+  const drafts = _ui.view === 'drafts';
+  document.getElementById('seg-leads').classList.toggle('active', !drafts);
+  document.getElementById('seg-drafts').classList.toggle('active', drafts);
+  document.getElementById('view-leads').style.display = drafts ? 'none' : '';
+  document.getElementById('view-drafts').style.display = drafts ? '' : 'none';
+  if (drafts) { clearSelection(); loadDrafts(); }
+}
+
+// ── Event drafts (lead_events) ────────────────────────────────────────────────
+let _drafts = {};
+let _curDraft = null;
+const DR_EMPTY = {
+  pending:  ['No drafts waiting', 'Open a lead and tap “+ Event draft” to turn their post into a Pulsefy event.'],
+  approved: ['Nothing posted yet', 'Drafts you post to Pulsefy show up here.'],
+  rejected: ['No rejected drafts', ''],
+};
+function setDraftFilter(s) { _ui.drafts = s; saveUi(); loadDrafts(); }
+async function loadDrafts() {
+  const st = _ui.drafts;
+  document.querySelectorAll('#dr-filter .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.st === st));
+  const el = document.getElementById('dr-list');
+  el.innerHTML = '<div class="list-msg">Loading…</div>';
+  let r = null, j = {};
+  try { r = await fetch(`${API}/admin/lead-events?status=${encodeURIComponent(st)}`, { headers: authHeaders() }); j = await safeJson(r); } catch {}
+  if (st !== _ui.drafts) return;
+  if (!r || !r.ok) {
+    el.innerHTML = r && (r.status === 401 || r.status === 403) ? adminOnlyHtml()
+      : `<div class="list-msg"><b>Couldn't load drafts</b>${escH(j.error || 'Check your connection and try again.')}</div>`;
+    return;
+  }
+  const evs = j.events || [];
+  _drafts = {}; evs.forEach(ev => { _drafts[ev.id] = ev; });
+  if (st === 'pending') setDraftsBadge(evs.length);
+  if (!evs.length) { const m = DR_EMPTY[st]; el.innerHTML = `<div class="list-msg"><b>${m[0]}</b>${m[1]}</div>`; return; }
+  const col = { pending:'var(--cy)', approved:'var(--li)', rejected:'var(--pk)' };
+  const lbl = { pending:'Waiting for review', approved:'Posted to Pulsefy', rejected:'Rejected' };
+  el.innerHTML = evs.map(ev => {
+    const lead = ev.scraped_leads || {};
+    const img = safeUrl(ev.image_url);
+    const meta = [fmtEvDate(ev.event_date) || 'Date TBC', ev.venue_city, ev.genre].filter(Boolean).map(escH).join(' · ');
+    return `<button class="dr-card" data-id="${escH(ev.id)}">
+      ${img ? `<img class="dr-img" src="${escH(img)}" alt="" loading="lazy"/>` : '<span class="dr-img">🎟</span>'}
+      <span style="flex:1;min-width:0;display:block">
+        <span class="dr-t" style="display:block">${escH(ev.title || 'Untitled')}</span>
+        <span class="dr-m" style="display:block">${meta}<br>Lead: <b>${escH(lead.name || ev.organiser_name || '—')}</b>${lead.city ? ' · ' + escH(lead.city) : ''}</span>
+        <span class="dr-s" style="display:block;color:${col[ev.status] || 'var(--mu2)'}">${lbl[ev.status] || escH(ev.status)}</span>
+      </span>
+    </button>`;
+  }).join('');
+}
+document.getElementById('dr-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="switch-account"]'); if (b) return switchAccount();
+  const c = e.target.closest('.dr-card'); if (c) openDraft(c.dataset.id);
+});
+function setDraftsBadge(n) {
+  const b = document.getElementById('drafts-badge');
+  b.textContent = n ? `${n} pending` : '';
+  b.style.display = n ? '' : 'none';
+}
+async function loadDraftsBadge() {
+  try {
+    const r = await fetch(`${API}/admin/lead-events?status=pending`, { headers: authHeaders() });
+    if (r.ok) setDraftsBadge(((await safeJson(r)).events || []).length);
+  } catch {}
+}
+
+function openDraft(id) {
+  const ev = _drafts[id]; if (!ev) return;
+  _curDraft = id;
+  const img = safeUrl(ev.image_url);
+  document.getElementById('dr-modal-img').innerHTML = img ? `<img src="${escH(img)}" alt="" style="width:100%;height:100%;object-fit:cover"/>` : '🎟';
+  document.getElementById('dr-modal-title').textContent = ev.title || 'Untitled';
+  document.getElementById('dr-modal-genre').textContent = ev.genre || '—';
+  const date = ev.event_date ? new Date(ev.event_date + 'T00:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'long', year:'numeric' }) : 'Date TBC';
+  const time = ev.event_time ? String(ev.event_time).slice(0, 5) : '';
+  const price = ev.is_free ? 'Free entry' : ev.price_min ? `From R${escH(ev.price_min)}` : 'Price TBC';
+  document.getElementById('dr-modal-meta').innerHTML = `📅 ${escH(date)}${time ? ' · 🕐 ' + escH(time) : ''}<br>📍 ${escH([ev.venue_name, ev.venue_city].filter(Boolean).join(' · ') || 'Venue TBC')}<br>🎟 ${price}`;
+  document.getElementById('dr-modal-desc').textContent = ev.description || 'No description provided.';
+  const lead = ev.scraped_leads || {};
+  const ig = cleanHandle(lead.instagram);
+  const links = [
+    ig ? `<a href="https://www.instagram.com/${encodeURIComponent(ig)}/" target="_blank" rel="noopener" style="color:var(--pk)">📸 Instagram</a>` : '',
+    safeUrl(lead.facebook) ? `<a href="${escH(safeUrl(lead.facebook))}" target="_blank" rel="noopener" style="color:var(--cy)">👤 Facebook</a>` : '',
+    safeUrl(lead.website) ? `<a href="${escH(safeUrl(lead.website))}" target="_blank" rel="noopener" style="color:var(--or)">🌐 Website</a>` : '',
+  ].filter(Boolean).join(' &nbsp; ');
+  document.getElementById('dr-modal-lead').innerHTML = `<strong>${escH(lead.name || ev.organiser_name || '—')}</strong>${lead.category ? ' · ' + escH(CAT_LABEL[lead.category] || lead.category) : ''}${lead.city ? ' · ' + escH(lead.city) : ''}
+    ${lead.phone || lead.email ? '<br>' : ''}${lead.phone ? '📞 ' + escH(lead.phone) + ' &nbsp; ' : ''}${lead.email ? `✉️ <a href="mailto:${escH(lead.email)}" style="color:var(--or)">${escH(lead.email)}</a>` : ''}
+    ${links ? '<br>' + links : ''}`;
+  const src = safeUrl(ev.source_url);
+  document.getElementById('dr-modal-src').innerHTML = src ? `<a href="${escH(src)}" target="_blank" rel="noopener" style="color:var(--cy)">🔗 View original post →</a>` : '';
+  const pending = ev.status === 'pending';
+  document.getElementById('dr-modal-actions').style.display = pending ? '' : 'none';
+  document.querySelectorAll('#dr-modal-actions button').forEach(b => { b.disabled = false; });
+  document.getElementById('dr-modal-note').value = ev.admin_notes || '';
+  document.getElementById('dr-modal-done').innerHTML = pending ? ''
+    : ev.status === 'approved'
+      ? `✅ Posted to Pulsefy${ev.published_event_id ? ` — <a href="/e/${encodeURIComponent(ev.published_event_id)}" target="_blank" rel="noopener" style="color:var(--cy)">view event</a>` : ''}${ev.admin_notes ? '<br>Note: ' + escH(ev.admin_notes) : ''}`
+      : `Rejected${ev.admin_notes ? ' — ' + escH(ev.admin_notes) : ''}`;
+  document.getElementById('dr-modal').classList.add('open');
+}
+async function decideDraft(action, btn) {
+  if (!_curDraft) return;
+  const note = document.getElementById('dr-modal-note').value.trim() || null;
+  document.querySelectorAll('#dr-modal-actions button').forEach(b => { b.disabled = true; });
+  let r = null, j = {};
+  try {
+    r = await fetch(`${API}/admin/lead-events/${encodeURIComponent(_curDraft)}`, {
+      method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ action, admin_notes: note }),
+    });
+    j = await safeJson(r);
+  } catch {}
+  if (!r || !r.ok) {
+    document.querySelectorAll('#dr-modal-actions button').forEach(b => { b.disabled = false; });
+    toast(j.error || 'Something went wrong', false);
+    return;
+  }
+  closeModal('dr-modal');
+  toast(action === 'approve' ? (j.on_map === false ? '✅ Posted — no map pin found for the venue' : '✅ Event posted to Pulsefy') : 'Draft rejected');
+  loadDrafts();
+  if (_ui.drafts !== 'pending') loadDraftsBadge();
+}
+
+// Add-draft form. `lead` prefills it (from the lead modal); null = pick a lead by search.
+let _dfLead = null, _dfImgUrl = null, _dfUpload = null, _pickTimer = null, _pickSeq = 0;
+function openDraftForm(lead) {
+  if (lead) closeModal('lead-modal');
+  const v = (id, val) => { document.getElementById(id).value = val || ''; };
+  ['df-title','df-desc','df-date','df-time','df-venue','df-city','df-price','df-src','df-org','df-lead-q','df-img-file'].forEach(id => v(id, ''));
+  document.getElementById('df-genre').value = 'nightlife';
+  document.getElementById('df-free').checked = false;
+  document.getElementById('df-price').style.display = '';
+  document.getElementById('df-img-thumb').style.display = 'none';
+  document.getElementById('df-img-btn').textContent = '📷 Choose image';
+  document.getElementById('df-pick-list').innerHTML = '';
+  _dfImgUrl = null; _dfUpload = null;
+  const save = document.getElementById('df-save'); save.disabled = false; save.textContent = 'Save draft';
+  pickDraftLead(lead);
+  if (lead) {
+    if (/^\d{4}-\d{2}-\d{2}/.test(lead.event_date || '')) v('df-date', lead.event_date.slice(0, 10));
+    if (/^https:\/\//i.test(lead.post_url || '')) v('df-src', lead.post_url);
+    v('df-desc', postText(lead.description).slice(0, 1000));
+    if (lead.category === 'food') document.getElementById('df-genre').value = 'food';
+  }
+  document.getElementById('df-modal').classList.add('open');
+}
+function pickDraftLead(lead) {
+  _dfLead = lead || null;
+  document.getElementById('df-picked').style.display = lead ? '' : 'none';
+  document.getElementById('df-pick-wrap').style.display = lead ? 'none' : '';
+  if (lead) {
+    document.getElementById('df-picked-name').textContent = lead.name + (lead.city ? ' · ' + lead.city : '');
+    const org = document.getElementById('df-org'), city = document.getElementById('df-city');
+    if (!org.value) org.value = lead.name || '';
+    if (!city.value) city.value = lead.city || '';
+  } else {
+    document.getElementById('df-pick-list').innerHTML = '';
+  }
+}
+function schedLeadPick() { clearTimeout(_pickTimer); _pickTimer = setTimeout(searchLeadsForPick, 300); }
+async function searchLeadsForPick() {
+  const q = document.getElementById('df-lead-q').value.trim();
+  const list = document.getElementById('df-pick-list');
+  if (q.length < 2) { list.innerHTML = ''; return; }
+  const seq = ++_pickSeq;
+  let leads = [];
+  try {
+    const r = await fetch(`${API}/leads?${new URLSearchParams({ search: q, limit: '8', sort: 'best' })}`, { headers: authHeaders() });
+    if (r.ok) leads = (await safeJson(r)).leads || [];
+  } catch {}
+  if (seq !== _pickSeq) return;
+  leads.forEach(l => { _cache[l.id] = l; });
+  list.innerHTML = leads.map(l => `<button class="pick-item" data-id="${escH(l.id)}">${escH(l.name)}<br><small>${escH([CAT_LABEL[l.category] || l.category, l.city, ST_LABEL[l.status]].filter(Boolean).join(' · '))}</small></button>`).join('')
+    || '<div class="act-empty">No leads found</div>';
+}
+document.getElementById('df-pick-list').addEventListener('click', e => {
+  const b = e.target.closest('.pick-item'); if (b) pickDraftLead(_cache[b.dataset.id]);
+});
+function pickDraftImage(input) {
+  const f = input.files[0]; if (!f) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { toast('Use a JPG, PNG or WebP image', false); input.value = ''; return; }
+  const thumb = document.getElementById('df-img-thumb'), btn = document.getElementById('df-img-btn');
+  thumb.src = URL.createObjectURL(f); thumb.style.display = '';
+  btn.textContent = 'Uploading…';
+  _dfImgUrl = null;
+  const p = _dfUpload = uploadDraftImage(f).then(url => {
+    if (_dfUpload === p) { _dfImgUrl = url; btn.textContent = '📷 Change image ✓'; }
+    return url;
+  }, err => {
+    if (_dfUpload === p) { _dfUpload = null; thumb.style.display = 'none'; btn.textContent = '📷 Choose image'; input.value = ''; toast('Image upload failed: ' + err.message, false); }
+    return null;
+  });
+}
+// Same as the admin page: compress, then a timestamped path in the 'uploads' bucket (never upsert).
+async function uploadDraftImage(file) {
+  file = await compressImage(file);
+  if (file.size > 5 * 1024 * 1024) throw new Error('image is over 5 MB');
+  const ext = ({ 'image/webp':'webp', 'image/png':'png', 'image/jpeg':'jpg' })[file.type] || 'jpg';
+  const path = `lead-events/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+  const { data, error } = await sbAuth.storage.from('uploads').upload(path, file, { upsert: false, contentType: file.type });
+  if (error) throw new Error(error.message);
+  return sbAuth.storage.from('uploads').getPublicUrl(data.path).data.publicUrl;
+}
+async function compressImage(file, maxDim = 1600, quality = 0.82) {
+  try {
+    if (!file || !file.type || !file.type.startsWith('image/')) return file;
+    if (file.size <= 150 * 1024) return file;
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch { bmp = await createImageBitmap(file); }
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const base = (file.name || 'image').replace(/\.[^.]+$/, '');
+    let blob = await new Promise(r => canvas.toBlob(r, 'image/webp', quality));
+    let type = 'image/webp', ext = 'webp';
+    if (!blob) { blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', quality)); type = 'image/jpeg'; ext = 'jpg'; }
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], base + '.' + ext, { type });
+  } catch { return file; }
+}
+async function submitDraft() {
+  const val = id => document.getElementById(id).value.trim();
+  if (!_dfLead) { toast('Pick a lead first', false); return; }
+  const title = val('df-title');
+  if (!title) { toast('Add an event title', false); document.getElementById('df-title').focus(); return; }
+  const src = val('df-src');
+  if (src && !safeUrl(src)) { toast('Source URL must start with https://', false); return; }
+  const save = document.getElementById('df-save');
+  save.disabled = true;
+  if (_dfUpload) { save.textContent = 'Uploading image…'; await _dfUpload; }
+  save.textContent = 'Saving…';
+  const free = document.getElementById('df-free').checked;
+  const body = {
+    title, description: val('df-desc') || null,
+    genre: document.getElementById('df-genre').value,
+    event_date: val('df-date') || null, event_time: val('df-time') || null,
+    venue_name: val('df-venue') || null, venue_city: val('df-city') || null,
+    image_url: _dfImgUrl || null, source_url: src || null,
+    organiser_name: val('df-org') || null,
+    is_free: free, price_min: free ? null : (val('df-price') || null),
+  };
+  let r = null, j = {};
+  try {
+    r = await fetch(`${API}/leads/${encodeURIComponent(_dfLead.id)}/events`, { method:'POST', headers:authHeaders(), body:JSON.stringify(body) });
+    j = await safeJson(r);
+  } catch {}
+  if (!r || !r.ok) { save.disabled = false; save.textContent = 'Save draft'; toast(j.error || 'Could not save the draft', false); return; }
+  closeModal('df-modal');
+  toast('Draft saved — it’s waiting under Event drafts');
+  _ui.drafts = 'pending';
+  setView('drafts');
+}
+
+// ── Utilities ─────────────────────────────────────────────────────────────────
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+  if (id === 'lead-modal') _activeLead = null;
+}
+let _toastTimer = null;
+function toast(msg, ok=true, undo=null) {
+  const el = document.getElementById('toast');
+  el.textContent = '';
+  const span = document.createElement('span'); span.textContent = msg; el.appendChild(span);
+  if (undo) {
+    const b = document.createElement('button'); b.className = 'toast-undo'; b.textContent = 'Undo';
+    b.onclick = () => { clearTimeout(_toastTimer); el.className = 'toast'; undo(); };
+    el.appendChild(b);
+  }
+  el.className = 'toast show' + (ok ? ' ok' : '') + (undo ? ' has-undo' : '');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { el.className = 'toast'; }, undo ? 5000 : 3000);
+}
+function escH(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// For a value inside a single-quoted JS string in a double-quoted onclick="fn('…')" attribute.
+function jsStr(s) { return String(s ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[\r\n\u2028\u2029]/g,' '); }
+function fmtDate(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return d.toLocaleDateString('en-ZA',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('en-ZA',{hour:'2-digit',minute:'2-digit'});
+}
+</script>
+</body>
+</html>

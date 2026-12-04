@@ -1,0 +1,2894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+<title>Pulsefy Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#05080F;--bg2:#090D1A;--surf:#0D1424;--border:rgba(255,255,255,.08);--border2:rgba(255,255,255,.14);--or:#FF5C00;--li:#C6FF4A;--pk:#FF2D78;--cy:#00E5FF;--pu:#B026FF;--tx:#F0EEF8;--mu:#5A5870;--mu2:#9997B0}
+html,body{min-height:100%;background:var(--bg);color:var(--tx);font-family:'DM Sans',sans-serif;-webkit-font-smoothing:antialiased}
+body{padding:0}
+.topbar{position:sticky;top:0;z-index:100;background:rgba(5,8,15,.97);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:14px 20px;display:flex;align-items:center;justify-content:space-between}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:1.5rem;letter-spacing:.05em;display:flex;align-items:center;gap:10px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--or);box-shadow:0 0 10px var(--or)}
+.admin-badge{font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;background:rgba(255,45,120,.15);border:1px solid rgba(255,45,120,.3);color:var(--pk);padding:3px 10px;border-radius:50px}
+.page{max-width:1200px;margin:0 auto;padding:24px 16px 80px}
+/* Auth gate */
+.auth-gate{max-width:380px;margin:80px auto;background:var(--bg2);border:1px solid var(--border2);border-radius:20px;padding:28px 24px}
+.auth-gate h2{font-family:'Bebas Neue',sans-serif;font-size:1.8rem;margin-bottom:4px}
+.auth-gate p{font-size:.82rem;color:var(--mu);margin-bottom:20px}
+/* Stats bar */
+.stats-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px}
+.stat{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:14px 16px}
+.stat-n{font-family:'Bebas Neue',sans-serif;font-size:2rem;line-height:1}
+.stat-l{font-family:'Syne',sans-serif;font-size:.58rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-top:3px}
+.ok-n{color:var(--li)}
+.bad-n{color:var(--pk)}
+.warn-n{color:#FFB800}
+/* Search */
+.search-row{display:flex;gap:10px;margin-bottom:20px}
+.inp{flex:1;background:rgba(255,255,255,.04);border:1px solid var(--border2);border-radius:12px;padding:11px 14px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.88rem;outline:none;transition:border-color .2s}
+.inp:focus{border-color:var(--or)}
+.inp::placeholder{color:var(--mu)}
+.btn{padding:11px 18px;border-radius:12px;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;border:none;transition:opacity .2s;white-space:nowrap}
+.btn:active{opacity:.8}
+.btn-or{background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff}
+.btn-surf{background:var(--surf);border:1px solid var(--border2);color:var(--mu2)}
+.btn-li{background:rgba(198,255,74,.1);border:1px solid rgba(198,255,74,.25);color:var(--li)}
+.btn-pk{background:rgba(255,45,120,.1);border:1px solid rgba(255,45,120,.25);color:var(--pk)}
+.btn-cy{background:rgba(0,229,255,.1);border:1px solid rgba(0,229,255,.25);color:var(--cy)}
+/* Filter chips */
+.filter-row{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.fchip{padding:5px 14px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.68rem;font-weight:700;cursor:pointer;border:1px solid var(--border);background:rgba(255,255,255,.02);color:var(--mu);transition:all .18s}
+.fchip.on{border-color:var(--or);color:var(--or);background:rgba(255,92,0,.09)}
+/* Table */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:16px;margin-bottom:24px}
+table{width:100%;border-collapse:collapse;font-size:.8rem}
+th{font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);padding:10px 14px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle;color:var(--mu2)}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(255,255,255,.02)}
+.name-cell{font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--tx);max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coord-cell{font-family:'JetBrains Mono',monospace;font-size:.72rem}
+.coord-ok{color:var(--li)}
+.coord-bad{color:var(--pk)}
+.coord-warn{color:#FFB800}
+.status-badge{font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700;padding:3px 8px;border-radius:50px;white-space:nowrap}
+.s-ok{background:rgba(198,255,74,.1);border:1px solid rgba(198,255,74,.2);color:var(--li)}
+.s-bad{background:rgba(255,45,120,.1);border:1px solid rgba(255,45,120,.2);color:var(--pk)}
+.s-warn{background:rgba(255,184,0,.1);border:1px solid rgba(255,184,0,.2);color:#FFB800}
+/* Edit panel */
+.edit-panel{background:var(--bg2);border:1px solid var(--border2);border-radius:16px;padding:20px;margin-bottom:24px;display:none}
+.edit-panel.open{display:block}
+.edit-panel h3{font-family:'Syne',sans-serif;font-size:.86rem;font-weight:800;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between}
+.edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.field-lbl{font-family:'Syne',sans-serif;font-size:.62rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu2);margin-bottom:5px;display:block}
+.field-full{grid-column:1/-1}
+.act-row{display:flex;gap:8px;flex-wrap:wrap}
+/* Log */
+.log{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:14px;font-family:'JetBrains Mono',monospace;font-size:.72rem;color:var(--mu2);max-height:180px;overflow-y:auto;margin-top:16px;line-height:1.8}
+.log-ok{color:var(--li)}
+.log-err{color:var(--pk)}
+.log-info{color:var(--cy)}
+/* Map preview */
+.map-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(0,229,255,.08);border:1px solid rgba(0,229,255,.2);border-radius:8px;padding:4px 10px;font-family:'JetBrains Mono',monospace;font-size:.68rem;color:var(--cy)}
+/* Google btn */
+.google-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#3c4043;border:1px solid #dadce0;border-radius:12px;padding:11px 16px;font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;cursor:pointer;transition:box-shadow .2s;margin-bottom:14px}
+.google-btn:hover{box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.google-btn:active{opacity:.9}
+.google-icon{width:18px;height:18px;flex-shrink:0}
+.or-divider{display:flex;align-items:center;gap:10px;margin-bottom:14px;color:var(--mu);font-size:.72rem}
+.or-divider::before,.or-divider::after{content:'';flex:1;height:1px;background:var(--border2)}
+/* Msg */
+.msg{padding:10px 14px;border-radius:10px;font-size:.78rem;margin-bottom:14px;display:none;line-height:1.5}
+.msg.show{display:block}
+.msg-ok{background:rgba(198,255,74,.08);border:1px solid rgba(198,255,74,.25);color:var(--li)}
+.msg-err{background:rgba(255,45,120,.08);border:1px solid rgba(255,45,120,.25);color:var(--pk)}
+.spinner{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,.3);border-top-color:currentColor;border-radius:50%;animation:spin .6s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* Tabs */
+.tab-nav{display:flex;flex-wrap:wrap;gap:2px 0;margin-bottom:24px;border-bottom:1px solid var(--border)}
+.tab-btn{font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;padding:12px 16px;cursor:pointer;border-bottom:2px solid transparent;color:var(--mu);transition:all .2s;user-select:none;white-space:nowrap}
+.tab-btn:hover{color:var(--tx)}
+.tab-btn.active{color:var(--or);border-bottom-color:var(--or)}
+.tab-content{display:none}
+.tab-content.active{display:block}
+/* User actions */
+.user-actions{display:flex;gap:6px;flex-wrap:wrap}
+.row-menu summary{list-style:none;cursor:pointer;display:inline-block;padding:5px 10px;font-family:'Syne',sans-serif;font-size:.68rem;font-weight:700;border-radius:8px;background:var(--surf);border:1px solid var(--border2);color:var(--mu2);white-space:nowrap;user-select:none}
+.row-menu summary::-webkit-details-marker{display:none}
+.row-menu[open] summary{color:var(--tx);border-color:var(--or)}
+.row-menu .user-actions{flex-direction:column;align-items:stretch;margin-top:6px;min-width:130px}
+.show-mobile{display:none}
+.row-acts{display:flex;gap:6px;align-items:flex-start;flex-wrap:nowrap}
+.role-badge{font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700;padding:3px 8px;border-radius:50px;white-space:nowrap}
+.role-admin{background:rgba(255,45,120,.1);border:1px solid rgba(255,45,120,.2);color:var(--pk)}
+.role-business{background:rgba(0,229,255,.1);border:1px solid rgba(0,229,255,.2);color:var(--cy)}
+.role-user{background:rgba(90,88,112,.1);border:1px solid rgba(90,88,112,.2);color:var(--mu2)}
+.trial-badge{background:rgba(198,255,74,.1);border:1px solid rgba(198,255,74,.2);color:var(--li)}
+.suspended-badge{background:rgba(255,45,120,.15);border:1px solid rgba(255,45,120,.3);color:var(--pk)}
+/* Mobile responsive */
+@media(max-width:640px){
+  .stats-bar{grid-template-columns:repeat(2,1fr)}
+  .tab-btn{padding:10px 12px;font-size:.68rem;white-space:nowrap;flex-shrink:0}
+  .search-row{flex-wrap:wrap}
+  .tbl-wrap{overflow-x:auto}
+  th,td{padding:8px 10px}
+  .name-cell{max-width:100px}
+  /* Hide lower-priority columns on mobile */
+  .hide-mobile{display:none!important}
+  .show-mobile{display:block}
+  .row-acts{flex-direction:column;align-items:stretch}
+  .tab-btn{padding:8px 10px}
+}
+.puls-badge{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,#FF5C00,#FF2D78);box-shadow:0 0 6px rgba(255,92,0,.4);position:relative;vertical-align:middle;margin-left:4px;flex-shrink:0}
+.puls-badge::before{content:'';position:absolute;inset:-3px;border-radius:50%;background:linear-gradient(135deg,rgba(255,92,0,.3),rgba(255,45,120,.3));animation:puls-ring 2.2s ease-out infinite;z-index:-1}
+.puls-badge::after{content:'';width:6px;height:6px;border-radius:50%;background:#fff;opacity:.95}
+@keyframes puls-ring{0%{transform:scale(1);opacity:.5}70%{transform:scale(1.9);opacity:0}100%{transform:scale(1.9);opacity:0}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><div class="dot"></div>PULSEFY</div>
+  <div style="display:flex;align-items:center;gap:10px">
+    <span class="admin-badge">🔐 Admin Panel</span>
+    <button class="btn btn-surf" onclick="signOutAdmin()" id="logout-btn" style="display:none">Sign Out</button>
+  </div>
+</div>
+
+<!-- Auth Gate -->
+<div id="auth-gate" class="page">
+  <div class="auth-gate">
+    <h2>Admin Access</h2>
+    <p>Sign in with your admin Supabase account to manage business coordinates.</p>
+    <div class="msg" id="auth-msg"></div>
+    <button class="google-btn" onclick="signInWithGoogle()">
+      <svg class="google-icon" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      Continue with Google
+    </button>
+    <div class="or-divider">or</div>
+    <label class="field-lbl">Email</label>
+    <input class="inp" id="admin-email" type="email" placeholder="admin@pulsefy.co.za" style="width:100%;margin-bottom:10px"/>
+    <label class="field-lbl">Password</label>
+    <input class="inp" id="admin-pw" type="password" placeholder="••••••••" style="width:100%;margin-bottom:14px"/>
+    <button class="btn btn-or" style="width:100%" id="login-btn" onclick="adminLogin()">Sign In to Admin Panel</button>
+  </div>
+</div>
+
+<!-- Main Admin -->
+<div id="admin-main" style="display:none">
+<div class="page">
+
+  <!-- Tab Navigation -->
+  <div class="tab-nav">
+    <div class="tab-btn active" onclick="switchTab('users',this)">👥 Users</div>
+    <div class="tab-btn" onclick="switchTab('businesses',this)">🏢 Biz</div>
+    <div class="tab-btn" onclick="switchTab('events',this)">🎉 Events <span id="ev-pending-badge" style="display:none;background:var(--pk);color:#fff;border-radius:50px;padding:1px 7px;font-size:.65rem;margin-left:4px"></span></div>
+    <div class="tab-btn" onclick="switchTab('leads',this)">📊 Leads</div>
+    <div class="tab-btn" onclick="switchTab('verifications',this)">🏆 Verify</div>
+    <div class="tab-btn" onclick="switchTab('banners',this)">🖼 Banners</div>
+    <div class="tab-btn" onclick="switchTab('notifications',this)">🔔 Notify</div>
+    <div class="tab-btn" onclick="switchTab('email',this)">📨 Email</div>
+    <div class="tab-btn" onclick="switchTab('reports',this)">🚩 Reports</div>
+    <div class="tab-btn" onclick="switchTab('promotions',this)">🚀 Promos</div>
+    <div class="tab-btn" onclick="switchTab('squad-promos',this)">🎁 Deals</div>
+    <div class="tab-btn" onclick="switchTab('claims',this)">📋 Claims</div>
+    <div class="tab-btn" onclick="switchTab('locations',this)">📍 Locations <span id="loc-pending-badge" style="display:none;background:var(--pk);color:#fff;border-radius:50px;padding:1px 7px;font-size:.65rem;margin-left:4px"></span></div>
+    <div class="tab-btn" onclick="switchTab('missions',this)">🎯 Missions</div>
+    <div class="tab-btn" onclick="switchTab('system',this)">⚙️ System</div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: USERS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-users" class="tab-content active">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">User Management</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Manage user accounts, roles, trials, and suspensions</div>
+    </div>
+
+    <div class="stats-bar" id="user-stats-bar">
+      <div class="stat"><div class="stat-n" id="us-total">—</div><div class="stat-l">Total Users</div></div>
+      <div class="stat"><div class="stat-n ok-n" id="us-active">—</div><div class="stat-l">Active</div></div>
+      <div class="stat"><div class="stat-n warn-n" id="us-trial">—</div><div class="stat-l">On Trial</div></div>
+      <div class="stat"><div class="stat-n bad-n" id="us-suspended">—</div><div class="stat-l">Suspended</div></div>
+    </div>
+
+    <div class="search-row">
+      <input class="inp" id="user-search-inp" placeholder="Search by name or email…" oninput="filterUsers()"/>
+      <button class="btn btn-surf" onclick="loadUsers()">↺ Refresh</button>
+    </div>
+
+    <div class="filter-row">
+      <div class="fchip on" onclick="setUserFilter('all',this)">All Users</div>
+      <div class="fchip" onclick="setUserFilter('admin',this)">👑 Admins</div>
+      <div class="fchip" onclick="setUserFilter('organizer',this)">🎪 Organizers</div>
+      <div class="fchip" onclick="setUserFilter('business',this)">🏢 Business</div>
+      <div class="fchip" onclick="setUserFilter('premium',this)">💎 Premium</div>
+      <div class="fchip" onclick="setUserFilter('trial',this)">⏰ On Trial</div>
+      <div class="fchip" onclick="setUserFilter('suspended',this)">🚫 Suspended</div>
+    </div>
+
+    <div id="msg-users" class="msg"></div>
+
+    <div class="tbl-wrap">
+      <table id="users-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th class="hide-mobile">Email</th>
+            <th>Role</th>
+            <th class="hide-mobile">Subscription</th>
+            <th class="hide-mobile">Status</th>
+            <th class="hide-mobile">Paystack</th>
+            <th class="hide-mobile">Joined</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="users-tbody">
+          <tr><td colspan="8" style="text-align:center;padding:24px;color:var(--mu)">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: BUSINESSES -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-businesses" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Business Coordinates</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Fix invalid map positions for businesses and events</div>
+    </div>
+
+    <div class="stats-bar" id="stats-bar">
+      <div class="stat"><div class="stat-n" id="s-total">—</div><div class="stat-l">Total Businesses</div></div>
+      <div class="stat"><div class="stat-n ok-n" id="s-ok">—</div><div class="stat-l">Valid SA Coords</div></div>
+      <div class="stat"><div class="stat-n bad-n" id="s-bad">—</div><div class="stat-l">Missing / Invalid</div></div>
+      <div class="stat"><div class="stat-n warn-n" id="s-out">—</div><div class="stat-l">Outside SA</div></div>
+    </div>
+
+  <!-- Edit panel (shown when a row is selected) -->
+  <div class="edit-panel" id="edit-panel">
+    <h3>
+      <span id="edit-title">Edit Business</span>
+      <button class="btn btn-surf" style="padding:5px 12px;font-size:.68rem" onclick="closeEdit()">✕ Close</button>
+    </h3>
+    <div class="msg" id="edit-msg"></div>
+    <div class="edit-grid">
+      <div class="field-full">
+        <label class="field-lbl">Address (street / suburb)</label>
+        <input class="inp" id="e-address" placeholder="e.g. 14 Stanger Street, Umlazi" style="width:100%"/>
+      </div>
+      <div>
+        <label class="field-lbl">City</label>
+        <input class="inp" id="e-city" placeholder="Durban" style="width:100%"/>
+      </div>
+      <div>
+        <label class="field-lbl">Province</label>
+        <select class="inp" id="e-province" style="width:100%;-webkit-appearance:none">
+          <option value="">Select…</option>
+          <option>KwaZulu-Natal</option><option>Gauteng</option><option>Western Cape</option>
+          <option>Eastern Cape</option><option>Mpumalanga</option><option>Limpopo</option>
+          <option>North West</option><option>Free State</option><option>Northern Cape</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-lbl">Latitude (manual)</label>
+        <input class="inp" id="e-lat" type="number" step="0.0001" placeholder="-29.8587" style="width:100%;font-family:'JetBrains Mono',monospace"/>
+      </div>
+      <div>
+        <label class="field-lbl">Longitude (manual)</label>
+        <input class="inp" id="e-lon" type="number" step="0.0001" placeholder="31.0218" style="width:100%;font-family:'JetBrains Mono',monospace"/>
+      </div>
+    </div>
+    <div class="act-row">
+      <button class="btn btn-cy" onclick="geocodeSelected()">🔍 Auto-Geocode Address</button>
+      <button class="btn btn-li" onclick="saveCoords()">💾 Save Coordinates</button>
+      <button class="btn btn-pk" onclick="clearCoords()">🗑 Clear Coordinates</button>
+    </div>
+    <div class="log" id="edit-log" style="display:none"></div>
+  </div>
+
+  <!-- Search + filters -->
+  <div class="search-row">
+    <input class="inp" id="search-inp" placeholder="Search by business name or city…" oninput="filterTable()"/>
+    <button class="btn btn-or" onclick="runBulkGeocode()">⚡ Fix All Invalid</button>
+    <button class="btn btn-surf" onclick="loadBusinesses()">↺ Refresh</button>
+    <button class="btn btn-or" onclick="document.getElementById('add-biz-panel').classList.toggle('open')">➕ Add Place to Map</button>
+  </div>
+
+  <!-- Admin: manually add a business/place to the map -->
+  <div class="edit-panel" id="add-biz-panel">
+    <h3>
+      <span>➕ Add Place to Map</span>
+      <button class="btn btn-surf" style="padding:5px 12px;font-size:.68rem" onclick="document.getElementById('add-biz-panel').classList.remove('open')">✕ Close</button>
+    </h3>
+    <div class="msg" id="add-biz-msg"></div>
+    <div class="edit-grid">
+      <div class="field-full" style="grid-column:1/-1">
+        <label class="field-lbl">Place name *</label>
+        <input class="inp" id="ab-name" placeholder="e.g. Eyadini Lounge" style="width:100%"/>
+      </div>
+      <div>
+        <label class="field-lbl">Category *</label>
+        <select class="inp" id="ab-category" style="width:100%;-webkit-appearance:none">
+          <option value="shisanyama">🔥 Shisanyama</option>
+          <option value="restaurant">🍴 Restaurant</option>
+          <option value="bar">🍹 Bar / Lounge</option>
+          <option value="club">🌙 Club</option>
+          <option value="hotel">🏨 Hotel</option>
+          <option value="bnb">🛏 B&amp;B</option>
+          <option value="venue">🎪 Venue</option>
+          <option value="other">✦ Other</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-lbl">City *</label>
+        <input class="inp" id="ab-city" placeholder="Durban" style="width:100%"/>
+      </div>
+      <div>
+        <label class="field-lbl">Suburb</label>
+        <input class="inp" id="ab-suburb" placeholder="Umlazi" style="width:100%"/>
+      </div>
+      <div>
+        <label class="field-lbl">Phone / WhatsApp</label>
+        <input class="inp" id="ab-phone" placeholder="+27…" style="width:100%"/>
+      </div>
+      <div class="field-full" style="grid-column:1/-1">
+        <label class="field-lbl">Address (street / suburb)</label>
+        <input class="inp" id="ab-address" placeholder="e.g. 14 Stanger Street, Umlazi" style="width:100%"/>
+      </div>
+      <div>
+        <label class="field-lbl">Latitude *</label>
+        <input class="inp" id="ab-lat" type="number" step="0.0001" placeholder="-29.8587" style="width:100%;font-family:'JetBrains Mono',monospace"/>
+      </div>
+      <div>
+        <label class="field-lbl">Longitude *</label>
+        <input class="inp" id="ab-lon" type="number" step="0.0001" placeholder="31.0218" style="width:100%;font-family:'JetBrains Mono',monospace"/>
+      </div>
+      <div class="field-full" style="grid-column:1/-1">
+        <label class="field-lbl">Cover image URL</label>
+        <input class="inp" id="ab-img" placeholder="https://…" style="width:100%"/>
+      </div>
+      <div class="field-full" style="grid-column:1/-1">
+        <label class="field-lbl">Tagline / short description</label>
+        <input class="inp" id="ab-desc" placeholder="Umlazi's #1 Shisanyama…" style="width:100%"/>
+      </div>
+    </div>
+    <div class="act-row">
+      <button class="btn btn-cy" onclick="geocodeAddBiz()">🔍 Auto-Geocode Address</button>
+      <button class="btn btn-li" onclick="submitAdminBusiness(this)">💾 Add Place</button>
+    </div>
+  </div>
+
+  <div class="filter-row">
+    <div class="fchip on" onclick="setFilter('all',this)">All</div>
+    <div class="fchip" onclick="setFilter('bad',this)">❌ Missing Coords</div>
+    <div class="fchip" onclick="setFilter('out',this)">⚠️ Outside SA</div>
+    <div class="fchip" onclick="setFilter('ok',this)">✅ Valid</div>
+  </div>
+
+  <div id="msg-main" class="msg"></div>
+
+  <div class="tbl-wrap">
+    <table id="biz-table">
+      <thead>
+        <tr>
+          <th>Business</th>
+          <th class="hide-mobile">City</th>
+          <th class="hide-mobile">Category</th>
+          <th class="hide-mobile">Latitude</th>
+          <th class="hide-mobile">Longitude</th>
+          <th>Status</th>
+          <th class="hide-mobile">Featured</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="biz-tbody">
+        <tr><td colspan="8" style="text-align:center;padding:24px;color:var(--mu)">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  </div><!-- /tab-businesses -->
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: EVENTS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-events" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Events</div>
+      <div style="font-size:.82rem;color:var(--mu2)">View and approve all events on the platform</div>
+    </div>
+    <div class="search-row">
+      <select class="inp" id="evt-filter" onchange="loadPendingEvents()" style="max-width:180px">
+        <option value="all">All Events</option>
+        <option value="pending">⏳ Pending Approval</option>
+      </select>
+      <button class="btn btn-surf" onclick="loadPendingEvents()">↺ Refresh</button>
+      <button class="btn btn-or" onclick="document.getElementById('add-event-panel').classList.toggle('open')">➕ Add Event to Map</button>
+    </div>
+
+    <!-- Admin: manually add an event to the map -->
+    <div class="edit-panel" id="add-event-panel">
+      <h3>
+        <span>➕ Add Event to Map</span>
+        <button class="btn btn-surf" style="padding:5px 12px;font-size:.68rem" onclick="document.getElementById('add-event-panel').classList.remove('open')">✕ Close</button>
+      </h3>
+      <div class="msg" id="add-event-msg"></div>
+      <div class="edit-grid">
+        <div class="field-full" style="grid-column:1/-1">
+          <label class="field-lbl">Event name *</label>
+          <input class="inp" id="ae-name" placeholder="e.g. Gqom Takeover" style="width:100%"/>
+        </div>
+        <div>
+          <label class="field-lbl">Date *</label>
+          <input class="inp" id="ae-date" type="date" style="width:100%"/>
+        </div>
+        <div>
+          <label class="field-lbl">Time</label>
+          <input class="inp" id="ae-time" type="time" style="width:100%"/>
+        </div>
+        <div>
+          <label class="field-lbl">Venue *</label>
+          <input class="inp" id="ae-venue" placeholder="e.g. Eyadini Lounge" style="width:100%"/>
+        </div>
+        <div>
+          <label class="field-lbl">City *</label>
+          <input class="inp" id="ae-city" placeholder="Durban" style="width:100%"/>
+        </div>
+        <div>
+          <label class="field-lbl">Genre</label>
+          <input class="inp" id="ae-genre" placeholder="gqom / amapiano / festival…" style="width:100%"/>
+        </div>
+        <div>
+          <label class="field-lbl">Price (R, blank = unknown)</label>
+          <input class="inp" id="ae-price" type="number" min="0" placeholder="150" style="width:100%"/>
+        </div>
+        <div>
+          <label class="field-lbl">Latitude *</label>
+          <input class="inp" id="ae-lat" type="number" step="0.0001" placeholder="-29.8587" style="width:100%;font-family:'JetBrains Mono',monospace"/>
+        </div>
+        <div>
+          <label class="field-lbl">Longitude *</label>
+          <input class="inp" id="ae-lon" type="number" step="0.0001" placeholder="31.0218" style="width:100%;font-family:'JetBrains Mono',monospace"/>
+        </div>
+        <div class="field-full" style="grid-column:1/-1">
+          <label class="field-lbl">Image URL</label>
+          <input class="inp" id="ae-img" placeholder="https://…" style="width:100%"/>
+        </div>
+        <div class="field-full" style="grid-column:1/-1">
+          <label class="field-lbl">Description</label>
+          <input class="inp" id="ae-desc" placeholder="Short description…" style="width:100%"/>
+        </div>
+      </div>
+      <div class="act-row">
+        <label style="display:flex;align-items:center;gap:6px;font-size:.72rem;color:var(--mu2)"><input type="checkbox" id="ae-free"/> Free event</label>
+        <button class="btn btn-cy" onclick="geocodeAddEvent()">🔍 Auto-Geocode Venue</button>
+        <button class="btn btn-li" onclick="submitAdminEvent(this)">💾 Add Event</button>
+      </div>
+    </div>
+
+    <div id="msg-events" class="msg"></div>
+    <div id="events-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: LEADS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-leads" class="tab-content">
+    <div style="max-width:480px;background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:6px">Leads</div>
+      <div style="font-size:.82rem;color:var(--mu2);line-height:1.5;margin-bottom:16px">Leads now live on their own page: Instagram, TikTok and map leads, outreach and event drafts.</div>
+      <a href="/leads" class="btn btn-or" style="display:inline-block;text-decoration:none">Open Leads dashboard →</a>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: SYSTEM -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: VERIFICATIONS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-verifications" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Profile Verifications</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Review and approve business &amp; organizer verification requests</div>
+    </div>
+    <div class="search-row">
+      <select class="inp" id="verif-filter" onchange="filterVerifList()" style="max-width:180px">
+        <option value="all">All Requests</option>
+        <option value="pending">⏳ Pending</option>
+        <option value="approved">✅ Approved</option>
+        <option value="rejected">❌ Rejected</option>
+      </select>
+      <button class="btn btn-surf" onclick="loadVerifications()">↺ Refresh</button>
+    </div>
+    <div id="msg-verif" class="msg"></div>
+    <div id="verif-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: BANNERS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-banners" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Banner Manager</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Create and manage promotional banners shown across the app</div>
+    </div>
+
+    <!-- New banner form -->
+    <div style="background:var(--surf);border:1px solid var(--border2);border-radius:16px;padding:20px;margin-bottom:24px">
+      <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.82rem;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:14px">New Banner</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Title *</div>
+          <input class="inp" id="bn-title" placeholder="e.g. 🎉 Weekend Special" style="width:100%"/>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Subtitle</div>
+          <input class="inp" id="bn-subtitle" placeholder="Short description" style="width:100%"/>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Target URL</div>
+          <input class="inp" id="bn-url" placeholder="/map or https://..." style="width:100%"/>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Type</div>
+          <select class="inp" id="bn-type" style="width:100%">
+            <option value="external">External</option>
+            <option value="map">Map</option>
+            <option value="event">Event</option>
+            <option value="business">Business</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Background Colour</div>
+          <input class="inp" id="bn-color" type="color" value="#FF5C00" style="width:100%;height:38px;padding:4px"/>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Expires (leave blank = never)</div>
+          <input class="inp" id="bn-expires" type="datetime-local" style="width:100%"/>
+        </div>
+      </div>
+      <div style="margin-bottom:10px">
+        <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Banner Image (optional)</div>
+        <div id="bn-img-preview" style="display:none;margin-bottom:8px;border-radius:10px;overflow:hidden;height:80px;background:#111"><img id="bn-img-thumb" style="width:100%;height:100%;object-fit:cover"/></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" class="btn btn-surf" style="padding:9px 14px;font-size:.78rem" onclick="document.getElementById('bn-img-file').click()">📷 Choose Image</button>
+          <span id="bn-img-name" style="font-size:.72rem;color:var(--mu)">No file chosen</span>
+        </div>
+        <input type="file" id="bn-img-file" accept="image/*" style="display:none" onchange="previewBannerImg(this)"/>
+        <input type="hidden" id="bn-image"/>
+      </div>
+      <div id="msg-banners" class="msg" style="margin-bottom:10px"></div>
+      <button class="btn-sm" onclick="createBanner()" style="background:var(--or);color:#fff;border:none;padding:10px 22px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;cursor:pointer">+ Create Banner</button>
+    </div>
+
+    <!-- Banner list -->
+    <div id="banners-list"><div style="color:var(--mu);padding:20px 0">Loading banners…</div></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: NOTIFICATIONS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-notifications" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Send Notification</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Broadcast in-app and push notifications to users</div>
+    </div>
+
+    <!-- Quick Templates -->
+    <div style="margin-bottom:16px">
+      <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin-bottom:8px">Quick Templates</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <button class="btn btn-surf" style="padding:6px 14px;font-size:.75rem;border-radius:50px" onclick="fillNotifTemplate('🔥 New Event Near You!','Check out the latest events happening this weekend in your city. Tap to explore the full lineup!','/','city')">🔥 New Events</button>
+        <button class="btn btn-surf" style="padding:6px 14px;font-size:.75rem;border-radius:50px" onclick="fillNotifTemplate('🎶 Amapiano Night This Weekend','Your favourite Amapiano events are dropping this weekend — find them on Pulsify.','/?genre=amapiano','genre')">🎶 Amapiano</button>
+        <button class="btn btn-surf" style="padding:6px 14px;font-size:.75rem;border-radius:50px" onclick="fillNotifTemplate('🎉 Gqom Events Live','Gqom sessions are popping this weekend near you. See what\'s on!','/?genre=gqom','genre')">🎉 Gqom</button>
+        <button class="btn btn-surf" style="padding:6px 14px;font-size:.75rem;border-radius:50px" onclick="fillNotifTemplate('🍖 Shisanyama Weekend Vibes','Find the best shisanyamas and braai spots open this weekend near you.','/map','all')">🍖 Shisanyama</button>
+        <button class="btn btn-surf" style="padding:6px 14px;font-size:.75rem;border-radius:50px" onclick="fillNotifTemplate('🎟 Free Events This Weekend','Free entry events happening near you — no ticket needed. Check the map!','/map','all')">🎟 Free Events</button>
+        <button class="btn btn-surf" style="padding:6px 14px;font-size:.75rem;border-radius:50px" onclick="fillNotifTemplate('📍 Something Happening Near You','There are events happening close to your location right now. Open the map to see!','/map','all')">📍 Near You</button>
+      </div>
+    </div>
+
+    <!-- Compose -->
+    <div style="background:var(--surf);border:1px solid var(--border2);border-radius:16px;padding:20px;margin-bottom:24px">
+      <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.82rem;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:14px">Compose</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div style="grid-column:1/-1">
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Title *</div>
+          <input class="inp" id="notif-title" placeholder="e.g. 🔥 New event near you!" style="width:100%"/>
+        </div>
+        <div style="grid-column:1/-1">
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Message *</div>
+          <textarea class="inp" id="notif-body" placeholder="Notification body text…" rows="3" style="width:100%;resize:none"></textarea>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Link (optional)</div>
+          <input class="inp" id="notif-url" placeholder="/ or /map or https://…" style="width:100%"/>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Audience</div>
+          <select class="inp" id="notif-target" style="width:100%" onchange="toggleNotifTargetInput()">
+            <option value="all">All users</option>
+            <option value="city">By city</option>
+            <option value="genre">By genre</option>
+            <option value="user">Single user (by ID)</option>
+          </select>
+        </div>
+        <div id="notif-target-extra" style="grid-column:1/-1;display:none">
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px" id="notif-target-label">City name</div>
+          <input class="inp" id="notif-target-val" placeholder="" style="width:100%"/>
+        </div>
+      </div>
+      <div id="msg-notif" class="msg"></div>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-primary" id="notif-send-btn" onclick="sendAdminNotification()" style="flex:2">🔔 Send Notification</button>
+        <button class="btn btn-surf" onclick="loadNotifHistory()" style="flex:1">↺ History</button>
+      </div>
+    </div>
+
+    <!-- Broadcast History -->
+    <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin-bottom:10px">Recent Broadcasts</div>
+    <div id="notif-history" style="margin-bottom:28px"><div style="padding:30px;text-align:center;color:var(--mu);font-size:.82rem">Loading…</div></div>
+
+    <!-- Activity Log -->
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)">⚡ System Activity Log</div>
+      <button class="btn btn-surf" style="padding:5px 12px;font-size:.7rem" onclick="loadActivityLog()">↺</button>
+    </div>
+    <div id="activity-log-list"><div style="padding:30px;text-align:center;color:var(--mu);font-size:.82rem">Loading…</div></div>
+  </div>
+
+  <!-- User Notifications Modal -->
+  <div id="user-notif-modal" style="display:none;position:fixed;inset:0;background:rgba(5,8,15,.92);z-index:999;overflow-y:auto;padding:20px">
+    <div style="max-width:560px;margin:0 auto;background:var(--bg2);border:1px solid var(--border2);border-radius:20px;padding:22px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+        <div>
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem" id="user-notif-modal-title">Notifications</div>
+          <div style="font-size:.76rem;color:var(--mu)" id="user-notif-modal-sub">User inbox</div>
+        </div>
+        <button class="btn btn-surf" onclick="closeUserNotifModal()" style="padding:7px 14px;font-size:.78rem">✕ Close</button>
+      </div>
+      <div id="user-notif-modal-body"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: EMAIL MARKETING -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-email" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Email Marketing</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Email opted-in subscribers about promotions and trending events. Every send includes a one-click unsubscribe (POPIA).</div>
+    </div>
+
+    <!-- Audience -->
+    <div style="display:flex;align-items:center;gap:14px;background:var(--surf);border:1px solid var(--border2);border-radius:16px;padding:16px 20px;margin-bottom:18px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2.2rem;color:var(--li);line-height:1" id="mkt-audience">—</div>
+      <div style="flex:1">
+        <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.84rem">opted-in subscribers</div>
+        <div style="font-size:.72rem;color:var(--mu2)" id="mkt-audience-sub">with an email address, matching the selected audience</div>
+      </div>
+    </div>
+
+    <!-- Compose -->
+    <div style="background:var(--surf);border:1px solid var(--border2);border-radius:16px;padding:20px;margin-bottom:24px">
+      <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.82rem;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:14px">Compose</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Audience</div>
+          <select class="inp" id="mkt-city" style="width:100%" onchange="loadMarketingAudience()">
+            <option value="all">All cities</option>
+            <option value="Durban">Durban</option>
+            <option value="Johannesburg">Johannesburg</option>
+            <option value="Cape Town">Cape Town</option>
+            <option value="Pretoria">Pretoria</option>
+            <option value="Gqeberha">Gqeberha</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Subject *</div>
+          <input class="inp" id="mkt-subject" placeholder="e.g. 🔥 This weekend in Durban" style="width:100%"/>
+        </div>
+        <div style="grid-column:1/-1">
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Headline (optional)</div>
+          <input class="inp" id="mkt-headline" placeholder="Big bold line at the top of the email" style="width:100%"/>
+        </div>
+        <div style="grid-column:1/-1">
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Message * <span style="color:var(--mu2);font-weight:400">(“Hi {firstName},” is added automatically)</span></div>
+          <textarea class="inp" id="mkt-message" placeholder="What's happening — promotions, trending events, a special weekend…" rows="5" style="width:100%;resize:none"></textarea>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Button label (optional)</div>
+          <input class="inp" id="mkt-cta-label" placeholder="e.g. See what's on →" style="width:100%"/>
+        </div>
+        <div>
+          <div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">Button link (optional)</div>
+          <input class="inp" id="mkt-cta-url" placeholder="https://pulsefy.co.za/?genre=amapiano" style="width:100%"/>
+        </div>
+      </div>
+      <div id="msg-email" class="msg"></div>
+      <button class="btn btn-primary" id="mkt-send-btn" onclick="sendMarketingBlast()" style="margin-top:8px">📨 Send to <span id="mkt-send-count">0</span> subscribers</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: REPORTS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-reports" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Reports</div>
+      <div style="font-size:.82rem;color:var(--mu2)">User-submitted reports for events, businesses and posts</div>
+    </div>
+    <div class="search-row">
+      <select class="inp" id="report-type-filter" onchange="loadReports()" style="max-width:180px">
+        <option value="all">🚩 All Types</option>
+        <option value="event">🎟 Events</option>
+        <option value="business">🏪 Businesses</option>
+        <option value="post">📰 Posts</option>
+      </select>
+      <select class="inp" id="report-filter" onchange="loadReports()" style="max-width:180px">
+        <option value="pending">⏳ Pending</option>
+        <option value="reviewed">✅ Reviewed</option>
+        <option value="dismissed">🚫 Dismissed</option>
+        <option value="all">All</option>
+      </select>
+      <button class="btn btn-surf" onclick="loadReports()">↺ Refresh</button>
+    </div>
+    <div id="msg-reports" class="msg"></div>
+    <div id="reports-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: PROMOTIONS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-promotions" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Promotions</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Review, approve and manage promoted content</div>
+    </div>
+
+    <!-- KPI bar -->
+    <div class="stats-bar" style="margin-bottom:20px">
+      <div class="stat"><div class="stat-n warn-n" id="promo-kpi-pending">—</div><div class="stat-l">Pending</div></div>
+      <div class="stat"><div class="stat-n ok-n" id="promo-kpi-active">—</div><div class="stat-l">Live</div></div>
+      <div class="stat"><div class="stat-n" id="promo-kpi-featured">—</div><div class="stat-l">Featured</div></div>
+      <div class="stat"><div class="stat-n" id="promo-kpi-inject">—</div><div class="stat-l">Feed Inject</div></div>
+    </div>
+
+    <div class="search-row">
+      <select class="inp" id="promo-admin-filter" onchange="loadAdminPromos()" style="max-width:180px">
+        <option value="pending">⏳ Pending Review</option>
+        <option value="active">✅ Active / Live</option>
+        <option value="all">All</option>
+      </select>
+      <button class="btn btn-surf" onclick="loadAdminPromos()">↺ Refresh</button>
+    </div>
+    <div id="msg-promotions" class="msg"></div>
+    <div id="promotions-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: SQUAD PROMOS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-squad-promos" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Squad Deals</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Review and approve squad promo deals from organizers and businesses</div>
+    </div>
+
+    <div class="stats-bar" style="margin-bottom:20px">
+      <div class="stat"><div class="stat-n warn-n" id="sqp-kpi-pending">—</div><div class="stat-l">Pending</div></div>
+      <div class="stat"><div class="stat-n ok-n" id="sqp-kpi-live">—</div><div class="stat-l">Live</div></div>
+      <div class="stat"><div class="stat-n" id="sqp-kpi-rejected">—</div><div class="stat-l">Rejected</div></div>
+    </div>
+
+    <div class="search-row">
+      <select class="inp" id="sqp-filter" onchange="loadAdminSquadPromos()" style="max-width:180px">
+        <option value="pending">⏳ Pending Review</option>
+        <option value="live">✅ Live</option>
+        <option value="rejected">❌ Rejected</option>
+        <option value="all">All</option>
+      </select>
+      <button class="btn btn-surf" onclick="loadAdminSquadPromos()">↺ Refresh</button>
+    </div>
+    <div id="msg-squad-promos" class="msg"></div>
+    <div id="squad-promos-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: PROFILE CLAIMS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-claims" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Profile Claims</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Businesses claiming their Pulsefy listing</div>
+    </div>
+    <div class="search-row">
+      <select class="inp" id="claims-filter" onchange="loadAdminClaims()" style="max-width:180px">
+        <option value="all">All Claims</option>
+        <option value="pending">⏳ Pending</option>
+        <option value="approved">✅ Approved</option>
+        <option value="rejected">❌ Rejected</option>
+      </select>
+      <button class="btn btn-surf" onclick="loadAdminClaims()">↺ Refresh</button>
+    </div>
+    <div id="msg-claims" class="msg"></div>
+    <div id="claims-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB: LOCATIONS -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-locations" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Location Requests</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Review and approve map pin updates from businesses and organizers</div>
+    </div>
+    <div class="search-row">
+      <select class="inp" id="loc-filter" onchange="loadLocationRequests()" style="max-width:180px">
+        <option value="pending">⏳ Pending</option>
+        <option value="approved">✅ Approved</option>
+        <option value="rejected">❌ Rejected</option>
+        <option value="all">All</option>
+      </select>
+      <button class="btn btn-surf" onclick="loadLocationRequests()">↺ Refresh</button>
+    </div>
+    <div id="msg-locations" class="msg"></div>
+    <div id="locations-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
+  <div id="tab-missions" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Pulsefy Missions</div>
+      <div style="font-size:.82rem;color:var(--mu2)">City-wide missions on the map (🧭 → 🎯), e.g. "Hit 3 shisanyamas this month". Venues make their own from their dashboard.</div>
+    </div>
+    <div style="max-width:560px;display:flex;flex-direction:column;gap:10px;margin-bottom:24px">
+      <input class="inp" id="am-title" maxlength="80" placeholder="Mission name * e.g. Durban shisa crawl"/>
+      <input class="inp" id="am-reward" maxlength="120" placeholder="Reward * e.g. Free drink at any partner spot"/>
+      <textarea class="inp" id="am-desc" maxlength="300" rows="2" placeholder="Short description (optional)" style="resize:vertical"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <select class="inp" id="am-kind" style="min-width:150px"><option value="solo">🙋 One person</option><option value="squad">👥 A squad together</option></select>
+        <label style="flex:1;min-width:120px;font-size:.72rem;color:var(--mu)">Places needed<input class="inp" id="am-target" type="number" min="1" max="20" placeholder="All" style="width:100%;margin-top:4px"/></label>
+        <label style="flex:1;min-width:140px;font-size:.72rem;color:var(--mu)">Ends (optional)<input class="inp" id="am-ends" type="date" style="width:100%;margin-top:4px"/></label>
+        <label style="flex:1;min-width:120px;font-size:.72rem;color:var(--mu)">Max rewards<input class="inp" id="am-max" type="number" min="1" placeholder="No limit" style="width:100%;margin-top:4px"/></label>
+      </div>
+      <div style="font-size:.72rem;color:var(--mu)">Places in this mission (listed businesses with a map pin)</div>
+      <input class="inp" id="am-search" placeholder="Search places by name…" oninput="searchMissionPlaces(this.value)" autocomplete="off"/>
+      <div id="am-results" style="display:flex;flex-direction:column;gap:4px"></div>
+      <div id="am-picked" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+      <button class="btn btn-or" id="am-btn" onclick="createAdminMission()">Publish mission 🎯</button>
+    </div>
+    <div id="msg-missions" class="msg"></div>
+    <div id="admin-missions-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
+  <div id="tab-system" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">System Settings</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Configure system-wide settings</div>
+    </div>
+    <div style="max-width:480px">
+      <div style="font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--mu);margin-bottom:12px">Event Database</div>
+      <div id="event-counts" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+        <div style="background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center">
+          <div id="ev-count-quicket" style="font-family:'Bebas Neue',sans-serif;font-size:2rem;color:#c6ff4a">—</div>
+          <div style="font-size:.72rem;color:var(--mu);text-transform:uppercase;letter-spacing:.06em">Quicket Events</div>
+        </div>
+        <div style="background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center">
+          <div id="ev-count-manual" style="font-family:'Bebas Neue',sans-serif;font-size:2rem;color:var(--or)">—</div>
+          <div style="font-size:.72rem;color:var(--mu);text-transform:uppercase;letter-spacing:.06em">Manual Events</div>
+        </div>
+      </div>
+      <div style="font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--mu);margin-bottom:12px">Quicket Events</div>
+      <div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:16px">
+        <div style="font-size:.88rem;font-weight:700;margin-bottom:4px">Seed Events from Quicket API</div>
+        <div style="font-size:.76rem;color:var(--mu);margin-bottom:14px;line-height:1.5">Fetches upcoming SA events (amapiano, gqom, house, etc.) across major cities and upserts them to the events table. Safe to run multiple times.</div>
+        <div id="seed-result" style="display:none;font-size:.76rem;padding:8px 12px;border-radius:8px;margin-bottom:12px"></div>
+        <button onclick="runQuicketSeed()" id="seed-btn" class="btn btn-or" style="width:100%">🎟 Seed Quicket Events Now</button>
+      </div>
+      <div style="font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--mu);margin-bottom:12px">Mock Data</div>
+      <div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:16px">
+        <div style="font-size:.88rem;font-weight:700;margin-bottom:4px">Delete Manual / Mock Events</div>
+        <div style="font-size:.76rem;color:var(--mu);margin-bottom:14px;line-height:1.5">Removes all events with source='manual'. Only do this once Quicket events are confirmed live.</div>
+        <div id="delete-result" style="display:none;font-size:.76rem;padding:8px 12px;border-radius:8px;margin-bottom:12px"></div>
+        <button onclick="deleteMockEvents()" id="delete-mock-btn" class="btn btn-pk" style="width:100%">🗑 Delete Mock Events</button>
+      </div>
+      <div style="height:24px"></div>
+
+      <!-- Pulsefy Social Links -->
+      <div style="background:var(--surf,#1a1a1a);border:1px solid var(--border,#2a2a2a);border-radius:16px;padding:20px;margin-bottom:16px" id="admin-social-card">
+        <div style="font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#808080;margin-bottom:16px">🔗 Pulsefy Social Links</div>
+        <div id="admin-social-inputs"></div>
+        <button onclick="saveAdminSocialLinks()" style="width:100%;padding:12px;background:linear-gradient(135deg,#B026FF,#FF5C00);border:none;border-radius:50px;color:#fff;font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;cursor:pointer;margin-top:8px">Save Social Links</button>
+        <div id="admin-social-status" style="font-size:.72rem;color:#808080;text-align:center;margin-top:8px"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<script>
+/* ── Supabase client ── */
+const SUPA_URL = 'https://cjzewfvtdayjgjdpdmln.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
+const sb = supabase.createClient(SUPA_URL, SUPA_KEY);
+
+// Client-side image compression before upload. Supabase Free plan has no
+// server-side image transform, so full-size originals would otherwise bloat
+// feeds. Fail-safe: returns the ORIGINAL file on any error, on non-photo types
+// (gif/svg), or if re-encoding wouldn't shrink it.
+async function compressImage(file, maxDim = 1600, quality = 0.82) {
+  try {
+    if (!file || !file.type || !file.type.startsWith('image/')) return file;
+    if (file.type === 'image/gif' || file.type === 'image/svg+xml') return file;
+    if (file.size <= 150 * 1024) return file;
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch { bmp = await createImageBitmap(file); }
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const base = (file.name || 'image').replace(/\.[^.]+$/, '');
+    let blob = await new Promise(r => canvas.toBlob(r, 'image/webp', quality));
+    let type = 'image/webp', ext = 'webp';
+    if (!blob) { blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', quality)); type = 'image/jpeg'; ext = 'jpg'; }
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], base + '.' + ext, { type });
+  } catch { return file; }
+}
+
+let ALL_BIZ   = [];
+let ALL_USERS = [];
+let activeFilter = 'all';
+let activeUserFilter = 'all';
+let editId    = null;
+let currentTab = 'users';
+let adminToken = null;
+// Supabase refreshes the session about every hour; keep the token the API calls use current,
+// otherwise every admin action starts failing an hour after sign-in.
+sb.auth.onAuthStateChange((_e, session) => { if (session?.access_token) adminToken = session.access_token; });
+
+async function safeJson(r) { try { const t = await r.text(); return t ? JSON.parse(t) : {}; } catch(e) { return {}; } }
+
+/* ── Auth ── */
+async function adminLogin() {
+  const email = document.getElementById('admin-email').value.trim();
+  const pw    = document.getElementById('admin-pw').value;
+  if (!email || !pw) return showAuthMsg('Please enter email and password', 'err');
+  const btn = document.getElementById('login-btn');
+  btn.innerHTML = '<span class="spinner"></span>Signing in…'; btn.disabled = true;
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
+  if (error) { btn.textContent = 'Sign In to Admin Panel'; btn.disabled = false; return showAuthMsg(error.message, 'err'); }
+  // Only admins get in; if the role can't be read, sign out and say so.
+  const { data: prof, error: profErr } = await sb.from('profiles').select('role').eq('id', data.user.id).single();
+  if (profErr || prof?.role !== 'admin') {
+    await sb.auth.signOut();
+    btn.textContent = 'Sign In to Admin Panel'; btn.disabled = false;
+    return showAuthMsg(profErr ? 'Could not check your account. Try again.' : 'Access denied. Admin role required.', 'err');
+  }
+  adminToken = data.session.access_token;
+  showAdminUI();
+}
+
+async function signInWithGoogle() {
+  showAuthMsg('Opening Google sign-in…', 'ok');
+  try {
+    const { data, error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin + '/admin' }
+    });
+    if (error) return showAuthMsg('Google sign-in failed: ' + error.message, 'err');
+    if (!data?.url) return showAuthMsg('Google provider not configured in Supabase', 'err');
+    // Browser should redirect to data.url; if not, force it
+    window.location.href = data.url;
+  } catch (e) {
+    showAuthMsg('Google sign-in error: ' + e.message, 'err');
+  }
+}
+
+function showAuthMsg(m, t) { const el=document.getElementById('auth-msg'); el.textContent=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }
+
+async function checkSession() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return;
+  const { data: prof, error: profErr } = await sb.from('profiles').select('role,display_name').eq('id', session.user.id).single();
+  // If a session exists and we can see role !== admin, surface the reason
+  // instead of silently leaving the user staring at the login form.
+  if (!profErr && prof?.role && prof.role !== 'admin') {
+    showAuthMsg(`Signed in as ${session.user.email} but role is "${prof.role}". Admin access required — contact support to be promoted.`, 'err');
+    // Show a one-click "Sign out and use a different account" button
+    const gate = document.getElementById('auth-gate');
+    if (gate && !document.getElementById('admin-switch-btn')) {
+      const btn = document.createElement('button');
+      btn.id = 'admin-switch-btn';
+      btn.textContent = 'Sign out and use a different account';
+      btn.className = 'btn-sec';
+      btn.style.cssText = 'width:100%;margin-top:10px';
+      btn.onclick = async () => { await sb.auth.signOut(); location.reload(); };
+      gate.appendChild(btn);
+    }
+    return;
+  }
+  if (profErr || prof?.role !== 'admin') return showAuthMsg('Could not check your account. Sign in again.', 'err');
+  adminToken = session.access_token;
+  showAdminUI();
+}
+
+function showAdminUI() {
+  document.getElementById('auth-gate').style.display  = 'none';
+  document.getElementById('admin-main').style.display  = 'block';
+  document.getElementById('logout-btn').style.display  = 'block';
+  loadUsers();
+  loadBusinesses();
+  setTimeout(() => { loadNotifHistory(); loadActivityLog(); loadPendingEventsCount(); loadLocationCount(); }, 1500);
+}
+
+/* ── Tab switching ── */
+function switchTab(tab, btn) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById(`tab-${tab}`).classList.add('active');
+  
+  if (tab === 'users' && !ALL_USERS.length) loadUsers();
+  else if (tab === 'businesses' && !ALL_BIZ.length) loadBusinesses();
+  else if (tab === 'events') loadPendingEvents();
+  else if (tab === 'verifications') loadVerifications();
+  else if (tab === 'banners') loadBanners();
+  else if (tab === 'notifications') { loadNotifHistory(); loadActivityLog(); }
+  else if (tab === 'email') loadMarketingAudience();
+  else if (tab === 'reports') loadReports();
+  else if (tab === 'promotions') loadAdminPromos();
+  else if (tab === 'squad-promos') loadAdminSquadPromos();
+  else if (tab === 'claims') loadAdminClaims();
+  else if (tab === 'locations') loadLocationRequests();
+  else if (tab === 'missions') loadAdminMissions();
+  else if (tab === 'system') { loadSystemStats(); loadAdminSocialLinks(); }
+}
+
+async function signOutAdmin() { await sb.auth.signOut(); location.reload(); }
+
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* VERIFICATIONS */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+let ALL_VERIF = [];
+
+async function loadVerifications() {
+  document.getElementById('verif-list').innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
+  try {
+    const r = await fetch('/api/admin/verifications', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    if (!r.ok) { showVerifMsg(json.error || 'Failed to load', 'err'); return; }
+    ALL_VERIF = json.verifications || [];
+    renderVerifList();
+  } catch(e) { showVerifMsg('Error: ' + e.message, 'err'); }
+}
+
+function filterVerifList() { renderVerifList(); }
+
+function renderVerifList() {
+  const filter = document.getElementById('verif-filter')?.value || 'all';
+  const list   = filter === 'all' ? ALL_VERIF : ALL_VERIF.filter(v => v.verif_status === filter);
+  const el     = document.getElementById('verif-list');
+  if (!list.length) { el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No verification requests match this filter.</div>'; return; }
+
+  el.innerHTML = list.map(v => {
+    let req = {};
+    try { req = JSON.parse(v.verif_request || '{}'); } catch(e) {}
+    const statusBadge = v.verif_status === 'approved'
+      ? '<span class="status-badge s-ok">✅ Approved</span>'
+      : v.verif_status === 'rejected'
+      ? '<span class="status-badge s-bad">❌ Rejected</span>'
+      : '<span class="status-badge s-warn">⏳ Pending</span>';
+    const submitted = req.submitted_at ? new Date(req.submitted_at).toLocaleDateString('en-ZA') : '—';
+    return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px 18px;margin-bottom:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div>
+          <div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:800">${esc(req.business_name || v.display_name || v.email)}</div>
+          <div style="font-size:.7rem;color:var(--mu2);margin-top:2px">${esc(v.email)} · Submitted ${submitted}</div>
+        </div>
+        ${statusBadge}
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:.76rem;color:var(--mu2);margin-bottom:12px">
+        <div><strong>Role:</strong> ${esc(v.role || '—')}</div>
+        <div><strong>Registered:</strong> ${req.is_registered ? 'Yes' : 'Informal'}</div>
+        ${req.is_registered ? `<div><strong>Reg No:</strong> ${esc(req.reg_num || '—')}</div><div><strong>Entity:</strong> ${esc(req.entity || '—')}</div>` : ''}
+        <div><strong>Contact:</strong> ${esc(req.contact || '—')}</div>
+        <div><strong>Phone:</strong> ${esc(req.phone || '—')}</div>
+        <div><strong>SA ID:</strong> ${esc(req.id_number || '—')}</div>
+        <div><strong>Address:</strong> ${esc(req.address || '—')}</div>
+      </div>
+      ${req.description ? `<div style="font-size:.75rem;color:var(--mu2);margin-bottom:12px;padding:8px 10px;background:rgba(255,255,255,.03);border-radius:8px">${esc(req.description)}</div>` : ''}
+      ${(v.face_scan_url || req.face_scan_url || v.id_doc_url || req.id_doc_url) ? `
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        ${(v.face_scan_url || req.face_scan_url) ? `<div>
+          <div style="font-size:.62rem;color:var(--mu);font-family:'Syne',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">Face Scan / Selfie</div>
+          <a href="${esc(safeUrl(v.face_scan_url || req.face_scan_url))}" target="_blank">
+            <img src="${esc(safeUrl(v.face_scan_url || req.face_scan_url))}" style="height:100px;border-radius:10px;object-fit:cover;border:1px solid var(--border);display:block;margin-bottom:4px" onerror="this.style.opacity='.3'" loading="lazy"/>
+          </a>
+          <a href="${esc(safeUrl(v.face_scan_url || req.face_scan_url))}" target="_blank" download style="font-size:.65rem;color:var(--or);text-decoration:none">📥 Download Selfie</a>
+        </div>` : ''}
+        ${(v.id_doc_url || req.id_doc_url) ? `<div>
+          <div style="font-size:.62rem;color:var(--mu);font-family:'Syne',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">ID Document</div>
+          <a href="${esc(safeUrl(v.id_doc_url || req.id_doc_url))}" target="_blank">
+            <img src="${esc(safeUrl(v.id_doc_url || req.id_doc_url))}" style="height:100px;border-radius:10px;object-fit:cover;border:1px solid var(--border);display:block;margin-bottom:4px" onerror="this.parentElement.insertAdjacentHTML('afterbegin','<div style=&quot;background:rgba(255,92,0,.1);border:1px solid rgba(255,92,0,.3);border-radius:8px;padding:8px 12px;font-size:.74rem;margin-bottom:4px&quot;>📄 Non-image doc — use Download link below</div>');this.remove()" loading="lazy"/>
+          </a>
+          <a href="${esc(safeUrl(v.id_doc_url || req.id_doc_url))}" target="_blank" download style="font-size:.65rem;color:var(--or);text-decoration:none">📥 Download ID Doc</a>
+        </div>` : ''}
+      </div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:${v.verif_status === 'pending' ? '8px' : '0'}">
+        <button class="btn btn-surf" onclick="loadKycDocs('${v.id}','kyc-${v.id}')" style="flex:1;font-size:.72rem">🗂 All KYC Files</button>
+      </div>
+      <div id="kyc-${v.id}" style="display:none;margin-bottom:8px"></div>
+      ${v.verif_status === 'pending' ? `<div style="display:flex;gap:8px">
+        <button class="btn btn-li" onclick="reviewVerif('${v.id}','approve')" style="flex:1">✅ Approve &amp; Verify</button>
+        <button class="btn btn-pk" onclick="reviewVerif('${v.id}','reject')" style="flex:1">❌ Reject</button>
+      </div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function loadKycDocs(userId, containerId) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  if (el.style.display !== 'none') { el.style.display = 'none'; return; } // toggle
+  el.style.display = '';
+  el.innerHTML = '<div style="font-size:.74rem;color:var(--mu);padding:6px 0">Loading KYC files…</div>';
+  try {
+    const r = await fetch(`/api/admin/kyc/${userId}`, { headers: { Authorization: 'Bearer ' + adminToken } });
+    const { documents, error } = await safeJson(r);
+    if (!r.ok || !documents?.length) {
+      el.innerHTML = '<div style="font-size:.74rem;color:var(--mu);padding:6px 0">No KYC files on record.</div>';
+      return;
+    }
+    el.innerHTML = `<div style="background:rgba(0,0,0,.15);border-radius:10px;padding:10px 12px">
+      <div style="font-size:.65rem;font-family:\'Syne\',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--mu);margin-bottom:8px">KYC Document Audit Trail (${documents.length} file${documents.length>1?'s':''})</div>
+      ${documents.map(d => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)">
+        <div style="font-size:.8rem">${d.file_type === 'face_scan' ? '🤳' : d.file_type === 'id_doc' ? '🪪' : '📄'}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:.74rem;font-weight:600">${d.file_type === 'face_scan' ? 'Selfie / Face Scan' : d.file_type === 'id_doc' ? 'ID Document' : 'Other'}</div>
+          <div style="font-size:.62rem;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.storage_path)}</div>
+          <div style="font-size:.62rem;color:var(--mu)">${new Date(d.uploaded_at).toLocaleString('en-ZA')}</div>
+        </div>
+        ${d.signed_url ? `<a href="${esc(d.signed_url)}" target="_blank" download style="flex-shrink:0;font-size:.65rem;font-weight:700;color:var(--or);text-decoration:none;background:rgba(255,92,0,.12);border:1px solid rgba(255,92,0,.3);border-radius:50px;padding:4px 10px">📥 Save</a>` : '<span style="font-size:.65rem;color:var(--mu)">—</span>'}
+      </div>`).join('')}
+    </div>`;
+  } catch(e) { el.innerHTML = `<div style="font-size:.74rem;color:var(--pk)">Error: ${esc(e.message)}</div>`; }
+}
+
+async function reviewVerif(userId, action) {
+  if (!confirm(`${action === 'approve' ? 'Approve and verify' : 'Reject'} this account?`)) return;
+  try {
+    const r = await fetch(`/api/admin/verifications/${userId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({ action }),
+    });
+    const json = await safeJson(r);
+    if (!r.ok) { showVerifMsg(json.error || 'Failed', 'err'); return; }
+    showVerifMsg(`✅ Account ${action === 'approve' ? 'approved and verified' : 'rejected'} successfully.`, 'ok');
+    loadVerifications();
+  } catch(e) { showVerifMsg('Error: ' + e.message, 'err'); }
+}
+
+function showVerifMsg(m, t) { const el=document.getElementById('msg-verif'); if (!el) return; el.textContent=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }
+
+/* ── SA validation ── */
+function validSA(lat, lon) {
+  const la = parseFloat(lat), lo = parseFloat(lon);
+  if (isNaN(la) || isNaN(lo)) return 'missing';
+  if (la >= -35 && la <= -22 && lo >= 16 && lo <= 33) return 'ok';
+  return 'outside';
+}
+
+/* ── Load businesses ── */
+async function loadBusinesses() {
+  document.getElementById('biz-tbody').innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--mu)">Loading…</td></tr>';
+  const { data, error } = await sb.from('businesses')
+    .select('id,name,category,city,suburb,address,province,lat,lon,is_frontline,frontline_rank')
+    .order('name');
+  if (error) { showMainMsg('Failed to load: ' + esc(error.message), 'err'); return; }
+  ALL_BIZ = data || [];
+  updateStats();
+  renderTable();
+}
+
+function updateStats() {
+  const ok  = ALL_BIZ.filter(b => validSA(b.lat, b.lon) === 'ok').length;
+  const bad = ALL_BIZ.filter(b => validSA(b.lat, b.lon) === 'missing').length;
+  const out = ALL_BIZ.filter(b => validSA(b.lat, b.lon) === 'outside').length;
+  document.getElementById('s-total').textContent = ALL_BIZ.length;
+  document.getElementById('s-ok').textContent    = ok;
+  document.getElementById('s-bad').textContent   = bad;
+  document.getElementById('s-out').textContent   = out;
+}
+
+function setFilter(f, el) {
+  activeFilter = f;
+  document.querySelectorAll('.fchip').forEach(c => c.classList.remove('on'));
+  el.classList.add('on');
+  renderTable();
+}
+
+function filterTable() { renderTable(); }
+
+function renderTable() {
+  const search = document.getElementById('search-inp').value.toLowerCase();
+  let items = ALL_BIZ;
+  if (activeFilter === 'bad') items = items.filter(b => validSA(b.lat, b.lon) === 'missing');
+  else if (activeFilter === 'out') items = items.filter(b => validSA(b.lat, b.lon) === 'outside');
+  else if (activeFilter === 'ok')  items = items.filter(b => validSA(b.lat, b.lon) === 'ok');
+  if (search) items = items.filter(b => (b.name||'').toLowerCase().includes(search) || (b.city||'').toLowerCase().includes(search));
+
+  if (!items.length) {
+    document.getElementById('biz-tbody').innerHTML = '<tr><td colspan="8" style="text-align:center;padding:20px;color:var(--mu)">No businesses match this filter.</td></tr>';
+    return;
+  }
+
+  document.getElementById('biz-tbody').innerHTML = items.map(b => {
+    const st  = validSA(b.lat, b.lon);
+    const lat = parseFloat(b.lat);
+    const lon = parseFloat(b.lon);
+    const coordClass = st === 'ok' ? 'coord-ok' : st === 'outside' ? 'coord-warn' : 'coord-bad';
+    const badge = st === 'ok'
+      ? '<span class="status-badge s-ok">✅ Valid</span>'
+      : st === 'outside'
+      ? '<span class="status-badge s-warn">⚠️ Outside SA</span>'
+      : '<span class="status-badge s-bad">❌ Missing</span>';
+    const featBadge = b.is_frontline
+      ? '<span class="status-badge s-ok">⭐ Featured</span>'
+      : '<span style="color:var(--mu);font-size:.72rem">—</span>';
+    return `<tr>
+      <td class="name-cell" title="${esc(b.name)}">${esc(b.name)}<div class="show-mobile" style="font-family:'DM Sans',sans-serif;font-weight:400;font-size:.68rem;color:var(--mu)">${esc(b.city || b.suburb || '')}</div></td>
+      <td class="hide-mobile">${esc(b.city || b.suburb || '—')}</td>
+      <td class="hide-mobile">${esc(b.category || '—')}</td>
+      <td class="coord-cell ${coordClass} hide-mobile">${isNaN(lat) ? '—' : lat.toFixed(4)}</td>
+      <td class="coord-cell ${coordClass} hide-mobile">${isNaN(lon) ? '—' : lon.toFixed(4)}</td>
+      <td>${badge}</td>
+      <td class="hide-mobile">${featBadge}</td>
+      <td><div class="row-acts">
+        <button class="btn btn-surf" style="padding:5px 10px;font-size:.68rem" onclick="openEdit('${b.id}')">✏️ Edit</button>
+        <button class="btn ${b.is_frontline ? 'btn-pk' : 'btn-li'}" style="padding:5px 10px;font-size:.68rem" onclick="toggleFeatured('${b.id}',${!!b.is_frontline})">${b.is_frontline ? 'Unfeature' : '⭐ Feature'}</button>
+      </div></td>
+    </tr>`;
+  }).join('');
+}
+
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// Block javascript:/data: URIs in DB-sourced hrefs/srcs — only allow http(s), mailto, tel, root-relative.
+function safeUrl(u) { const s = String(u||'').trim(); return /^(https?:\/\/|mailto:|tel:|\/)/i.test(s) ? s : '#'; }
+// Escape a value for a single-quoted JS string sitting inside a double-quoted HTML attribute (onclick="fn('...')").
+function jsAttr(s) { return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[\r\n\u2028\u2029]/g,' '); }
+
+async function toggleFeatured(id, current) {
+  const updates = current ? { is_frontline: false, frontline_rank: null } : { is_frontline: true, frontline_rank: 1 };
+  const { error } = await sb.from('businesses').update(updates).eq('id', id);
+  if (error) { showMainMsg('Failed: ' + esc(error.message), 'err'); return; }
+  const idx = ALL_BIZ.findIndex(b => b.id === id);
+  if (idx > -1) Object.assign(ALL_BIZ[idx], updates);
+  renderTable();
+  showMainMsg(`Business ${current ? 'removed from' : 'added to'} featured listing.`, 'ok');
+}
+
+/* ── Edit panel ── */
+function openEdit(id) {
+  const biz = ALL_BIZ.find(b => b.id === id);
+  if (!biz) return;
+  editId = id;
+  document.getElementById('edit-title').textContent  = `Editing: ${biz.name}`;
+  document.getElementById('e-address').value  = biz.address || biz.suburb || '';
+  document.getElementById('e-city').value     = biz.city || '';
+  document.getElementById('e-province').value = biz.province || '';
+  document.getElementById('e-lat').value      = biz.lat || '';
+  document.getElementById('e-lon').value      = biz.lon || '';
+  document.getElementById('edit-msg').className = 'msg';
+  document.getElementById('edit-log').style.display = 'none';
+  document.getElementById('edit-panel').classList.add('open');
+  document.getElementById('edit-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function closeEdit() { document.getElementById('edit-panel').classList.remove('open'); editId = null; }
+
+function appendLog(msg, type = 'info') {
+  const log = document.getElementById('edit-log');
+  log.style.display = 'block';
+  const line = document.createElement('div');
+  line.className = `log-${type}`;
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function geocodeSelected() {
+  const address  = document.getElementById('e-address').value.trim();
+  const city     = document.getElementById('e-city').value.trim();
+  const province = document.getElementById('e-province').value.trim();
+  if (!address && !city) { showEditMsg('Enter an address or city first', 'err'); return; }
+
+  const query = [address, city, province, 'South Africa'].filter(Boolean).join(', ');
+  appendLog(`Geocoding: "${query}"`, 'info');
+
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/search?` + new URLSearchParams({ q: query, format: 'json', limit: 1, countrycodes: 'za' }),
+      { headers: { 'User-Agent': 'Pulsefy/2.0 Admin' } }
+    );
+    const results = await safeJson(r);
+    if (!results.length) { appendLog('No results found. Try a more specific address.', 'err'); return; }
+
+    const lat = parseFloat(results[0].lat);
+    const lon = parseFloat(results[0].lon);
+    const display = results[0].display_name;
+
+    if (lat < -35 || lat > -22 || lon < 16 || lon > 33) {
+      appendLog(`Outside SA bounds: ${lat.toFixed(4)}, ${lon.toFixed(4)}`, 'err');
+      return;
+    }
+
+    document.getElementById('e-lat').value = lat.toFixed(6);
+    document.getElementById('e-lon').value = lon.toFixed(6);
+    appendLog(`✅ Found: ${lat.toFixed(4)}, ${lon.toFixed(4)}`, 'ok');
+    appendLog(`Address: ${display}`, 'info');
+    showEditMsg('Coordinates found — tap Save to apply', 'ok');
+  } catch(e) {
+    appendLog(`Error: ${e.message}`, 'err');
+  }
+}
+
+async function saveCoords() {
+  if (!editId) return;
+  const lat = parseFloat(document.getElementById('e-lat').value);
+  const lon = parseFloat(document.getElementById('e-lon').value);
+
+  if (isNaN(lat) || isNaN(lon)) { showEditMsg('Invalid coordinates', 'err'); return; }
+  if (lat < -35 || lat > -22 || lon < 16 || lon > 33) { showEditMsg(`Coordinates outside SA bounds: ${lat.toFixed(4)}, ${lon.toFixed(4)}`, 'err'); return; }
+
+  const address  = document.getElementById('e-address').value.trim();
+  const city     = document.getElementById('e-city').value.trim();
+  const province = document.getElementById('e-province').value.trim();
+
+  const updates = { lat, lon };
+  if (address)  updates.address  = address;
+  if (city)     updates.city     = city;
+  if (province) updates.province = province;
+
+  const { data: saved, error } = await sb.from('businesses').update(updates).eq('id', editId).select('id');
+  if (error) { showEditMsg('Save failed: ' + esc(error.message), 'err'); return; }
+  if (!saved || !saved.length) { showEditMsg('Save blocked — 0 rows updated (admin role / RLS). Coordinates were NOT saved.', 'err'); return; }
+
+  appendLog(`✅ Saved: ${lat.toFixed(4)}, ${lon.toFixed(4)}`, 'ok');
+  showEditMsg('✅ Saved successfully', 'ok');
+
+  // Update local data
+  const idx = ALL_BIZ.findIndex(b => b.id === editId);
+  if (idx > -1) ALL_BIZ[idx] = { ...ALL_BIZ[idx], ...updates };
+  updateStats();
+  renderTable();
+}
+
+async function clearCoords() {
+  if (!editId || !confirm('Clear coordinates for this business?')) return;
+  const { error } = await sb.from('businesses').update({ lat: null, lon: null }).eq('id', editId);
+  if (error) { showEditMsg('Error: ' + esc(error.message), 'err'); return; }
+  document.getElementById('e-lat').value = '';
+  document.getElementById('e-lon').value = '';
+  const idx = ALL_BIZ.findIndex(b => b.id === editId);
+  if (idx > -1) { ALL_BIZ[idx].lat = null; ALL_BIZ[idx].lon = null; }
+  updateStats(); renderTable();
+  showEditMsg('Coordinates cleared', 'ok');
+}
+
+/* ── Bulk geocode ── */
+async function runBulkGeocode() {
+  const invalid = ALL_BIZ.filter(b => validSA(b.lat, b.lon) !== 'ok');
+  if (!invalid.length) { showMainMsg('All businesses already have valid SA coordinates!', 'ok'); return; }
+  if (!confirm(`Auto-geocode ${invalid.length} businesses with invalid coordinates? This may take a while.`)) return;
+
+  showMainMsg(`<span class="spinner"></span>Geocoding ${invalid.length} businesses…`, 'ok');
+  let fixed = 0, failed = 0;
+  const snapshot = []; // { id, lat, lon } before each successful write, for rollback
+
+  for (const biz of invalid) {
+    const addr  = biz.address || biz.suburb || '';
+    const query = [addr, biz.city, biz.province, 'South Africa'].filter(Boolean).join(', ');
+    if (!query.replace(/,?\s*South Africa/, '').trim()) { failed++; continue; }
+
+    try {
+      await new Promise(r => setTimeout(r, 1200)); // Nominatim rate limit 1/sec
+      const r = await fetch(
+        `https://nominatim.openstreetmap.org/search?` + new URLSearchParams({ q: query, format: 'json', limit: 1, countrycodes: 'za' }),
+        { headers: { 'User-Agent': 'Pulsefy/2.0 Admin' } }
+      );
+      const results = await safeJson(r);
+      if (!results.length) { failed++; continue; }
+      const lat = parseFloat(results[0].lat);
+      const lon = parseFloat(results[0].lon);
+      if (lat < -35 || lat > -22 || lon < 16 || lon > 33) { failed++; continue; }
+      const { error } = await sb.from('businesses').update({ lat, lon }).eq('id', biz.id);
+      if (!error) {
+        snapshot.push({ id: biz.id, lat: biz.lat, lon: biz.lon });
+        const idx = ALL_BIZ.findIndex(b => b.id === biz.id);
+        if (idx > -1) { ALL_BIZ[idx].lat = lat; ALL_BIZ[idx].lon = lon; }
+        fixed++;
+        showMainMsg(`<span class="spinner"></span>Fixed ${fixed}/${invalid.length}…`, 'ok');
+      } else { failed++; }
+    } catch(e) { failed++; }
+  }
+
+  updateStats(); renderTable();
+  _lastGeocodeSnapshot = snapshot;
+  const undoBtn = snapshot.length ? ` <button class="btn btn-sm" onclick="undoBulkGeocode()">↩ Undo</button>` : '';
+  showMainMsg(`✅ Done. Fixed: ${fixed} · Failed: ${failed} (fix manually)${undoBtn}`, fixed > 0 ? 'ok' : 'err');
+}
+
+let _lastGeocodeSnapshot = null;
+async function undoBulkGeocode() {
+  const snapshot = _lastGeocodeSnapshot;
+  if (!snapshot || !snapshot.length) return;
+  if (!confirm(`Revert ${snapshot.length} businesses to their coordinates before the last geocode run?`)) return;
+  showMainMsg(`<span class="spinner"></span>Reverting ${snapshot.length} businesses…`, 'ok');
+  let reverted = 0, failed = 0;
+  for (const s of snapshot) {
+    const { error } = await sb.from('businesses').update({ lat: s.lat, lon: s.lon }).eq('id', s.id);
+    if (!error) {
+      const idx = ALL_BIZ.findIndex(b => b.id === s.id);
+      if (idx > -1) { ALL_BIZ[idx].lat = s.lat; ALL_BIZ[idx].lon = s.lon; }
+      reverted++;
+    } else failed++;
+  }
+  updateStats(); renderTable();
+  _lastGeocodeSnapshot = null;
+  showMainMsg(`✅ Reverted ${reverted}/${snapshot.length}${failed ? ' · Failed: ' + failed : ''}`, failed ? 'err' : 'ok');
+}
+
+function showMainMsg(m, t) { const el=document.getElementById('msg-main'); el.innerHTML=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }
+function showEditMsg(m, t) { const el=document.getElementById('edit-msg'); el.innerHTML=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }
+function showUserMsg(m, t) { const el=document.getElementById('msg-users'); el.innerHTML=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }
+
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* USER MANAGEMENT */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+
+async function loadUsers() {
+  document.getElementById('users-tbody').innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--mu)">Loading…</td></tr>';
+  try {
+    const r = await fetch('/api/admin/users', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    if (!r.ok) { showUserMsg('Failed to load: ' + esc(json.error || r.statusText), 'err'); return; }
+    ALL_USERS = json.users || [];
+    updateUserStats();
+    renderUsersTable();
+  } catch(e) { showUserMsg('Failed to load users: ' + esc(e.message), 'err'); }
+}
+
+function updateUserStats() {
+  const active = ALL_USERS.filter(u => !u.suspended).length;
+  const trial = ALL_USERS.filter(u => u.trial_expires_at && new Date(u.trial_expires_at) > new Date()).length;
+  const suspended = ALL_USERS.filter(u => u.suspended).length;
+  document.getElementById('us-total').textContent = ALL_USERS.length;
+  document.getElementById('us-active').textContent = active;
+  document.getElementById('us-trial').textContent = trial;
+  document.getElementById('us-suspended').textContent = suspended;
+}
+
+function setUserFilter(f, el) {
+  activeUserFilter = f;
+  document.querySelectorAll('#tab-users .fchip').forEach(c => c.classList.remove('on'));
+  el.classList.add('on');
+  renderUsersTable();
+}
+
+function filterUsers() { renderUsersTable(); }
+
+function renderUsersTable() {
+  const search = document.getElementById('user-search-inp').value.toLowerCase();
+  let items = ALL_USERS;
+  
+  if (activeUserFilter === 'admin') items = items.filter(u => u.role === 'admin');
+  else if (activeUserFilter === 'organizer') items = items.filter(u => u.role === 'organizer' || u.role === 'organiser');
+  else if (activeUserFilter === 'business') items = items.filter(u => u.role === 'business');
+  else if (activeUserFilter === 'premium') items = items.filter(u => u.subscription_type === 'premium');
+  else if (activeUserFilter === 'trial') items = items.filter(u => u.trial_expires_at && new Date(u.trial_expires_at) > new Date());
+  else if (activeUserFilter === 'suspended') items = items.filter(u => u.suspended);
+  
+  if (search) items = items.filter(u => 
+    (u.display_name||'').toLowerCase().includes(search) ||
+    (u.email||'').toLowerCase().includes(search)
+  );
+
+  if (!items.length) {
+    document.getElementById('users-tbody').innerHTML = '<tr><td colspan="8" style="text-align:center;padding:20px;color:var(--mu)">No users match this filter.</td></tr>';
+    return;
+  }
+
+  document.getElementById('users-tbody').innerHTML = items.map(u => {
+    const roleBadge = u.role === 'admin'
+      ? '<span class="role-badge role-admin">👑 Admin</span>'
+      : (u.role === 'organizer' || u.role === 'organiser')
+      ? '<span class="role-badge role-business">🎪 Organizer</span>'
+      : u.role === 'business'
+      ? '<span class="role-badge role-business">🏢 Business</span>'
+      : '<span class="role-badge role-user">👤 User</span>';
+    
+    const subType = u.subscription_type || 'free';
+    const trialExpires = u.trial_expires_at ? new Date(u.trial_expires_at) : null;
+    const hasActiveTrial = trialExpires && trialExpires > new Date();
+    const subBadge = subType === 'premium'
+      ? '<span class="status-badge" style="background:rgba(176,38,255,.15);border:1px solid rgba(176,38,255,.3);color:#B026FF">💎 Premium</span>'
+      : hasActiveTrial
+      ? `<span class="status-badge trial-badge">⏰ Trial — ${trialExpires.toLocaleDateString()}</span>`
+      : trialExpires
+      ? '<span class="status-badge s-warn">Trial Expired</span>'
+      : '<span style="color:var(--mu);font-size:.72rem">Free</span>';
+
+    const statusBadge = u.suspended
+      ? '<span class="status-badge suspended-badge">🚫 Suspended</span>'
+      : '<span class="status-badge s-ok">✅ Active</span>';
+
+    const isPayBiz = u.role === 'organizer' || u.role === 'organiser' || u.role === 'business';
+    const paystackBadge = !isPayBiz
+      ? '<span style="color:var(--mu);font-size:.72rem">—</span>'
+      : u.paystack_subaccount_code
+        ? `<span class="status-badge s-ok" title="${esc(u.paystack_subaccount_code)}">✅ Linked</span>`
+        : '<span class="status-badge s-warn" style="background:rgba(255,92,0,.1);border-color:rgba(255,92,0,.3);color:#FF5C00">⚠️ Not set up</span>';
+
+    const joined = new Date(u.created_at).toLocaleDateString();
+
+    return `<tr>
+      <td class="name-cell" title="${esc(u.display_name || 'No name')}">${esc(u.display_name || 'No name')}<div class="show-mobile" style="font-family:'DM Sans',sans-serif;font-weight:400;font-size:.68rem;color:var(--mu);overflow:hidden;text-overflow:ellipsis">${esc(u.email || '')}</div>${u.suspended ? '<div class="show-mobile" style="font-size:.66rem;color:var(--pk)">🚫 Suspended</div>' : ''}</td>
+      <td class="hide-mobile" style="font-family:'JetBrains Mono',monospace;font-size:.72rem">${esc(u.email)}</td>
+      <td>${roleBadge}</td>
+      <td class="hide-mobile">${subBadge}</td>
+      <td class="hide-mobile">${statusBadge}</td>
+      <td class="hide-mobile">${paystackBadge}</td>
+      <td class="hide-mobile" style="font-size:.72rem;color:var(--mu)">${joined}</td>
+      <td>
+        <details class="row-menu"><summary>Manage ▾</summary>
+        <div class="user-actions">
+          ${u.suspended
+            ? `<button class="btn btn-li" style="padding:5px 10px;font-size:.68rem" onclick="toggleSuspend('${u.id}',false)">✅ Activate</button>`
+            : `<button class="btn btn-pk" style="padding:5px 10px;font-size:.68rem" onclick="toggleSuspend('${u.id}',true)">🚫 Suspend</button>`
+          }
+          ${subType === 'premium'
+            ? `<button class="btn btn-surf" style="padding:5px 10px;font-size:.68rem" onclick="setSubscription('${u.id}','free')">↓ Free</button>`
+            : `<button class="btn" style="padding:5px 10px;font-size:.68rem;background:rgba(176,38,255,.12);border:1px solid rgba(176,38,255,.3);color:#B026FF;border-radius:8px;cursor:pointer" onclick="setSubscription('${u.id}','premium')">💎 Premium</button>`
+          }
+          <button class="btn btn-cy" style="padding:5px 10px;font-size:.68rem" onclick="showTrialModal('${u.id}')">⏰ Trial</button>
+          <button class="btn btn-surf" style="padding:5px 10px;font-size:.68rem" onclick="showRoleModal('${u.id}')">👤 Role</button>
+          <button class="btn btn-surf" style="padding:5px 10px;font-size:.68rem" onclick="viewUserNotifications('${u.id}','${jsAttr(u.display_name||u.email||'User')}')">📬 Notifs</button>
+        </div>
+        </details>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+/* ── User Actions ── */
+async function toggleSuspend(userId, suspend) {
+  if (!confirm(`${suspend ? 'Suspend' : 'Activate'} this user?`)) return;
+  
+  try {
+    const res = await fetch(`/api/admin/users/${userId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminToken}`
+      },
+      body: JSON.stringify({ suspended: suspend })
+    });
+    
+    if (!res.ok) {
+      const err = await safeJson(res);
+      throw new Error(err.error || 'Failed to update user');
+    }
+    
+    const idx = ALL_USERS.findIndex(u => u.id === userId);
+    if (idx > -1) ALL_USERS[idx].suspended = suspend;
+    updateUserStats();
+    renderUsersTable();
+    showUserMsg(`✅ User ${suspend ? 'suspended' : 'activated'} successfully`, 'ok');
+  } catch(e) {
+    showUserMsg(`Error: ${esc(e.message)}`, 'err');
+  }
+}
+
+function showTrialModal(userId) {
+  const user = ALL_USERS.find(u => u.id === userId);
+  if (!user) return;
+  
+  const months = prompt(`Grant free trial to ${user.display_name || user.email}?\n\nEnter number of months (1, 2, or 3):`);
+  if (!months) return;
+  
+  const m = parseInt(months);
+  if (![1,2,3].includes(m)) {
+    alert('Please enter 1, 2, or 3 months');
+    return;
+  }
+  
+  grantTrial(userId, m);
+}
+
+async function grantTrial(userId, months) {
+  try {
+    const res = await fetch(`/api/admin/users/${userId}/trial`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminToken}`
+      },
+      body: JSON.stringify({ months })
+    });
+    
+    if (!res.ok) {
+      const err = await safeJson(res);
+      throw new Error(err.error || 'Failed to grant trial');
+    }
+    
+    const { trial_expires_at } = await safeJson(res);
+    const idx = ALL_USERS.findIndex(u => u.id === userId);
+    if (idx > -1) { ALL_USERS[idx].trial_expires_at = trial_expires_at; ALL_USERS[idx].subscription_type = 'trial'; }
+    updateUserStats();
+    renderUsersTable();
+    showUserMsg(`✅ ${months}-month trial granted to ${esc(ALL_USERS.find(u=>u.id===userId)?.display_name||'user')}`, 'ok');
+  } catch(e) {
+    showUserMsg(`Error: ${esc(e.message)}`, 'err');
+  }
+}
+
+async function setSubscription(userId, type) {
+  const user = ALL_USERS.find(u => u.id === userId);
+  if (!user) return;
+  const label = type === 'premium' ? '💎 Premium' : 'Free';
+  if (!confirm(`Set ${esc(user.display_name || user.email)} to ${label}?`)) return;
+  try {
+    const res = await fetch(`/api/admin/users/${userId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ subscription_type: type }),
+    });
+    if (!res.ok) { const e = await safeJson(res); throw new Error(e.error || 'Failed'); }
+    const idx = ALL_USERS.findIndex(u => u.id === userId);
+    if (idx > -1) {
+      ALL_USERS[idx].subscription_type = type;
+      if (type !== 'trial') ALL_USERS[idx].trial_expires_at = null;
+    }
+    updateUserStats();
+    renderUsersTable();
+    showUserMsg(`✅ ${esc(user.display_name || user.email)} set to ${label}`, 'ok');
+  } catch(e) { showUserMsg(`Error: ${esc(e.message)}`, 'err'); }
+}
+
+function showRoleModal(userId) {
+  const user = ALL_USERS.find(u => u.id === userId);
+  if (!user) return;
+  
+  const role = prompt(`Change role for ${user.display_name || user.email}?\n\nCurrent: ${user.role}\n\nEnter new role (user, business, organizer, admin):`);
+  if (!role) return;
+
+  if (!['user','business','organizer','admin'].includes(role.toLowerCase())) {
+    alert('Invalid role. Must be: user, business, organizer, or admin');
+    return;
+  }
+  
+  changeRole(userId, role.toLowerCase());
+}
+
+async function changeRole(userId, role) {
+  if (!confirm(`Change user role to "${role}"?`)) return;
+  
+  try {
+    const res = await fetch(`/api/admin/users/${userId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminToken}`
+      },
+      body: JSON.stringify({ role })
+    });
+    
+    if (!res.ok) {
+      const err = await safeJson(res);
+      throw new Error(err.error || 'Failed to change role');
+    }
+    
+    const idx = ALL_USERS.findIndex(u => u.id === userId);
+    if (idx > -1) ALL_USERS[idx].role = role;
+    updateUserStats();
+    renderUsersTable();
+    showUserMsg(`✅ Role changed to "${esc(role)}" successfully`, 'ok');
+  } catch(e) {
+    showUserMsg(`Error: ${esc(e.message)}`, 'err');
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* EVENT APPROVAL */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+let ALL_EVENTS = [];
+
+async function loadPendingEventsCount() {
+  try {
+    const r = await fetch('/api/admin/events?filter=pending', { headers: { Authorization: 'Bearer ' + adminToken } });
+    if (!r.ok) return;
+    const count = ((await r.json()).events || []).length;
+    const badge = document.getElementById('ev-pending-badge');
+    if (!badge) return;
+    if (count > 0) { badge.textContent = count; badge.style.display = 'inline'; }
+    else badge.style.display = 'none';
+  } catch(_) {}
+}
+
+async function loadPendingEvents() {
+  document.getElementById('events-list').innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
+  const filter = document.getElementById('evt-filter')?.value || 'pending';
+  try {
+    const r = await fetch(`/api/admin/events?filter=${filter}`, { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    if (!r.ok) { showEvtMsg(json.error || 'Failed to load events', 'err'); return; }
+    ALL_EVENTS = json.events || [];
+    renderEventsList();
+  } catch(e) { showEvtMsg('Error: ' + e.message, 'err'); }
+}
+
+function renderEventsList() {
+  if (!ALL_EVENTS.length) {
+    document.getElementById('events-list').innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No events to show.</div>';
+    return;
+  }
+  document.getElementById('events-list').innerHTML = ALL_EVENTS.map(ev => {
+    const date = ev.date_local ? new Date(ev.date_local).toLocaleDateString('en-ZA') : '—';
+    const approvedBadge = ev.approved
+      ? '<span class="status-badge s-ok">✅ Approved</span>'
+      : '<span class="status-badge s-warn">⏳ Pending</span>';
+    return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px 18px;margin-bottom:14px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px">
+        <div style="flex:1">
+          <div style="font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800">${esc(ev.name)}</div>
+          <div style="font-size:.72rem;color:var(--mu2);margin-top:3px">${esc(ev.venue_name || '—')} · ${esc(ev.venue_city || '—')} · ${date}</div>
+          <div style="font-size:.72rem;color:var(--mu2);margin-top:2px">Genre: ${esc(ev.genre || '—')} · Organizer: ${esc(ev.organiser_name || ev.organiser_id || '—')}</div>
+        </div>
+        ${approvedBadge}
+      </div>
+      ${!ev.approved ? `<div style="display:flex;gap:8px;margin-top:10px">
+        <button class="btn btn-li" onclick="reviewEvent('${ev.id}',true,this)" style="flex:1">✅ Approve</button>
+        <button class="btn btn-pk" onclick="reviewEvent('${ev.id}',false,this)" style="flex:1">❌ Reject</button>
+      </div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function reviewEvent(eventId, approve, btn) {
+  if (btn && !btn.dataset.confirm) {
+    btn.dataset.confirm = '1';
+    const orig = btn.textContent;
+    btn.textContent = approve ? 'Sure? ✅' : 'Sure? ❌';
+    setTimeout(() => { if (btn && btn.dataset.confirm) { delete btn.dataset.confirm; btn.textContent = orig; } }, 5000);
+    return;
+  }
+  if (btn) delete btn.dataset.confirm;
+  try {
+    const r = await fetch(`/api/admin/events/${eventId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({ approved: approve }),
+    });
+    const json = await safeJson(r);
+    if (!r.ok) { showEvtMsg(json.error || 'Failed', 'err'); return; }
+    showEvtMsg(`✅ Event ${approve ? 'approved' : 'rejected'} successfully.`, 'ok');
+    loadPendingEvents();
+    loadPendingEventsCount();
+  } catch(e) { showEvtMsg('Error: ' + e.message, 'err'); }
+}
+
+function showEvtMsg(m, t) { const el=document.getElementById('msg-events'); if(!el) return; el.textContent=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }
+
+/* ── Admin: manually add events & places to the map ── */
+function showPanelMsg(id, m, t) { const el=document.getElementById(id); if(!el) return; el.textContent=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }
+
+async function _geocodeZA(query) {
+  const r = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: query, format: 'json', limit: 1, countrycodes: 'za' }));
+  const arr = await r.json();
+  return arr && arr[0] ? { lat: parseFloat(arr[0].lat), lon: parseFloat(arr[0].lon) } : null;
+}
+
+async function geocodeAddEvent() {
+  const venue = document.getElementById('ae-venue').value.trim();
+  const city  = document.getElementById('ae-city').value.trim();
+  if (!venue && !city) return showPanelMsg('add-event-msg', 'Enter a venue and city first', 'err');
+  showPanelMsg('add-event-msg', '🔍 Geocoding…', 'ok');
+  try {
+    const hit = await _geocodeZA([venue, city, 'South Africa'].filter(Boolean).join(', '));
+    if (!hit) return showPanelMsg('add-event-msg', 'No match found — enter coordinates manually', 'err');
+    document.getElementById('ae-lat').value = hit.lat.toFixed(5);
+    document.getElementById('ae-lon').value = hit.lon.toFixed(5);
+    showPanelMsg('add-event-msg', `✅ Found: ${hit.lat.toFixed(5)}, ${hit.lon.toFixed(5)}`, 'ok');
+  } catch(e) { showPanelMsg('add-event-msg', 'Geocode error: ' + e.message, 'err'); }
+}
+
+async function submitAdminEvent(btn) {
+  const body = {
+    name:       document.getElementById('ae-name').value.trim(),
+    date_local: document.getElementById('ae-date').value,
+    time_local: document.getElementById('ae-time').value || null,
+    venue_name: document.getElementById('ae-venue').value.trim(),
+    venue_city: document.getElementById('ae-city').value.trim(),
+    genre:      document.getElementById('ae-genre').value.trim() || null,
+    venue_lat:  document.getElementById('ae-lat').value,
+    venue_lon:  document.getElementById('ae-lon').value,
+    price_min:  document.getElementById('ae-price').value,
+    is_free:    document.getElementById('ae-free').checked,
+    image_url:  document.getElementById('ae-img').value.trim() || null,
+    description:document.getElementById('ae-desc').value.trim() || null,
+  };
+  if (!body.name || !body.date_local || !body.venue_name || !body.venue_city) return showPanelMsg('add-event-msg', 'Name, date, venue and city are required', 'err');
+  if (btn) { btn.disabled = true; btn.textContent = 'Adding…'; }
+  try {
+    const r = await fetch('/api/admin/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify(body),
+    });
+    const json = await safeJson(r);
+    if (!r.ok) { showPanelMsg('add-event-msg', json.error || 'Failed to add event', 'err'); return; }
+    showPanelMsg('add-event-msg', '✅ Event added — it is live on the map and feed now.', 'ok');
+    ['ae-name','ae-date','ae-time','ae-venue','ae-city','ae-genre','ae-lat','ae-lon','ae-price','ae-img','ae-desc'].forEach(id => { document.getElementById(id).value = ''; });
+    document.getElementById('ae-free').checked = false;
+    loadPendingEvents();
+  } catch(e) { showPanelMsg('add-event-msg', 'Error: ' + e.message, 'err'); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = '💾 Add Event'; } }
+}
+
+async function geocodeAddBiz() {
+  const addr = document.getElementById('ab-address').value.trim();
+  const name = document.getElementById('ab-name').value.trim();
+  const city = document.getElementById('ab-city').value.trim();
+  if (!addr && !name) return showPanelMsg('add-biz-msg', 'Enter a name or address first', 'err');
+  showPanelMsg('add-biz-msg', '🔍 Geocoding…', 'ok');
+  try {
+    const hit = await _geocodeZA([addr || name, city, 'South Africa'].filter(Boolean).join(', '));
+    if (!hit) return showPanelMsg('add-biz-msg', 'No match found — enter coordinates manually', 'err');
+    document.getElementById('ab-lat').value = hit.lat.toFixed(5);
+    document.getElementById('ab-lon').value = hit.lon.toFixed(5);
+    showPanelMsg('add-biz-msg', `✅ Found: ${hit.lat.toFixed(5)}, ${hit.lon.toFixed(5)}`, 'ok');
+  } catch(e) { showPanelMsg('add-biz-msg', 'Geocode error: ' + e.message, 'err'); }
+}
+
+async function submitAdminBusiness(btn) {
+  const phone = document.getElementById('ab-phone').value.trim();
+  const body = {
+    name:     document.getElementById('ab-name').value.trim(),
+    category: document.getElementById('ab-category').value,
+    city:     document.getElementById('ab-city').value.trim(),
+    suburb:   document.getElementById('ab-suburb').value.trim() || null,
+    address:  document.getElementById('ab-address').value.trim() || null,
+    lat:      document.getElementById('ab-lat').value,
+    lon:      document.getElementById('ab-lon').value,
+    phone:    phone || null,
+    whatsapp: phone || null,
+    cover_image_url: document.getElementById('ab-img').value.trim() || null,
+    tagline:  document.getElementById('ab-desc').value.trim() || null,
+  };
+  if (!body.name || !body.city) return showPanelMsg('add-biz-msg', 'Name and city are required', 'err');
+  if (btn) { btn.disabled = true; btn.textContent = 'Adding…'; }
+  try {
+    const r = await fetch('/api/admin/businesses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify(body),
+    });
+    const json = await safeJson(r);
+    if (!r.ok) { showPanelMsg('add-biz-msg', json.error || 'Failed to add place', 'err'); return; }
+    showPanelMsg('add-biz-msg', '✅ Place added — it is live on the map now.', 'ok');
+    ['ab-name','ab-city','ab-suburb','ab-phone','ab-address','ab-lat','ab-lon','ab-img','ab-desc'].forEach(id => { document.getElementById(id).value = ''; });
+    loadBusinesses();
+  } catch(e) { showPanelMsg('add-biz-msg', 'Error: ' + e.message, 'err'); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = '💾 Add Place'; } }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* BANNERS */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+async function loadBanners() {
+  const el = document.getElementById('banners-list');
+  el.innerHTML = '<div style="color:var(--mu);padding:20px 0">Loading…</div>';
+  try {
+    const r = await fetch('/api/admin/banners', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const { banners, error } = await safeJson(r);
+    if (!r.ok) { el.innerHTML = `<div style="color:var(--err)">${esc(error)}</div>`; return; }
+    if (!banners.length) { el.innerHTML = '<div style="color:var(--mu);padding:20px 0">No banners yet.</div>'; return; }
+    el.innerHTML = banners.map(b => {
+      const expired = b.expires_at && new Date(b.expires_at) < new Date();
+      const badge = expired ? '<span style="background:rgba(255,45,120,.15);color:#FF2D78;padding:2px 8px;border-radius:50px;font-size:.65rem;font-weight:700">EXPIRED</span>'
+        : b.is_active ? '<span style="background:rgba(198,255,74,.15);color:#C6FF4A;padding:2px 8px;border-radius:50px;font-size:.65rem;font-weight:700">ACTIVE</span>'
+        : '<span style="background:rgba(90,88,112,.2);color:var(--mu);padding:2px 8px;border-radius:50px;font-size:.65rem;font-weight:700">PAUSED</span>';
+      return `
+      <div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:14px">
+        <div style="width:48px;height:48px;border-radius:10px;background:${esc(b.bg_color)};flex-shrink:0;${b.image_url ? `background-image:url('${esc(safeUrl(b.image_url)).replace(/'/g,'%27')}');background-size:cover;` : ''}"></div>
+        <div style="flex:1;min-width:0">
+          <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.88rem;margin-bottom:2px">${esc(b.title)} ${badge}</div>
+          ${b.subtitle ? `<div style="font-size:.74rem;color:var(--mu2);margin-bottom:2px">${esc(b.subtitle)}</div>` : ''}
+          ${b.target_url ? `<div style="font-size:.68rem;color:var(--mu);font-family:monospace">${esc(b.target_url)}</div>` : ''}
+          ${b.expires_at ? `<div style="font-size:.68rem;color:var(--mu)">Expires: ${new Date(b.expires_at).toLocaleDateString('en-ZA')}</div>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button onclick="toggleBanner('${b.id}', ${!b.is_active})" style="background:${b.is_active ? 'rgba(255,92,0,.15)' : 'rgba(198,255,74,.15)'};color:${b.is_active ? 'var(--or)' : '#C6FF4A'};border:none;padding:6px 12px;border-radius:50px;font-size:.72rem;font-weight:700;cursor:pointer">${b.is_active ? 'Pause' : 'Activate'}</button>
+          <button onclick="deleteBanner('${b.id}')" style="background:rgba(255,45,120,.12);color:#FF2D78;border:none;padding:6px 12px;border-radius:50px;font-size:.72rem;font-weight:700;cursor:pointer">Delete</button>
+        </div>
+      </div>`;
+    }).join('');
+  } catch(e) { el.innerHTML = `<div style="color:var(--err)">Error: ${esc(e.message)}</div>`; }
+}
+
+function previewBannerImg(input) {
+  const file = input.files[0]; if (!file) return;
+  document.getElementById('bn-img-name').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('bn-img-thumb').src = e.target.result;
+    document.getElementById('bn-img-preview').style.display = 'block';
+  };
+  reader.readAsDataURL(file);
+}
+
+async function uploadToStorage(file, folder) {
+  file = await compressImage(file);
+  const ext  = file.name.split('.').pop().toLowerCase();
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+  const { data, error } = await sb.storage.from('uploads').upload(path, file, { upsert: false, contentType: file.type });
+  if (error) throw new Error(error.message);
+  return sb.storage.from('uploads').getPublicUrl(data.path).data.publicUrl;
+}
+
+async function createBanner() {
+  const title     = document.getElementById('bn-title').value.trim();
+  const subtitle  = document.getElementById('bn-subtitle').value.trim();
+  const target_url = document.getElementById('bn-url').value.trim();
+  const target_type = document.getElementById('bn-type').value;
+  const bg_color  = document.getElementById('bn-color').value;
+  let image_url   = document.getElementById('bn-image').value.trim();
+
+  // Upload file if selected
+  const fileInput = document.getElementById('bn-img-file');
+  if (fileInput.files[0]) {
+    try { image_url = await uploadToStorage(fileInput.files[0], 'banners'); }
+    catch(e) { showBanMsg('Image upload failed: ' + e.message, 'err'); return; }
+  }
+  const expiresRaw = document.getElementById('bn-expires').value;
+  const expires_at = expiresRaw ? new Date(expiresRaw).toISOString() : null;
+
+  if (!title) { showBanMsg('Title is required', 'err'); return; }
+  try {
+    const r = await fetch('/api/admin/banners', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({ title, subtitle: subtitle || null, target_url: target_url || null, target_type, bg_color, image_url: image_url || null, expires_at }),
+    });
+    const { banner, error } = await safeJson(r);
+    if (!r.ok) { showBanMsg(error, 'err'); return; }
+    showBanMsg('Banner created!', 'ok');
+    ['bn-title','bn-subtitle','bn-url','bn-image','bn-expires'].forEach(id => document.getElementById(id).value = '');
+    loadBanners();
+  } catch(e) { showBanMsg(e.message, 'err'); }
+}
+
+async function toggleBanner(id, active) {
+  await fetch(`/api/admin/banners/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+    body: JSON.stringify({ is_active: active }),
+  });
+  loadBanners();
+}
+
+async function deleteBanner(id) {
+  if (!confirm('Delete this banner?')) return;
+  await fetch(`/api/admin/banners/${id}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + adminToken } });
+  loadBanners();
+}
+
+function showBanMsg(m, t) { const el=document.getElementById('msg-banners'); if(!el) return; el.textContent=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }
+
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* NOTIFICATIONS */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+
+function fillNotifTemplate(title, body, url, target) {
+  document.getElementById('notif-title').value  = title;
+  document.getElementById('notif-body').value   = body;
+  document.getElementById('notif-url').value    = url;
+  const sel = document.getElementById('notif-target');
+  if (sel) { sel.value = target; toggleNotifTargetInput(); }
+}
+
+function toggleNotifTargetInput() {
+  const t     = document.getElementById('notif-target').value;
+  const extra = document.getElementById('notif-target-extra');
+  const lbl   = document.getElementById('notif-target-label');
+  const inp   = document.getElementById('notif-target-val');
+  if (t === 'all') { extra.style.display = 'none'; return; }
+  extra.style.display = '';
+  if (t === 'city')  { lbl.textContent = 'City name (e.g. Durban)'; inp.placeholder = 'Durban'; }
+  if (t === 'genre') { lbl.textContent = 'Genre slug (e.g. amapiano)'; inp.placeholder = 'amapiano'; }
+  if (t === 'user')  { lbl.textContent = 'User profile ID (UUID)'; inp.placeholder = 'xxxxxxxx-xxxx-…'; }
+}
+
+async function sendAdminNotification() {
+  const title     = document.getElementById('notif-title').value.trim();
+  const body      = document.getElementById('notif-body').value.trim();
+  const targetUrl = document.getElementById('notif-url').value.trim() || '/';
+  const targetKey = document.getElementById('notif-target').value;
+  const targetVal = document.getElementById('notif-target-val')?.value.trim() || '';
+
+  if (!title || !body) return showNotifMsg('Title and message are required.', 'err');
+
+  let target = 'all';
+  if (targetKey !== 'all') {
+    if (!targetVal) return showNotifMsg('Please enter a value for the audience filter.', 'err');
+    target = targetKey + ':' + targetVal;
+  }
+
+  const btn = document.getElementById('notif-send-btn');
+  btn.disabled = true; btn.textContent = 'Checking audience…';
+
+  // Audience preview: show how many users this will reach and require confirmation
+  let audienceCount = null;
+  try {
+    const ar = await fetch('/api/admin/notify/audience?target=' + encodeURIComponent(target), {
+      headers: { Authorization: 'Bearer ' + adminToken },
+    });
+    const ad = await safeJson(ar);
+    if (ar.ok) audienceCount = ad.count;
+  } catch(_) {}
+
+  const who = targetKey === 'all' ? 'ALL users' : `users matching "${target}"`;
+  const countStr = audienceCount != null ? `${audienceCount} ` : '';
+  if (!confirm(`Send "${title}" to ${countStr}${who}?`)) {
+    btn.disabled = false; btn.textContent = '🔔 Send Notification';
+    return;
+  }
+
+  btn.textContent = 'Sending…';
+
+  try {
+    const r = await fetch('/api/admin/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({ title, body, url: targetUrl, target }),
+    });
+    const d = await safeJson(r);
+    if (!r.ok) return showNotifMsg(d.error || 'Failed to send', 'err');
+    showNotifMsg(`✅ Sent to ${d.notif_sent} user${d.notif_sent !== 1 ? 's' : ''}${d.push_sent ? ` · ${d.push_sent} push delivered` : ''}.`, 'ok');
+    document.getElementById('notif-title').value = '';
+    document.getElementById('notif-body').value  = '';
+    loadNotifHistory();
+  } catch(e) {
+    showNotifMsg('Network error: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = '🔔 Send Notification';
+  }
+}
+
+// ── Email marketing ───────────────────────────────────────────────────────────
+function showEmailMsg(text, kind) {
+  const m = document.getElementById('msg-email');
+  if (!m) return;
+  m.textContent = text; m.className = 'msg show msg-' + (kind === 'ok' ? 'ok' : 'err');
+  setTimeout(() => m.classList.remove('show'), 5000);
+}
+
+async function loadMarketingAudience() {
+  const city = document.getElementById('mkt-city')?.value || 'all';
+  const elN = document.getElementById('mkt-audience');
+  const elC = document.getElementById('mkt-send-count');
+  if (elN) elN.textContent = '…';
+  try {
+    const r = await fetch('/api/admin/marketing-audience?city=' + encodeURIComponent(city), {
+      headers: { Authorization: 'Bearer ' + adminToken },
+    });
+    const d = await safeJson(r);
+    const n = r.ok ? (d.audience || 0) : 0;
+    if (elN) elN.textContent = n;
+    if (elC) elC.textContent = n;
+  } catch(e) { if (elN) elN.textContent = '0'; }
+}
+
+async function sendMarketingBlast() {
+  const city     = document.getElementById('mkt-city').value;
+  const subject  = document.getElementById('mkt-subject').value.trim();
+  const headline = document.getElementById('mkt-headline').value.trim();
+  const message  = document.getElementById('mkt-message').value.trim();
+  const ctaLabel = document.getElementById('mkt-cta-label').value.trim();
+  const ctaUrl   = document.getElementById('mkt-cta-url').value.trim();
+  if (!subject || !message) return showEmailMsg('Subject and message are required.', 'err');
+
+  const count = document.getElementById('mkt-send-count').textContent;
+  const who = city === 'all' ? 'all opted-in subscribers' : `opted-in subscribers in ${city}`;
+  if (!confirm(`Send "${subject}" to ${count} ${who}? This sends real emails.`)) return;
+
+  const btn = document.getElementById('mkt-send-btn');
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    const r = await fetch('/api/admin/marketing-blast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({ subject, headline, message, cta_label: ctaLabel, cta_url: ctaUrl, city }),
+    });
+    const d = await safeJson(r);
+    if (!r.ok) return showEmailMsg(d.error || 'Failed to send', 'err');
+    showEmailMsg(`✅ Sent ${d.sent} · skipped ${d.skipped}.${d.warning ? ' ' + d.warning : ''}`, 'ok');
+    document.getElementById('mkt-subject').value = '';
+    document.getElementById('mkt-headline').value = '';
+    document.getElementById('mkt-message').value = '';
+    document.getElementById('mkt-cta-label').value = '';
+    document.getElementById('mkt-cta-url').value = '';
+  } catch(e) {
+    showEmailMsg('Network error: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '📨 Send to <span id="mkt-send-count">' + count + '</span> subscribers';
+  }
+}
+
+async function loadNotifHistory() {
+  const el = document.getElementById('notif-history');
+  el.innerHTML = '<div style="padding:30px;text-align:center;color:var(--mu)">Loading…</div>';
+  try {
+    const r = await fetch('/api/admin/broadcasts', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    if (!r.ok) { el.innerHTML = `<div style="padding:24px;color:var(--pk)">${escHtml(json.error || 'Could not load broadcasts')}</div>`; return; }
+    const data = json.broadcasts || [];
+    if (!data.length) {
+      el.innerHTML = '<div style="padding:30px;text-align:center;color:var(--mu);font-size:.82rem">No broadcasts sent yet.</div>';
+      return;
+    }
+    // Group by title+message+created_at minute (one row per broadcast)
+    const seen = new Set();
+    const rows = data.filter(n => {
+      const key = n.title + '|' + (n.message||'') + '|' + (n.created_at||'').slice(0,16);
+      if (seen.has(key)) return false;
+      seen.add(key); return true;
+    });
+    el.innerHTML = `<table><thead><tr><th>Title</th><th>Message</th><th>Sent</th></tr></thead><tbody>
+      ${rows.map(n => `<tr>
+        <td style="font-weight:600">${escHtml(n.title||'')}</td>
+        <td style="color:var(--mu2)">${escHtml((n.message||'').slice(0,60))}${(n.message||'').length>60?'…':''}</td>
+        <td style="white-space:nowrap;color:var(--mu)">${new Date(n.created_at).toLocaleString('en-ZA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td>
+      </tr>`).join('')}
+    </tbody></table>`;
+  } catch(e) {
+    el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--pk)">Failed to load history.</div>';
+  }
+}
+
+function escHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function showNotifMsg(m, t) { const el=document.getElementById('msg-notif'); if(!el) return; el.textContent=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); setTimeout(()=>el.classList.remove('show'),6000); }
+
+/* ── Activity Log ── */
+const ACTION_LABELS = {
+  suspend:                '🚫 Suspended user',
+  unsuspend:              '✅ Unsuspended user',
+  role_change:            '👤 Changed role',
+  subscription_change:    '💎 Changed subscription',
+  event_approve:          '✅ Approved event',
+  event_reject:           '❌ Rejected event',
+  notification_broadcast: '🔔 Sent broadcast',
+  banner_create:          '🖼 Created banner',
+  banner_delete:          '🗑 Deleted banner',
+};
+
+async function loadActivityLog() {
+  const el = document.getElementById('activity-log-list');
+  if (!el) return;
+  el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--mu)">Loading…</div>';
+  try {
+    const r = await fetch('/api/admin/activity-log?limit=80', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    if (!r.ok || !json.log?.length) {
+      el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--mu);font-size:.82rem">No admin actions recorded yet.</div>';
+      return;
+    }
+    el.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">` +
+      json.log.map(item => {
+        const label = ACTION_LABELS[item.action_type] || item.action_type;
+        const when  = new Date(item.created_at).toLocaleString('en-ZA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+        const det   = item.details ? Object.entries(item.details).filter(([k,v])=>v!=null&&k!=='recipients').map(([k,v])=>`${k}: ${JSON.stringify(v)}`).join(', ') : '';
+        return `<div style="background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;align-items:flex-start;gap:12px">
+          <div style="flex:1">
+            <div style="font-size:.82rem;font-weight:700;color:var(--tx)">${escHtml(label)}</div>
+            <div style="font-size:.74rem;color:var(--mu2);margin-top:2px">${escHtml(item.target_name || item.target_id || '—')}${det ? ' · <span style="font-family:monospace">'+escHtml(det)+'</span>' : ''}</div>
+          </div>
+          <div style="text-align:right;flex-shrink:0">
+            <div style="font-size:.7rem;color:var(--mu)">${escHtml(when)}</div>
+            <div style="font-size:.68rem;color:var(--mu);margin-top:2px">${escHtml(item.admin_name)}</div>
+          </div>
+        </div>`;
+      }).join('') + `</div>`;
+  } catch(e) {
+    el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--pk)">Failed to load activity log.</div>';
+  }
+}
+
+/* ── User Notifications Modal ── */
+async function viewUserNotifications(userId, displayName) {
+  document.getElementById('user-notif-modal-title').textContent = displayName + ' — Inbox';
+  document.getElementById('user-notif-modal-sub').textContent = 'Loading notifications…';
+  document.getElementById('user-notif-modal-body').innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
+  document.getElementById('user-notif-modal').style.display = 'block';
+  document.body.style.overflow = 'hidden';
+  try {
+    const r = await fetch(`/api/admin/user-notifications/${userId}`, { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    const notifs = json.notifications || [];
+    document.getElementById('user-notif-modal-sub').textContent = `${notifs.length} notification${notifs.length !== 1 ? 's' : ''}`;
+    if (!notifs.length) {
+      document.getElementById('user-notif-modal-body').innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No notifications yet.</div>';
+      return;
+    }
+    const TYPE_ICONS = { broadcast:'🔔', squad_invite:'👥', squad_plan:'📅', follow:'👤', like:'❤️', comment:'💬', event_approve:'✅' };
+    document.getElementById('user-notif-modal-body').innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">` +
+      notifs.map(n => {
+        const icon = TYPE_ICONS[n.type] || '🔔';
+        const when = new Date(n.created_at).toLocaleString('en-ZA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+        const readStyle = n.read ? 'opacity:.6' : '';
+        return `<div style="background:${n.read?'var(--surf)':'rgba(255,92,0,.06)'};border:1px solid ${n.read?'var(--border)':'rgba(255,92,0,.2)'};border-radius:12px;padding:12px 14px;${readStyle}">
+          <div style="display:flex;align-items:flex-start;gap:10px">
+            <div style="font-size:1.1rem;margin-top:2px">${icon}</div>
+            <div style="flex:1">
+              <div style="font-size:.82rem;font-weight:700;color:var(--tx)">${escHtml(n.title||n.type)}</div>
+              <div style="font-size:.76rem;color:var(--mu2);margin-top:2px">${escHtml(n.message||n.body||'')}</div>
+              ${n.from_display_name ? `<div style="font-size:.7rem;color:var(--mu);margin-top:4px">From: ${escHtml(n.from_display_name)}</div>` : ''}
+            </div>
+            <div style="text-align:right;flex-shrink:0">
+              <div style="font-size:.68rem;color:var(--mu)">${when}</div>
+              ${n.read ? '<div style="font-size:.65rem;color:var(--mu);margin-top:2px">Read</div>' : '<div style="font-size:.65rem;color:var(--or);margin-top:2px;font-weight:700">Unread</div>'}
+            </div>
+          </div>
+        </div>`;
+      }).join('') + `</div>`;
+  } catch(e) {
+    document.getElementById('user-notif-modal-body').innerHTML = '<div style="padding:20px;color:var(--pk)">Error loading notifications.</div>';
+  }
+}
+
+function closeUserNotifModal() {
+  document.getElementById('user-notif-modal').style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* EVENT REPORTS */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+const REASON_LABELS = {
+  fake_event: '🎭 Fake / misleading event',
+  stolen_content: '📋 Stolen event info',
+  i_am_owner: '👤 I am the owner',
+  doesnt_exist: '❌ Event no longer exists',
+  inappropriate: '⚠️ Inappropriate content',
+  other: '💬 Other',
+};
+
+const REPORT_TYPE_META = {
+  event:    { label: '🎟 Event',    viewPath: (r) => `/?eid=${encodeURIComponent(r.target_id)}` },
+  business: { label: '🏪 Business', viewPath: (r) => `/?bid=${encodeURIComponent(r.target_id)}` },
+  post:     { label: '📰 Post',     viewPath: (r) => `/feeds#post-${encodeURIComponent(r.target_id)}` },
+};
+
+async function loadReports() {
+  const el = document.getElementById('reports-list');
+  if (!el) return;
+  el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
+  const status = document.getElementById('report-filter')?.value || 'pending';
+  const type   = document.getElementById('report-type-filter')?.value || 'all';
+  try {
+    const r = await fetch(`/api/admin/reports?status=${status}&type=${type}`, { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    if (!r.ok) { el.innerHTML = `<div style="padding:20px;color:var(--pk)">${escHtml(json.error)}</div>`; return; }
+    const reports = json.reports || [];
+    if (!reports.length) { el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No reports found.</div>'; return; }
+    el.innerHTML = reports.map(rep => {
+      const t = rep.report_type || 'event';
+      const meta = REPORT_TYPE_META[t] || REPORT_TYPE_META.event;
+      const targetId   = rep.target_id   ?? rep.event_id ?? rep.business_id ?? rep.post_id ?? '';
+      const targetName = rep.target_name ?? rep.event_name ?? rep.business_name ?? rep.post_caption ?? '';
+      return `
+      <div style="background:var(--surf);border:1px solid var(--border2);border-radius:14px;padding:16px;margin-bottom:12px">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px">
+          <div>
+            <div style="display:inline-block;background:rgba(176,38,255,.15);color:#B026FF;padding:2px 8px;border-radius:50px;font-size:.62rem;font-family:'Syne',sans-serif;font-weight:700;margin-bottom:6px">${meta.label}</div>
+            <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.88rem;margin-bottom:2px">${escHtml(targetName || targetId)}</div>
+            <div style="font-size:.72rem;color:var(--mu)">ID: ${escHtml(targetId)}</div>
+          </div>
+          <span style="background:${rep.status === 'pending' ? 'rgba(255,92,0,.15)' : rep.status === 'reviewed' ? 'rgba(198,255,74,.15)' : 'rgba(255,255,255,.06)'};color:${rep.status === 'pending' ? 'var(--or)' : rep.status === 'reviewed' ? '#C6FF4A' : 'var(--mu)'};padding:3px 10px;border-radius:50px;font-size:.66rem;font-family:'Syne',sans-serif;font-weight:700;white-space:nowrap">${rep.status}</span>
+        </div>
+        <div style="font-size:.8rem;color:var(--mu2);margin-bottom:4px">${REASON_LABELS[rep.reason] || rep.reason}</div>
+        ${rep.detail ? `<div style="font-size:.76rem;color:var(--mu);background:rgba(255,255,255,.03);border-radius:8px;padding:8px;margin-bottom:8px;line-height:1.5">${escHtml(rep.detail)}</div>` : ''}
+        <div style="font-size:.68rem;color:var(--mu);margin-bottom:10px">${new Date(rep.created_at).toLocaleString('en-ZA')}</div>
+        ${rep.status === 'pending' ? `
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-li" style="flex:1;padding:6px 0;font-size:.72rem" onclick="updateReport('${t}','${rep.id}','reviewed')">✅ Mark Reviewed</button>
+          <button class="btn btn-surf" style="flex:1;padding:6px 0;font-size:.72rem" onclick="updateReport('${t}','${rep.id}','dismissed')">🚫 Dismiss</button>
+          <a href="${meta.viewPath(rep)}" target="_blank" class="btn btn-cy" style="flex:1;padding:6px 0;font-size:.72rem;text-align:center;text-decoration:none">👁 View</a>
+        </div>` : ''}
+      </div>`;
+    }).join('');
+  } catch(e) {
+    el.innerHTML = `<div style="padding:20px;color:var(--pk)">${escHtml(e.message)}</div>`;
+  }
+}
+
+async function updateReport(type, id, status) {
+  try {
+    const r = await fetch(`/api/admin/reports/${type}/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({ status }),
+    });
+    if (!r.ok) throw new Error((await safeJson(r)).error);
+    loadReports();
+  } catch(e) {
+    const msg = document.getElementById('msg-reports');
+    if (msg) { msg.textContent = e.message; msg.className = 'msg show msg-err'; setTimeout(() => msg.classList.remove('show'), 4000); }
+  }
+}
+
+checkSession();
+
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* ADMIN PROMOTIONS */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+const PLACEMENT_LABELS = {
+  featured_weekend: '⚡ Featured Weekend',
+  feed_inject:      '📌 Feed Inject',
+  both:             '✨ Both',
+};
+
+async function loadAdminPromos() {
+  const el = document.getElementById('promotions-list');
+  if (!el) return;
+  el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
+  const filter = document.getElementById('promo-admin-filter')?.value || 'pending';
+  try {
+    const r = await fetch(`/api/admin/promotions?status=${filter}`, { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    if (!r.ok) { el.innerHTML = `<div style="padding:20px;color:var(--pk)">${escHtml(json.error)}</div>`; return; }
+    const promos = json.promotions || [];
+
+    // Update KPIs (only when loading all)
+    const all = filter === 'all' ? promos : null;
+    if (all) {
+      document.getElementById('promo-kpi-pending').textContent  = all.filter(p => !p.is_active).length;
+      document.getElementById('promo-kpi-active').textContent   = all.filter(p =>  p.is_active).length;
+      document.getElementById('promo-kpi-featured').textContent = all.filter(p => p.is_active && (p.placement === 'featured_weekend' || p.placement === 'both')).length;
+      document.getElementById('promo-kpi-inject').textContent   = all.filter(p => p.is_active && (p.placement === 'feed_inject'      || p.placement === 'both')).length;
+    }
+
+    if (!promos.length) {
+      el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No promotions found.</div>';
+      return;
+    }
+
+    el.innerHTML = promos.map(p => `
+      <div style="background:var(--surf);border:1px solid var(--border2);border-radius:14px;margin-bottom:12px;overflow:hidden">
+        <div style="display:flex;gap:12px;padding:14px">
+          ${p.image_url ? `<img src="${esc(safeUrl(p.image_url))}" style="width:64px;height:64px;border-radius:10px;object-fit:cover;flex-shrink:0" onerror="this.style.display='none'"/>` : ''}
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:4px">
+              <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.9rem">${escHtml(p.title)}</div>
+              <span style="flex-shrink:0;padding:2px 10px;border-radius:50px;font-size:.64rem;font-family:'Syne',sans-serif;font-weight:700;background:${p.is_active ? 'rgba(198,255,74,.15)' : 'rgba(255,92,0,.15)'};color:${p.is_active ? '#C6FF4A' : 'var(--or)'}">${p.is_active ? 'LIVE' : 'Pending'}</span>
+            </div>
+            <div style="font-size:.74rem;color:var(--mu2);margin-bottom:2px">${escHtml(p.organiser_name || '')}${p.venue_city ? ' · 📍 ' + escHtml(p.venue_city) : ''}</div>
+            <div style="font-size:.72rem;color:var(--mu)">${PLACEMENT_LABELS[p.placement] || p.placement} · Priority ${p.priority}</div>
+            ${p.ends_at ? `<div style="font-size:.68rem;color:var(--mu);margin-top:2px">Ends ${p.ends_at.slice(0,10)}</div>` : ''}
+            ${p.city_targets?.length ? `<div style="font-size:.68rem;color:var(--cy);margin-top:2px">📍 ${p.city_targets.join(', ')}</div>` : ''}
+            ${p.owner_role ? `<div style="font-size:.66rem;color:var(--mu);margin-top:2px">Submitted by: ${escHtml(p.owner_role)}</div>` : ''}
+          </div>
+        </div>
+
+        <div style="display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--border);flex-wrap:wrap;align-items:center">
+          ${!p.is_active
+            ? `<button class="btn btn-li" style="flex:1;min-width:80px;padding:6px 0;font-size:.72rem" onclick="approvePromo('${p.id}')">✅ Approve</button>`
+            : `<button class="btn btn-surf" style="flex:1;min-width:80px;padding:6px 0;font-size:.72rem" onclick="pausePromo('${p.id}')">⏸ Pause</button>`}
+          <div style="display:flex;align-items:center;gap:4px;flex:1;min-width:100px">
+            <span style="font-size:.7rem;color:var(--mu);white-space:nowrap">Priority</span>
+            <input type="number" value="${p.priority}" min="0" max="100" id="prio-${p.id}"
+              style="width:52px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:8px;padding:4px 8px;color:var(--tx);font-size:.78rem;text-align:center"/>
+            <button class="btn btn-cy" style="padding:4px 10px;font-size:.7rem" onclick="setPromoPriority('${p.id}')">Set</button>
+          </div>
+          <select id="place-${p.id}" style="flex:1;min-width:120px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:8px;padding:5px 8px;color:var(--tx);font-size:.72rem" onchange="setPromoPlacement('${p.id}',this.value)">
+            <option value="featured_weekend" ${p.placement==='featured_weekend'?'selected':''}>⚡ Featured</option>
+            <option value="feed_inject"      ${p.placement==='feed_inject'     ?'selected':''}>📌 Feed Inject</option>
+            <option value="both"             ${p.placement==='both'            ?'selected':''}>✨ Both</option>
+          </select>
+          <button class="btn btn-pk" style="padding:6px 10px;font-size:.72rem" onclick="deleteAdminPromo('${p.id}')">🗑</button>
+        </div>
+      </div>`).join('');
+  } catch(e) {
+    el.innerHTML = `<div style="padding:20px;color:var(--pk)">${escHtml(e.message)}</div>`;
+  }
+}
+
+async function approvePromo(id) {
+  await _patchAdminPromo(id, { is_active: true });
+}
+async function pausePromo(id) {
+  await _patchAdminPromo(id, { is_active: false });
+}
+async function setPromoPriority(id) {
+  const val = parseInt(document.getElementById('prio-' + id)?.value) || 0;
+  await _patchAdminPromo(id, { priority: val });
+}
+async function setPromoPlacement(id, placement) {
+  await _patchAdminPromo(id, { placement });
+}
+async function _patchAdminPromo(id, body) {
+  try {
+    const r = await fetch(`/api/admin/promotions/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error((await safeJson(r)).error);
+    loadAdminPromos();
+  } catch(e) {
+    const msg = document.getElementById('msg-promotions');
+    if (msg) { msg.textContent = e.message; msg.className = 'msg show msg-err'; setTimeout(() => msg.classList.remove('show'), 4000); }
+  }
+}
+/* ── Pulsefy missions (business_id null) — api/admin /admin/missions ── */
+let _amPicked = new Map(), _amSearchT;
+function _amMsg(text, ok) {
+  const m = document.getElementById('msg-missions'); if (!m) return;
+  m.textContent = text; m.className = 'msg show ' + (ok ? 'msg-ok' : 'msg-err');
+  setTimeout(() => m.classList.remove('show'), 4000);
+}
+function searchMissionPlaces(qv) {
+  clearTimeout(_amSearchT);
+  const out = document.getElementById('am-results');
+  if (!qv || qv.trim().length < 2) { out.innerHTML = ''; return; }
+  _amSearchT = setTimeout(async () => {
+    const { data } = await sb.from('businesses').select('id,name,suburb,city,lat,lon')
+      .eq('is_active', true).ilike('name', '%' + qv.trim().replace(/[%_,]/g, '') + '%').limit(8);
+    out.innerHTML = (data || []).map(b => {
+      const pinned = b.lat >= -35 && b.lat <= -22 && b.lon >= 16 && b.lon <= 33;
+      return `<button class="btn btn-surf" style="text-align:left;justify-content:flex-start;display:flex;gap:8px" ${pinned ? '' : 'disabled title="No map pin yet"'} data-id="${esc(b.id)}" data-name="${esc(b.name)}" onclick="pickMissionPlace(this.dataset.id, this.dataset.name)">${esc(b.name)} <span style="color:var(--mu);font-weight:400">${esc(b.suburb || b.city || '')}${pinned ? '' : ' · no pin'}</span></button>`;
+    }).join('') || '<div style="font-size:.76rem;color:var(--mu)">No matching places</div>';
+  }, 250);
+}
+function pickMissionPlace(id, name) {
+  if (_amPicked.size >= 20) { _amMsg('Up to 20 places per mission', false); return; }
+  _amPicked.set(id, name); _renderAmPicked();
+  document.getElementById('am-results').innerHTML = ''; document.getElementById('am-search').value = '';
+}
+function _renderAmPicked() {
+  document.getElementById('am-picked').innerHTML = [..._amPicked].map(([id, name]) =>
+    `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:50px;background:rgba(255,200,0,.1);border:1px solid rgba(255,200,0,.35);font-size:.76rem">${esc(name)}<button data-id="${esc(id)}" onclick="_amPicked.delete(this.dataset.id);_renderAmPicked()" aria-label="Remove" style="background:none;border:none;color:var(--mu2);cursor:pointer;font-size:.8rem;min-width:24px;min-height:24px">✕</button></span>`).join('');
+}
+async function createAdminMission() {
+  const val = id => document.getElementById(id).value.trim();
+  if (val('am-title').length < 3 || val('am-reward').length < 3) { _amMsg('Add a mission name and a reward', false); return; }
+  if (!_amPicked.size) { _amMsg('Pick at least one place', false); return; }
+  const btn = document.getElementById('am-btn'); btn.disabled = true;
+  try {
+    const r = await fetch('/api/admin/missions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({
+        title: val('am-title'), reward: val('am-reward'), description: val('am-desc') || null,
+        kind: val('am-kind'), target_count: val('am-target') || null, max_claims: val('am-max') || null,
+        ends_at: val('am-ends') ? new Date(val('am-ends') + 'T23:59:59+02:00').toISOString() : null,
+        business_ids: [..._amPicked.keys()],
+      }),
+    });
+    const d = await safeJson(r);
+    if (!r.ok) throw new Error(d.error || 'Could not publish');
+    _amMsg(`Mission is live with ${d.places} place${d.places === 1 ? '' : 's'}${d.skipped ? ` (${d.skipped} skipped: no pin)` : ''}`, true);
+    ['am-title', 'am-reward', 'am-desc', 'am-target', 'am-ends', 'am-max'].forEach(id => { document.getElementById(id).value = ''; });
+    _amPicked.clear(); _renderAmPicked(); loadAdminMissions();
+  } catch (e) { _amMsg(e.message, false); }
+  btn.disabled = false;
+}
+async function loadAdminMissions() {
+  const el = document.getElementById('admin-missions-list');
+  try {
+    const r = await fetch('/api/admin/missions', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const d = await safeJson(r);
+    if (!r.ok) throw new Error(d.error || 'Could not load missions');
+    const list = d.missions || [];
+    if (!list.length) { el.innerHTML = '<div style="padding:30px;text-align:center;color:var(--mu)">No Pulsefy missions yet — create one above.</div>'; return; }
+    const now = Date.now();
+    el.innerHTML = list.map(m => {
+      const claims = m.mission_claims || [], redeemed = claims.filter(c => c.redeemed_at).length;
+      const ended = m.ends_at && new Date(m.ends_at).getTime() < now;
+      const status = !m.is_active ? '⏸ Paused' : ended ? '⌛ Ended' : '✅ Live';
+      const places = (m.mission_places || []).map(p => esc(p.name || p.place_id)).join(', ');
+      return `<div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px">
+        <div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(m.title)}</b><span style="font-size:.72rem;color:var(--mu)">${status}</span></div>
+        <div style="font-size:.78rem;color:var(--mu2);margin-top:4px">${m.kind === 'squad' ? '👥 Squad · ' : ''}${m.target_count} of ${(m.mission_places || []).length} places → ${esc(m.reward)}</div>
+        <div style="font-size:.72rem;color:var(--mu);margin-top:4px">${places}</div>
+        <div style="font-size:.72rem;color:var(--mu);margin-top:4px">${claims.length} claimed · ${redeemed} redeemed${m.max_claims ? ' · max ' + m.max_claims : ''}${m.ends_at ? ' · ends ' + esc(new Date(m.ends_at).toLocaleDateString('en-ZA')) : ''}</div>
+        <button class="btn btn-surf" style="margin-top:10px" data-id="${esc(m.id)}" onclick="toggleAdminMission(this.dataset.id, ${!m.is_active})">${m.is_active ? 'Pause' : 'Resume'}</button>
+      </div>`;
+    }).join('');
+  } catch (e) { el.innerHTML = `<div style="padding:24px;color:var(--pk)">${esc(e.message)}</div>`; }
+}
+async function toggleAdminMission(id, active) {
+  const r = await fetch('/api/admin/missions/' + encodeURIComponent(id), {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+    body: JSON.stringify({ is_active: active }),
+  });
+  const d = await safeJson(r);
+  if (!r.ok) { _amMsg(d.error || 'Could not update', false); return; }
+  loadAdminMissions();
+}
+
+async function loadSystemStats() {
+  try {
+    const r = await fetch('/api/admin/system-stats', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const d = await safeJson(r);
+    if (r.ok) {
+      document.getElementById('ev-count-quicket').textContent = d.quicket;
+      document.getElementById('ev-count-manual').textContent  = d.manual;
+    }
+  } catch(e) { console.error('loadSystemStats', e); }
+}
+
+async function runQuicketSeed() {
+  const btn = document.getElementById('seed-btn');
+  const res = document.getElementById('seed-result');
+  btn.disabled = true; btn.textContent = '⏳ Seeding…';
+  res.style.display = 'none';
+  try {
+    const r = await fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/seed-quicket-events?secret=pulsify_seed_2026');
+    const d = await r.json();
+    if (r.ok) {
+      res.style.display = 'block';
+      if (d.api_unavailable) {
+        res.style.background = 'rgba(255,165,0,.1)'; res.style.border = '1px solid rgba(255,165,0,.3)'; res.style.color = '#ffaa00';
+        res.textContent = `⚠️ ${d.message}`;
+      } else {
+        res.style.background = 'rgba(198,255,74,.1)'; res.style.border = '1px solid rgba(198,255,74,.3)'; res.style.color = '#c6ff4a';
+        res.textContent = `✅ ${d.message}`;
+      }
+    } else {
+      res.style.display = 'block'; res.style.background = 'rgba(255,45,120,.1)'; res.style.border = '1px solid rgba(255,45,120,.3)'; res.style.color = 'var(--pk)';
+      res.textContent = `Error: ${d.error || JSON.stringify(d)}`;
+    }
+  } catch(e) {
+    res.style.display = 'block'; res.style.background = 'rgba(255,45,120,.1)'; res.style.border = '1px solid rgba(255,45,120,.3)'; res.style.color = 'var(--pk)';
+    res.textContent = 'Network error: ' + e.message;
+  }
+  btn.disabled = false; btn.textContent = '🎟 Seed Quicket Events Now';
+  loadSystemStats();
+}
+
+async function deleteMockEvents() {
+  const btn = document.getElementById('delete-mock-btn');
+  const res = document.getElementById('delete-result');
+  if (!confirm('This will permanently delete all events with source="manual". Continue?')) return;
+  btn.disabled = true; btn.textContent = '⏳ Deleting…';
+  res.style.display = 'none';
+  try {
+    const r = await fetch('/api/admin/events/delete-mock', { method: 'POST', headers: { Authorization: 'Bearer ' + adminToken } });
+    const d = await safeJson(r);
+    if (!r.ok) throw new Error(d.error || 'Delete failed');
+    const count = d.deleted;
+    res.style.display = 'block'; res.style.background = 'rgba(198,255,74,.1)'; res.style.border = '1px solid rgba(198,255,74,.3)'; res.style.color = '#c6ff4a';
+    res.textContent = `✅ Deleted ${count || 0} mock events.`;
+  } catch(e) {
+    res.style.display = 'block'; res.style.background = 'rgba(255,45,120,.1)'; res.style.border = '1px solid rgba(255,45,120,.3)'; res.style.color = 'var(--pk)';
+    res.textContent = 'Error: ' + e.message;
+  }
+  btn.disabled = false; btn.textContent = '🗑 Delete Mock Events';
+}
+
+async function deleteAdminPromo(id) {
+  if (!confirm('Delete this promotion permanently?')) return;
+  try {
+    const r = await fetch(`/api/admin/promotions/${id}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + adminToken } });
+    if (!r.ok) throw new Error((await safeJson(r)).error);
+    loadAdminPromos();
+  } catch(e) {
+    const msg = document.getElementById('msg-promotions');
+    if (msg) { msg.textContent = e.message; msg.className = 'msg show msg-err'; setTimeout(() => msg.classList.remove('show'), 4000); }
+  }
+}
+
+// ── Admin Social Links ─────────────────────────────────────────
+const _SOCIALS = [
+  { key:'whatsapp',  label:'WhatsApp',  color:'#25D366', bg:'rgba(37,211,102,.12)',  border:'rgba(37,211,102,.3)',   ph:'Phone: +27123456789' },
+  { key:'instagram', label:'Instagram', color:'#E4405F', bg:'rgba(228,64,95,.1)',    border:'rgba(228,64,95,.3)',    ph:'@yourhandle or URL' },
+  { key:'tiktok',    label:'TikTok',    color:'#ffffff', bg:'rgba(255,255,255,.06)', border:'rgba(255,255,255,.15)', ph:'@yourhandle or URL' },
+  { key:'facebook',  label:'Facebook',  color:'#1877F2', bg:'rgba(24,119,242,.1)',   border:'rgba(24,119,242,.3)',   ph:'Page name or URL' },
+  { key:'x',         label:'X (Twitter)',color:'#ffffff',bg:'rgba(255,255,255,.06)', border:'rgba(255,255,255,.15)', ph:'@yourhandle or URL' },
+];
+const _SOCIAL_SVGS = {
+  whatsapp:  '<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>',
+  tiktok:    '<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.69a8.27 8.27 0 004.84 1.55V6.79a4.85 4.85 0 01-1.07-.1z"/></svg>',
+  facebook:  '<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>',
+  x:         '<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.253 5.622zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
+};
+
+async function loadAdminSocialLinks() {
+  const el = document.getElementById('admin-social-inputs');
+  if (!el) return;
+  let current = {};
+  try {
+    const token = adminToken || '';
+    const r = await fetch('/api/admin/app-settings', { headers: { Authorization: 'Bearer ' + token } });
+    const d = await r.json();
+    current = d.settings?.social_links || {};
+  } catch(e) {}
+  el.innerHTML = _SOCIALS.map(s => `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+      <div style="width:34px;height:34px;border-radius:50%;background:${s.bg};border:1.5px solid ${s.border};display:flex;align-items:center;justify-content:center;color:${s.color};flex-shrink:0">${_SOCIAL_SVGS[s.key]}</div>
+      <input id="asl-${s.key}" style="flex:1;background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:9px 12px;color:#fff;font-size:.8rem;outline:none" placeholder="${s.ph}" value="${esc(current[s.key]||'')}"/>
+    </div>`).join('');
+}
+
+async function saveAdminSocialLinks() {
+  const token = adminToken || '';
+  const links = {};
+  _SOCIALS.forEach(s => { links[s.key] = (document.getElementById('asl-'+s.key)?.value||'').trim(); });
+  const st = document.getElementById('admin-social-status');
+  try {
+    const r = await fetch('/api/admin/app-settings', {
+      method:'PATCH', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+      body: JSON.stringify({ key:'social_links', value:links })
+    });
+    if (r.ok) { if (st) st.textContent = '✅ Saved!'; setTimeout(() => { if(st) st.textContent=''; }, 3000); }
+    else { if (st) st.textContent = '❌ Save failed'; }
+  } catch(e) { if (st) st.textContent = '❌ Error: '+e.message; }
+}
+
+/* ─── Admin: Squad Deals ─── */
+const ADM_DEAL_ICONS = { food:'🍔', nightlife:'🎶', event:'🎟', chill:'☕' };
+
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* PROFILE CLAIMS                                                                   */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+/* LOCATION REQUESTS */
+/* ══════════════════════════════════════════════════════════════════════════════════ */
+async function loadLocationCount() {
+  try {
+    const r = await fetch('/api/admin/location-requests?status=pending', { headers: { Authorization: 'Bearer ' + adminToken } });
+    if (!r.ok) return;
+    const count = ((await r.json()).requests || []).length;
+    const badge = document.getElementById('loc-pending-badge');
+    if (!badge) return;
+    if (count > 0) { badge.textContent = count; badge.style.display = 'inline'; }
+    else badge.style.display = 'none';
+  } catch(_) {}
+}
+
+async function loadLocationRequests() {
+  const el = document.getElementById('locations-list');
+  el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
+  const filter = document.getElementById('loc-filter')?.value || 'pending';
+  try {
+    const r = await fetch(`/api/admin/location-requests?status=${filter}`, { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    if (!r.ok) { el.innerHTML = `<div style="padding:24px;color:var(--pk)">${esc(json.error||'Failed')}</div>`; return; }
+    const reqs = json.requests || [];
+    if (!reqs.length) { el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No requests to show.</div>'; return; }
+    el.innerHTML = reqs.map(req => {
+      const typeLabel = req.entity_type === 'business' ? '🏢 Business' : '🎟 Event';
+      const mapsUrl = `https://www.google.com/maps?q=${req.lat},${req.lon}`;
+      const statusBadge = req.status === 'approved'
+        ? '<span class="status-badge s-ok">✅ Approved</span>'
+        : req.status === 'rejected'
+        ? '<span class="status-badge s-bad">❌ Rejected</span>'
+        : '<span class="status-badge s-warn">⏳ Pending</span>';
+      const date = new Date(req.created_at).toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' });
+      return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px 18px;margin-bottom:12px">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px">
+          <div style="flex:1">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+              <span style="font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;color:var(--mu)">${typeLabel}</span>
+              ${statusBadge}
+            </div>
+            <div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:800;margin-bottom:4px">${esc(req.entity_name || req.entity_id)}</div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:.72rem;color:var(--cy);margin-bottom:4px">📍 ${req.lat}, ${req.lon}</div>
+            <a href="${mapsUrl}" target="_blank" style="font-size:.68rem;color:var(--or);text-decoration:none">View on Google Maps →</a>
+            ${req.notes ? `<div style="font-size:.7rem;color:var(--mu);margin-top:4px">Note: ${esc(req.notes)}</div>` : ''}
+            <div style="font-size:.65rem;color:var(--mu);margin-top:4px">${date}</div>
+          </div>
+        </div>
+        ${req.status === 'pending' ? `<div style="display:flex;gap:8px">
+          <button class="btn btn-li" onclick="reviewLocationRequest('${req.id}','approved',this)" style="flex:1">✅ Approve</button>
+          <button class="btn btn-pk" onclick="reviewLocationRequest('${req.id}','rejected',this)" style="flex:1">❌ Reject</button>
+        </div>` : ''}
+      </div>`;
+    }).join('');
+  } catch(e) { el.innerHTML = `<div style="padding:24px;color:var(--pk)">Error: ${esc(e.message)}</div>`; }
+}
+
+async function reviewLocationRequest(id, status, btn) {
+  if (!btn.dataset.confirm) {
+    btn.dataset.confirm = '1';
+    const orig = btn.textContent;
+    btn.textContent = status === 'approved' ? 'Sure? ✅' : 'Sure? ❌';
+    setTimeout(() => { if (btn.dataset.confirm) { delete btn.dataset.confirm; btn.textContent = orig; } }, 5000);
+    return;
+  }
+  delete btn.dataset.confirm;
+  btn.disabled = true;
+  try {
+    const r = await fetch(`/api/admin/location-requests/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({ status }),
+    });
+    const json = await safeJson(r);
+    if (!r.ok) { alert(json.error || 'Failed'); btn.disabled = false; return; }
+    loadLocationRequests();
+    loadLocationCount();
+  } catch(e) { alert('Error: ' + e.message); btn.disabled = false; }
+}
+
+async function loadAdminClaims() {
+  const el = document.getElementById('claims-list');
+  el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
+  const filter = document.getElementById('claims-filter')?.value || 'all';
+  try {
+    const r = await fetch(`/api/admin/claims?filter=${filter}`, { headers: { Authorization: 'Bearer ' + adminToken } });
+    const { claims, error } = await safeJson(r);
+    if (!r.ok) { el.innerHTML = `<div style="color:var(--pk);padding:20px">${esc(error)}</div>`; return; }
+    if (!claims?.length) { el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No claims found.</div>'; return; }
+    el.innerHTML = claims.map(c => {
+      const badge = c.status === 'approved'
+        ? '<span class="status-badge s-ok">✅ Approved</span>'
+        : c.status === 'rejected'
+        ? '<span class="status-badge s-bad">❌ Rejected</span>'
+        : '<span class="status-badge s-warn">⏳ Pending</span>';
+      const submitted = new Date(c.created_at).toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' });
+      const removal = /^REMOVAL REQUEST:/.test(c.reason || ''); // owner asked us to take the listing down (honour within 48 h)
+      return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px 18px;margin-bottom:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <div>
+            <div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:800">${removal ? '🗑 Remove: ' : ''}${esc(c.business_name)}</div>
+            <div style="font-size:.7rem;color:var(--mu2);margin-top:2px">Submitted ${submitted}</div>
+          </div>
+          ${badge}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:.76rem;color:var(--mu2);margin-bottom:10px">
+          <div><strong>Claimant:</strong> ${esc(c.claimant_name)}</div>
+          <div><strong>Phone:</strong> ${esc(c.claimant_phone)}</div>
+          <div style="grid-column:1/-1"><strong>Email:</strong> <a href="mailto:${esc(c.claimant_email)}" style="color:var(--or)">${esc(c.claimant_email)}</a></div>
+          ${removal ? '' : `<div style="grid-column:1/-1">${c.linked_at ? '🔗 Listing handed to their business account' : c.status !== 'pending' ? '' : c.user_id ? '👤 Sent while signed in: Approve hands the listing to that account' : '✉️ Sent signed out: Approve hands the listing to the business account with this email'}</div>`}
+        </div>
+        <div style="font-size:.76rem;color:var(--mu2);background:rgba(255,255,255,.03);border-radius:8px;padding:8px 10px;margin-bottom:12px;line-height:1.5"><strong>Reason:</strong> ${esc(c.reason)}</div>
+        ${c.admin_notes ? `<div style="font-size:.72rem;color:var(--mu);margin-bottom:12px;padding:6px 10px;background:rgba(198,255,74,.04);border-radius:8px"><strong>Admin Notes:</strong> ${esc(c.admin_notes)}</div>` : ''}
+        ${c.status === 'pending' ? `
+        <div style="margin-bottom:8px">
+          <div style="font-size:.66rem;color:var(--mu);margin-bottom:4px">Notes (optional)</div>
+          <input class="inp" id="claim-notes-${c.id}" style="width:100%" placeholder="e.g. Requested proof of ownership…"/>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-li" onclick="updateClaim('${c.id}','approved',${removal})" style="flex:1">${removal ? '🗑 Take listing down' : '✅ Approve'}</button>
+          <button class="btn btn-pk" onclick="updateClaim('${c.id}','rejected')" style="flex:1">❌ Reject</button>
+        </div>` : ''}
+      </div>`;
+    }).join('');
+  } catch(e) { el.innerHTML = `<div style="color:var(--pk);padding:20px">Error: ${esc(e.message)}</div>`; }
+}
+
+async function updateClaim(id, status, removal) {
+  const notes = document.getElementById('claim-notes-' + id)?.value.trim() || null;
+  if (!confirm(removal && status === 'approved' ? 'Take this listing down? It disappears from the app (reversible in the database).'
+    : !removal && status === 'approved' ? 'Approve this claim? Check it is really them first (call the number on the listing). The listing, its likes and menu move into their business account.'
+    : `${status === 'approved' ? 'Approve' : 'Reject'} this ${removal ? 'removal request' : 'profile claim'}?`)) return;
+  try {
+    const r = await fetch(`/api/admin/claims/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({ status, admin_notes: notes }),
+    });
+    const d = await safeJson(r);
+    if (!r.ok) { const el=document.getElementById('msg-claims'); el.textContent=d.error||'Failed'; el.className='msg show msg-err'; return; }
+    loadAdminClaims();
+  } catch(e) { const el=document.getElementById('msg-claims'); el.textContent='Error: '+e.message; el.className='msg show msg-err'; }
+}
+
+async function loadAdminSquadPromos() {
+  const el = document.getElementById('squad-promos-list');
+  const filter = document.getElementById('sqp-filter')?.value || 'pending';
+  if (!el) return;
+  el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
+  try {
+    const r = await fetch('/api/admin/squad-promos', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const json = await safeJson(r);
+    if (!r.ok) throw new Error(json.error || 'Could not load deals');
+    const all = json.promos || [];
+    const pending  = all.filter(p => !p.approved && !p.rejected);
+    const live     = all.filter(p => p.approved && !p.rejected);
+    const rejected = all.filter(p => p.rejected);
+    document.getElementById('sqp-kpi-pending').textContent  = pending.length;
+    document.getElementById('sqp-kpi-live').textContent     = live.length;
+    document.getElementById('sqp-kpi-rejected').textContent = rejected.length;
+    const shown = filter === 'pending' ? pending : filter === 'live' ? live : filter === 'rejected' ? rejected : all;
+    if (!shown.length) { el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No deals in this filter</div>'; return; }
+    el.innerHTML = shown.map(p => {
+      const ownerName = p.profiles?.display_name || p.profiles?.username || '—';
+      const statusBadge = p.approved
+        ? '<span style="background:rgba(198,255,74,.1);border:1px solid rgba(198,255,74,.3);color:#C6FF4A;font-size:.6rem;font-family:\'Syne\',sans-serif;font-weight:700;padding:2px 9px;border-radius:50px">✅ Live</span>'
+        : p.rejected
+          ? '<span style="background:rgba(255,45,120,.1);border:1px solid rgba(255,45,120,.25);color:#FF2D78;font-size:.6rem;font-family:\'Syne\',sans-serif;font-weight:700;padding:2px 9px;border-radius:50px">❌ Rejected</span>'
+          : '<span style="background:rgba(255,200,0,.08);border:1px solid rgba(255,200,0,.2);color:#FFC800;font-size:.6rem;font-family:\'Syne\',sans-serif;font-weight:700;padding:2px 9px;border-radius:50px">⏳ Pending</span>';
+      return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:14px 16px;margin-bottom:12px">
+        <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:8px">
+          <span style="font-size:1.4rem;flex-shrink:0">${ADM_DEAL_ICONS[p.deal_type]||'🎁'}</span>
+          <div style="flex:1;min-width:0">
+            <div style="font-family:'Syne',sans-serif;font-size:.88rem;font-weight:700;margin-bottom:2px">${escHtml(p.title)}</div>
+            <div style="font-size:.72rem;color:var(--mu2)">📍 ${escHtml(p.venue_name)}${p.location_city?' · '+escHtml(p.location_city):''}</div>
+            <div style="font-size:.7rem;color:var(--mu);margin-top:3px">By: ${escHtml(ownerName)} (${p.owner_role||'—'}) · ${new Date(p.created_at).toLocaleDateString('en-ZA',{day:'numeric',month:'short',year:'numeric'})}</div>
+          </div>
+          ${statusBadge}
+        </div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:.72rem;color:var(--mu2);margin-bottom:10px">
+          <span>👥 ${p.squad_min}–${p.squad_max} people</span>
+          ${p.total_price?`<span>💰 R${p.total_price}</span>`:'<span>Free</span>'}
+          ${p.valid_days?`<span>📅 ${escHtml(p.valid_days)}</span>`:''}
+        </div>
+        ${p.description?`<div style="font-size:.76rem;color:var(--mu2);margin-bottom:10px;line-height:1.5">${escHtml(p.description)}</div>`:''}
+        ${!p.approved && !p.rejected ? `<div style="display:flex;gap:8px">
+          <button onclick="adminSqpApprove('${escHtml(p.id)}')" style="flex:1;background:rgba(198,255,74,.12);border:1px solid rgba(198,255,74,.3);color:#C6FF4A;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;padding:9px;border-radius:10px;cursor:pointer">✅ Approve</button>
+          <button onclick="adminSqpReject('${escHtml(p.id)}')" style="flex:1;background:rgba(255,45,120,.08);border:1px solid rgba(255,45,120,.25);color:#FF2D78;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;padding:9px;border-radius:10px;cursor:pointer">❌ Reject</button>
+        </div>` : ''}
+        ${p.approved && !p.rejected ? `<button onclick="adminSqpFeature('${escHtml(p.id)}',${p.highlight_in_discovery ? 'false' : 'true'})" style="width:100%;background:${p.highlight_in_discovery ? 'rgba(0,229,255,.12)' : 'rgba(255,255,255,.04)'};border:1px solid ${p.highlight_in_discovery ? 'rgba(0,229,255,.35)' : 'var(--border)'};color:${p.highlight_in_discovery ? '#00E5FF' : 'var(--mu2)'};font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;padding:9px;border-radius:10px;cursor:pointer">${p.highlight_in_discovery ? '⭐ Featured in Discover — tap to remove' : '☆ Feature in Discover feed'}</button>` : ''}
+      </div>`;
+    }).join('');
+  } catch(e) {
+    el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--pk)">Error: ' + e.message + '</div>';
+  }
+}
+
+async function adminSqpApprove(promoId) {
+  const token = (await sb.auth.getSession()).data.session?.access_token || '';
+  const r = await fetch('/api/squad-promos/' + promoId + '/approve', {
+    method: 'PATCH', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+  });
+  const msgEl = document.getElementById('msg-squad-promos');
+  if (r.ok) { if (msgEl) { msgEl.textContent = 'Squad deal approved ✅'; msgEl.className = 'msg ok'; setTimeout(() => { msgEl.textContent=''; }, 3000); } loadAdminSquadPromos(); }
+  else { const j = await r.json(); if (msgEl) { msgEl.textContent = 'Error: ' + (j.error || 'Failed'); msgEl.className = 'msg err'; } }
+}
+
+async function adminSqpReject(promoId) {
+  const reason = prompt('Rejection reason (optional):');
+  if (reason === null) return;
+  const token = (await sb.auth.getSession()).data.session?.access_token || '';
+  const r = await fetch('/api/squad-promos/' + promoId + '/reject', {
+    method: 'PATCH',
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: reason || null }),
+  });
+  const msgEl2 = document.getElementById('msg-squad-promos');
+  if (r.ok) { if (msgEl2) { msgEl2.textContent = 'Squad deal rejected'; msgEl2.className = 'msg ok'; setTimeout(() => { msgEl2.textContent=''; }, 3000); } loadAdminSquadPromos(); }
+  else { const j = await r.json(); if (msgEl2) { msgEl2.textContent = 'Error: ' + (j.error || 'Failed'); msgEl2.className = 'msg err'; } }
+}
+
+// Toggle whether an approved squad deal is surfaced in the public Discover feed.
+async function adminSqpFeature(promoId, on) {
+  const token = (await sb.auth.getSession()).data.session?.access_token || '';
+  const r = await fetch('/api/squad-promos/' + promoId + '/' + (on ? 'feature' : 'unfeature'), {
+    method: 'PATCH', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+  });
+  const msgEl = document.getElementById('msg-squad-promos');
+  if (r.ok) { if (msgEl) { msgEl.textContent = on ? 'Featured in Discover ⭐' : 'Removed from Discover'; msgEl.className = 'msg ok'; setTimeout(() => { msgEl.textContent=''; }, 3000); } loadAdminSquadPromos(); }
+  else { const j = await r.json(); if (msgEl) { msgEl.textContent = 'Error: ' + (j.error || 'Failed'); msgEl.className = 'msg err'; } }
+}
+</script>
+</body>
+</html>
