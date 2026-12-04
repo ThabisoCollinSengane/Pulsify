@@ -357,12 +357,22 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 ### Speed of light, journey 1: a new visitor sees events at once (4 Dec 2026)
 Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-light/fan-tonight.mjs`.
 - The full-screen "Open Pulsefy / Continue in browser" box (`#launch-ov`, `checkLaunchPref`) shows only when this browser saw the app installed (`appinstalled` → `p_pwa_installed`) or the user chose "app". People without the app never see it.
-- Paystack's `inline.js` is not in the page: `_loadPaystack()` loads it before `/ticket/init` in `initPay`, and preloads when `/config` says paid tickets are live.
+- Paystack's `inline.js` is not in the page at all (see "No payment provider" below).
 - "Today" on the home page = SA date (`_sastDate(0)`), not UTC: Tonight rail, Trending, ticker, card badge, Tonight button. "This weekend" button = `_weekendDates()` (Fri–Sun, like the feed break).
 - Tonight rail = DB events today, then Quicket events today (proxy, 8 s timeout), deduped by `_evFp`, max 8. While a home quick filter is on, Quicket feed cards follow `feedFrom`/`feedTo` too.
 - `vercel.json` "/" rule: `Cache-Control: no-cache` (overrides the `/(.*)` no-store, later rule wins) so repeat visits get a 304. Other pages unchanged.
 - **Boot prefetch (G8):** on the plain home URL (no query, or `?pwa=1`) `_bootPrefetch` starts the first `/events` page and the Quicket `limit=200` list at script start. Query strings come from `_feedParams()` / `_qkParams(city, genre)`; keys = query without `_t`. `loadFeed` (page 1) and `_qkJson` take them **once** and clear them on first use, matching or not; the Tonight rail reads `qkRail` once. On page-1 loads Quicket starts alongside the DB request (`_qkEarly`, keyed by `_feedGen` + query). If you change how the feed or Quicket URL is built, change it in those helpers only. Use `_timeoutSignal(ms)`, not bare `AbortSignal.timeout`, in code that runs at boot (older Android/Huawei browsers lack it).
 - `map-splash.webp` is not prefetched on the home page; the Map tab loads it.
+
+### No payment provider, no checkout (4 Dec 2026)
+The owner has no payment provider yet: **nothing on any page may link Pulsefy to Paystack or any provider, or offer checkout.** Until the owner says otherwise:
+- Paid events show their ticket prices as **information only** + "Tickets are sold by the organiser" (+ the event's own Quicket/Ticketmaster/Eventbrite link). Free RSVP (`/ticket/purchase`, R0) stays. No buy buttons, cart, pickup checkout, order fees, Lumi "buy" flow or `?buy=1`.
+- Menus (home, `business-menu.html`, `apps/business/menu.html`) are information only. Business Orders tab says ordering isn't available yet.
+- No Premium prices/upgrade sheets, no Payment Method / Payout Account / bank details (sign-up no longer collects them), no "Paystack" admin column. Leads templates make no Premium or payment promises.
+- Lumi (`lib/groq.js`, `api/siza/index.js` prompt) says Pulsefy takes no payments. `scripts/lumi-eval.js` checks it.
+- `vercel.json` CSP has no Paystack hosts; Permissions-Policy `payment=()`.
+- Privacy/terms say "Pulsefy doesn't take payments at the moment." Bank details given before 4 Dec 2026 are still stored (privacy policy says so) until the owner OKs deleting them.
+- **Server payment code is left in place but off:** `api/payments`, `/ticket/init`, `/ticket/confirm`, webhooks, `lib/payouts.js` (paid routes return 503 while `feature_flags.paystack_live` is off). Bringing payments back = new provider, then re-add UI deliberately (git history before 4 Dec 2026).
 
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.

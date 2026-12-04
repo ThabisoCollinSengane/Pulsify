@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#160C32"/>
-<meta name="description" content="Pulsefy Business Dashboard — manage your venue, events, menu, orders and ticket sales."/>
+<meta name="description" content="Pulsefy Business Dashboard — manage your venue, events and menu."/>
 <meta name="build-version" content="v2.1.0-20260513"/>
 <title>Pulsefy Business Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
@@ -14,7 +14,7 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=optional" onload="this.onload=null;this.rel='stylesheet'"/>
 <noscript><link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=optional" rel="stylesheet"/></noscript>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<!-- jsQR + Paystack inline.js are loaded on demand (loadScript) when the scanner / checkout opens -->
+<!-- jsQR is loaded on demand (loadScript) when the scanner opens -->
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#160C32;--bg2:#1C1140;--surf:#241652;--surf2:#2E1C66;--border:rgba(168,108,255,.16);--border2:rgba(168,108,255,.32);--or:#FF6B00;--li:#6EFF47;--pk:#FF2D88;--cy:#00EEFF;--pu:#CC44FF;--te:#00FFB8;--tx:#F4EDFF;--mu:#9A8BC4;--mu2:#B09CC8;--th:58px;--bh:70px}
@@ -353,10 +353,10 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
 <!-- ══ MENU MANAGER ══ -->
 <div class="panel" id="tab-menu-mgr">
   <div class="sec-head">
-    <div><div class="sec-title">Menu Manager</div><div class="sec-sub">Items customers can order for pickup</div></div>
+    <div><div class="sec-title">Menu Manager</div><div class="sec-sub">Your menu and prices, shown on your Pulsefy page</div></div>
     <button class="btn-primary" onclick="tryAddMenuItem()">+ Item</button>
   </div>
-  <div class="info-box" style="margin:0 14px 12px">🛒 <b>Pickup orders open soon.</b> While Pulsefy is in beta, customers can see your menu and prices but can't place orders yet.</div>
+  <div class="info-box" style="margin:0 14px 12px">🍽 <b>Your menu is for information.</b> Customers can see your menu and prices on Pulsefy. Ordering isn't available on Pulsefy yet.</div>
   <div id="menu-list"></div>
   <div style="margin:4px 14px 20px">
     <div class="section-label" style="margin-top:10px">Pickup Hours</div>
@@ -371,7 +371,7 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
     <div><div class="sec-title">Incoming Orders</div><div class="sec-sub" id="orders-sub">All orders</div></div>
     <button class="btn-primary" onclick="openQrScanner()">📷 Scan QR</button>
   </div>
-  <div class="info-box" style="margin:0 14px 12px">🛒 <b>Pickup orders open soon.</b> While Pulsefy is in beta, customers can't place orders yet. They'll show here once ordering opens.</div>
+  <div class="info-box" style="margin:0 14px 12px">🛒 <b>Ordering isn't available on Pulsefy yet.</b> Customers can see your menu and prices, but can't place orders.</div>
   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:0 14px 12px" id="order-stats-row"></div>
   <div style="display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:0 14px 10px">
     <button class="chip active" onclick="filterOrders(this,'all')">All</button>
@@ -631,14 +631,14 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
       <input class="ff" type="url" id="pf-website" maxlength="300" placeholder="https://…"/>
       <label class="ff-label">Instagram</label>
       <input class="ff" type="text" id="pf-instagram" maxlength="300" placeholder="@yourhandle or https://instagram.com/…"/>
-      <label class="ff-label">WhatsApp Number (for order notifications)</label>
+      <label class="ff-label">WhatsApp Number</label>
       <input class="ff" type="tel" id="pf-wa" maxlength="20" placeholder="+27 82 xxx xxxx"/>
       <label class="ff-label" style="display:flex;justify-content:space-between">Photos <span id="pf-gal-count">0/12</span></label>
       <div class="pf-gal" id="pf-gal"></div>
       <input type="file" id="pf-gal-file" accept="image/jpeg,image/png,image/webp" multiple style="display:none" onchange="pfPickGallery(this)"/>
       <button class="btn-primary" id="pf-save-btn" style="width:100%;margin-top:4px;min-height:44px" onclick="saveProfile()">Save Profile</button>
     </div>
-    <div class="info-box" style="margin-top:12px">🌐 Your public order page: <span id="profile-menu-url" style="font-weight:700"></span></div>
+    <div class="info-box" style="margin-top:12px">🌐 Your public menu page: <span id="profile-menu-url" style="font-weight:700"></span></div>
   </div>
 
   <!-- Account Settings -->
@@ -660,21 +660,6 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
       <div style="margin-top:8px;font-size:.71rem;color:var(--mu);line-height:1.5">Get a ✅ verified badge. Takes <strong>1–3 business days</strong> after submission.</div>
     </div>
 
-    <!-- Premium Upgrade -->
-    <div class="setting-card" id="premium-card">
-      <div class="setting-card-row">
-        <div style="display:flex;align-items:center;gap:10px">
-          <div class="setting-card-icon" style="background:linear-gradient(135deg,rgba(176,38,255,.2),rgba(255,92,0,.15));border:1px solid rgba(176,38,255,.3)">💎</div>
-          <div>
-            <div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Upgrade to Premium</div>
-            <div style="font-size:.68rem;color:var(--mu)">R360/month · first 3 months free on new accounts</div>
-          </div>
-        </div>
-        <button id="biz-sub-btn" class="btn-sec" style="padding:6px 12px;font-size:.72rem" onclick="upgradeBizToPremium()">Upgrade →</button>
-      </div>
-      <div style="margin-top:8px;font-size:.71rem;color:var(--mu);line-height:1.5">⭐ Featured on map · Unlimited menu items · Analytics dashboard · Priority support</div>
-    </div>
-
     <!-- Location -->
     <div class="setting-card">
       <div class="setting-card-row">
@@ -688,36 +673,6 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
         <button class="btn-sec" style="padding:6px 12px;font-size:.72rem" onclick="openBizLocationSheet()">Set →</button>
       </div>
       <div style="margin-top:8px;font-size:.71rem;color:var(--mu);line-height:1.5">Your pin on the map. Admin approves changes before they go live.</div>
-    </div>
-
-    <!-- Payment Method -->
-    <div class="setting-card">
-      <div class="setting-card-row">
-        <div style="display:flex;align-items:center;gap:10px">
-          <div class="setting-card-icon" style="background:linear-gradient(135deg,rgba(0,229,255,.15),rgba(176,38,255,.1));border:1px solid rgba(0,229,255,.2)">💳</div>
-          <div>
-            <div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Payment Method</div>
-            <div id="biz-payment-status" style="font-size:.68rem;color:var(--mu)">No payment method added</div>
-          </div>
-        </div>
-        <button class="btn-sec" id="biz-payment-btn" style="padding:6px 12px;font-size:.72rem" onclick="openSheet('payment-sheet')">Add →</button>
-      </div>
-      <div style="margin-top:8px;font-size:.71rem;color:var(--mu);line-height:1.5">Add your bank account to receive payouts from orders and bookings.</div>
-    </div>
-
-    <!-- Payout Account -->
-    <div class="setting-card">
-      <div class="setting-card-row">
-        <div style="display:flex;align-items:center;gap:10px">
-          <div class="setting-card-icon" style="background:linear-gradient(135deg,rgba(110,255,71,.15),rgba(0,229,255,.1));border:1px solid rgba(110,255,71,.25)">💰</div>
-          <div>
-            <div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Payout Account</div>
-            <div id="biz-payout-status" style="font-size:.68rem;color:var(--mu)">Loading…</div>
-          </div>
-        </div>
-        <button class="btn-sec" id="biz-payout-btn" style="padding:6px 12px;font-size:.72rem" onclick="openSheet('payment-sheet')">Set Up →</button>
-      </div>
-      <div style="margin-top:8px;font-size:.71rem;color:var(--mu);line-height:1.5">Required to receive payouts from events and orders.</div>
     </div>
 
     <!-- Social Links -->
@@ -789,6 +744,7 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
       <div class="ff-row">
         <div><label class="ff-label">Ticket Price (R)</label><input class="ff" type="number" id="ev-price" placeholder="0 = Free" min="0"/></div>
       </div>
+      <div style="font-size:.7rem;color:var(--mu);margin:-4px 0 10px">Shown on your event page. Pulsefy doesn't sell tickets yet.</div>
       <label class="ff-label">Description</label>
       <textarea class="ff" id="ev-desc" placeholder="Describe the event…" rows="3"></textarea>
       <label class="ff-label">Lineup (comma separated)</label>
@@ -934,43 +890,6 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
   </div>
 </div>
 
-<!-- PAYMENT METHOD SHEET -->
-<div class="overlay" id="payment-sheet" onclick="if(event.target===this)closeSheet('payment-sheet')">
-  <div class="sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head"><div class="sheet-title">Payment Method</div><button class="sheet-close" aria-label="Close" onclick="closeSheet('payment-sheet')">✕</button></div>
-    <div class="sheet-body">
-      <div class="info-box">💳 Your banking details are stored securely for payout processing only. We use them to create your Paystack payout account.</div>
-      <div class="info-box" style="margin-top:8px">⏱ <b>When you get paid:</b> Payouts go to this bank account via Paystack. For ticket sales you receive the full ticket price (buyers pay Pulsefy's 8% booking fee on top), paid out <b>2 business days after the event</b>. Pickup orders are paid to you directly at collection.</div>
-      <div id="payment-msg" class="msg"></div>
-      <label class="ff-label">Bank Name *</label>
-      <select class="ff" id="pm-bank">
-        <option value="">Select bank…</option>
-        <option>Absa</option><option>Capitec</option><option>FNB</option>
-        <option>Nedbank</option><option>Standard Bank</option>
-        <option>Investec</option><option>TymeBank</option>
-        <option>African Bank</option>
-      </select>
-      <div style="font-size:.7rem;color:var(--mu);margin:4px 0 10px">Bank not listed? Email <a href="mailto:hello@pulsefy.co.za" style="color:var(--or)">hello@pulsefy.co.za</a> — payouts can only go to these banks for now.</div>
-      <label class="ff-label">Account Holder Name *</label>
-      <input class="ff" id="pm-name" placeholder="Name as it appears on bank account"/>
-      <label class="ff-label">Account Number *</label>
-      <input class="ff" type="text" id="pm-account" placeholder="Your account number" inputmode="numeric"/>
-      <div class="ff-row">
-        <div>
-          <label class="ff-label">Account Type *</label>
-          <select class="ff" id="pm-type">
-            <option value="">Select…</option>
-            <option>Current / Cheque</option><option>Savings</option><option>Transmission</option>
-          </select>
-        </div>
-        <div><label class="ff-label">Branch Code</label><input class="ff" id="pm-branch" placeholder="6-digit code" inputmode="numeric"/></div>
-      </div>
-      <button class="btn-primary" style="width:100%" onclick="submitPaymentMethod()">Save Payment Method 💳</button>
-    </div>
-  </div>
-</div>
-
 <!-- POST PREVIEW SHEET -->
 <div class="overlay" id="preview-sheet" onclick="if(event.target===this)closeSheet('preview-sheet')">
   <div class="sheet">
@@ -1025,34 +944,6 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
   </div>
 </div>
 
-<!-- UPGRADE SHEET -->
-<div class="overlay" id="biz-upgrade-sheet" onclick="if(event.target===this)closeSheet('biz-upgrade-sheet')">
-  <div class="sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head"><div class="sheet-title">💎 Upgrade to Premium</div><button class="sheet-close" aria-label="Close" onclick="closeSheet('biz-upgrade-sheet')">✕</button></div>
-    <div class="sheet-body" style="padding-bottom:40px">
-      <div role="note" style="display:flex;gap:10px;align-items:flex-start;background:rgba(255,193,7,.14);border:1.5px solid #FFC107;border-radius:12px;padding:11px 13px;margin:0 0 14px;font-size:.8rem;line-height:1.45;color:var(--tx)"><span aria-hidden="true" style="font-size:1.15rem;line-height:1">🧪</span><div><b style="color:#FFC107;letter-spacing:.04em">BETA · PAYMENTS NOT ACCEPTED</b><br>Pulsefy is still in testing. No money is taken and nothing here is a real payment.</div></div>
-      <div style="text-align:center;padding:20px 0 16px;background:linear-gradient(135deg,rgba(176,38,255,.15),rgba(255,92,0,.1));border-radius:16px;margin-bottom:18px;border:1px solid rgba(176,38,255,.2)">
-        <div style="font-size:2rem;margin-bottom:4px">💎</div>
-        <div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;letter-spacing:.06em">BUSINESS PREMIUM</div>
-        <div style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;color:#FF5C00">R360<span style="font-size:.8rem;font-weight:400;color:var(--mu)">/month</span></div>
-        <div style="font-size:.74rem;color:#00e564;font-weight:700;margin-top:4px">🎁 First 3 months free on new accounts</div>
-        <div style="font-size:.7rem;color:var(--mu);margin-top:4px">Each payment gives 30 days of Premium. No automatic debit — renew each month to keep it.</div>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:22px">
-        <div style="display:flex;gap:10px;align-items:flex-start"><span style="color:#00e564;flex-shrink:0">✅</span><div><div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Featured map placement</div><div style="font-size:.71rem;color:var(--mu)">Appear at the top of map results in your area</div></div></div>
-        <div style="display:flex;gap:10px;align-items:flex-start"><span style="color:#00e564;flex-shrink:0">✅</span><div><div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Unlimited menu items</div><div style="font-size:.71rem;color:var(--mu)">Free plan: 10 items max</div></div></div>
-        <div style="display:flex;gap:10px;align-items:flex-start"><span style="color:#00e564;flex-shrink:0">✅</span><div><div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Full analytics</div><div style="font-size:.71rem;color:var(--mu)">Views, saves, orders by day</div></div></div>
-        <div style="display:flex;gap:10px;align-items:flex-start"><span style="color:#00e564;flex-shrink:0">✅</span><div><div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Unlimited posts</div><div style="font-size:.71rem;color:var(--mu)">Free plan: 5 posts/month</div></div></div>
-        <div style="display:flex;gap:10px;align-items:flex-start"><span style="color:#00e564;flex-shrink:0">✅</span><div><div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Top banner ads</div><div style="font-size:.71rem;color:var(--mu)">Purchase homepage carousel placement</div></div></div>
-        <div style="display:flex;gap:10px;align-items:flex-start"><span style="color:#00e564;flex-shrink:0">✅</span><div><div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Priority support</div><div style="font-size:.71rem;color:var(--mu)">Faster response from the Pulsefy team</div></div></div>
-      </div>
-      <button class="btn-primary" style="width:100%;padding:15px;font-size:.92rem;opacity:.55;cursor:not-allowed" id="biz-pay-btn" disabled>Payments not accepted yet · Beta</button>
-      <div id="biz-pay-msg" style="text-align:center;font-size:.68rem;color:var(--mu);margin-top:10px">Premium opens when payments go live. Nothing is charged.</div>
-    </div>
-  </div>
-</div>
-
 <!-- EDIT POST SHEET -->
 <!-- LOCATION SHEET -->
 <div class="overlay" id="biz-location-sheet" onclick="if(event.target===this)closeSheet('biz-location-sheet')">
@@ -1086,8 +977,8 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
 </div>
 
 <script>
-// On-demand third-party script loader (cached per src) — jsQR / Paystack are only
-// needed when the QR scanner or checkout opens, so they stay off the critical path.
+// On-demand third-party script loader (cached per src) — jsQR is only
+// needed when the QR scanner opens, so it stays off the critical path.
 const _scriptCache = {};
 function loadScript(src) {
   if (!_scriptCache[src]) _scriptCache[src] = new Promise((resolve, reject) => {
@@ -1100,7 +991,6 @@ function loadScript(src) {
   return _scriptCache[src];
 }
 const JSQR_SRC = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
-const PAYSTACK_SRC = 'https://js.paystack.co/v1/inline.js';
 
 // ════════════════════════════════════════════════════════════
 //  STATE & SESSION
@@ -1119,18 +1009,16 @@ function save(k, v)   { localStorage.setItem(key(k), JSON.stringify(v)); }
 
 // ── FAQ ──────────────────────────────────────────────────────
 const BIZ_FAQ = [
-  { q: 'How do I manage pickup orders?', a: 'Tap <b>📦 Orders</b> in the bottom nav to see all incoming orders in real time. Each card shows the customer name, items, phone number, and requested pickup time. Tap <b>Mark Ready</b> when the order is prepared — the customer gets notified. Tap <b>Complete</b> when they\'ve collected it. You can also scan an order QR code by tapping the scan icon at the top right of the Orders screen. 🛒' },
-  { q: 'How do I add and update my menu?', a: 'Tap <b>🍽 Menu</b> in the bottom nav → tap <b>+ Add Item</b>. Fill in the item name, description, price, emoji, and category (food, drink, cocktail, special). To edit an existing item, tap <b>Edit</b> on any card. To delete, tap <b>Delete</b> (requires a second tap to confirm). Free accounts can list up to 10 items — upgrade to Premium for unlimited. 🍔' },
+  { q: 'Can customers order from my menu?', a: 'Not yet. Ordering isn\'t available on Pulsefy for now, so your menu is there for information: customers see your items and prices and come to you. 🍔' },
+  { q: 'How do I add and update my menu?', a: 'Tap <b>🍽 Menu</b> in the bottom nav → tap <b>+ Add Item</b>. Fill in the item name, description, price, emoji, and category (food, drink, cocktail, special). To edit an existing item, tap <b>Edit</b> on any card. To delete, tap <b>Delete</b> (requires a second tap to confirm). Free accounts can list up to 10 items. 🍔' },
   { q: 'How do I post to the social feed?', a: 'Tap <b>📸 Posts</b> in the bottom nav → tap <b>+ Post</b>. Add up to 5 photos, write your caption, then tap <b>👁 Preview</b> to see how it\'ll look before publishing. Your post appears in the feeds of everyone who follows your business. Free accounts get 5 posts per month — the counter shows how many you\'ve used. 📸' },
   { q: 'How do I post an event from my business?', a: 'Tap <b>🎉 Events</b> in the bottom nav → tap <b>+ Event</b>. Fill in the event name, date, time, venue, city, genre, ticket price, description, and lineup. Tap <b>📍 Use My Location</b> to pin the venue on the map, or enter coordinates manually. Tap <b>👁 Preview</b> to review, then <b>Save Event</b> to publish. It goes out to the feed and appears on the map for all users to discover. 🎉' },
-  { q: 'How do I update my business profile?', a: 'Tap <b>⚙️ Profile</b> in the bottom nav. From there you can update your business name, bio, city, category, social links, and profile photo. You can also set your map location (tap <b>📍 Set Location</b>), manage your bank/payout details, and submit a verification request. Changes go live immediately. ⚙️' },
+  { q: 'How do I update my business profile?', a: 'Tap <b>⚙️ Profile</b> in the bottom nav. From there you can update your business name, bio, city, category, social links, and profile photo. You can also set your map location (tap <b>📍 Set Location</b>) and submit a verification request. Changes go live immediately. ⚙️' },
   { q: 'How do I view my analytics?', a: 'Tap <b>📊 Analytics</b> in the bottom nav. You\'ll see profile views, saves, follower growth, menu clicks, and pickup order counts — broken down by day for the last 7 days. Analytics are available to all accounts; Premium accounts get additional breakdown data and trend graphs. 📊' },
   { q: 'How do I run a promotion?', a: 'Tap <b>🚀 Promote</b> in the bottom nav. Pick a template (Club Night, Shisanyama Sunday, BnB Weekend, or Custom), fill in your details and upload a cover photo, then submit. After admin approval (usually within a few hours), your promo appears in user discovery feeds and the homepage featured section. Tap your active promo to edit or remove it. 📣' },
   { q: 'How do Squad Deals work?', a: 'Tap <b>🎁 Deals</b> in the bottom nav to create a group discount. Examples: "Table for 8 — 15% off", "Buy 4 get 1 free platter", "Ladies get in free before 10pm". Deals appear directly in the planning feeds of squads deciding where to go. Groups book immediately, spend more, and bring their friends back. Fill in the deal name, description, and validity period to create one. 💰' },
   { q: 'How do I get my verified badge?', a: 'Tap <b>⚙️ Profile → Verify Profile</b>. Upload a selfie (for identity) and your business registration documents or trading licence. Submission takes about 2 minutes — review is done within 1–3 business days. Verified businesses rank higher in search, display a trust badge, and get priority in map discovery. ✅' },
-  { q: 'How much does a Business subscription cost?', a: 'The Business account plan is <b>R360/month</b>, and <b>new business accounts get it free for the first 3 months</b> — nothing is charged automatically when the free period ends. It gives you featured placement on the live map, unlimited menu items, full analytics, pickup-order management, event posting, promotions, and Squad Deals. Each payment covers <b>30 days</b> and nothing is debited automatically — pay again to renew. 💎' },
   { q: 'What customer information can I see?', a: 'For pickup orders you see the customer\'s <b>name, phone number, order and notes</b>, so you can prepare the order and reach them if something changes. Use these details only for that order. Don\'t add customers to your own marketing lists unless they agree (POPIA). See our <a href="/privacy" target="_blank" style="color:var(--or)">Privacy Policy</a>. 🔒' },
-  { q: 'When do I get paid for orders and bookings?', a: 'Add your bank account under <b>⚙️ Profile → Payment Method</b>. For ticket sales you receive the <b>full ticket price</b> (buyers pay Pulsefy\'s 8% booking fee on top), paid out <b>2 business days after the event</b>. Pickup orders are paid to you directly when the customer collects. 💳' },
 ];
 function renderBizFAQ() {
   const el = document.getElementById('faq-biz');
@@ -1178,32 +1066,6 @@ async function loadVerifStatus() {
       }
     }
   } catch(e) { console.warn('[verif status]', e); }
-  const pm = load('payment', {});
-  if (pm.bank) {
-    const el = document.getElementById('biz-payment-status');
-    if (el) el.textContent = `${pm.bank} ••••${(pm.account||'').slice(-4)}`;
-    const btn = document.getElementById('biz-payment-btn');
-    if (btn) btn.textContent = 'Edit →';
-  }
-}
-
-// ── Payout Account Status ────────────────────────────────────
-async function loadPayoutStatus() {
-  try {
-    const sb2 = getSB(); if (!sb2) return;
-    const { data: { session } } = await sb2.auth.getSession();
-    if (!session) return;
-    const { data: prof } = await sb2.from('profiles').select('paystack_subaccount_code').eq('id', session.user.id).single();
-    const el  = document.getElementById('biz-payout-status');
-    const btn = document.getElementById('biz-payout-btn');
-    if (prof?.paystack_subaccount_code) {
-      if (el)  { el.textContent = '✅ Subaccount linked'; el.style.color = 'var(--li)'; }
-      if (btn)   btn.style.display = 'none';
-    } else {
-      if (el)  { el.textContent = '⚠️ Set up your payout account to receive payments'; el.style.color = 'var(--mu)'; }
-      if (btn)   btn.style.display = '';
-    }
-  } catch(e) { console.warn('[loadPayoutStatus]', e); }
 }
 
 // ── Business face scan + ID doc ──────────────────────────────
@@ -1320,41 +1182,6 @@ async function submitVerification() {
   } catch(e) { showMsg('verif-msg', 'Upload failed: ' + e.message, 'err'); }
 }
 
-// ── Payment Method ───────────────────────────────────────────
-async function submitPaymentMethod() {
-  const bank    = document.getElementById('pm-bank').value;
-  const name    = document.getElementById('pm-name').value.trim();
-  const account = document.getElementById('pm-account').value.trim();
-  const type    = document.getElementById('pm-type').value;
-  if (!bank || !name || !account || !type) {
-    showMsg('payment-msg', 'Please fill in all required fields.', 'err'); return;
-  }
-  const btn = document.querySelector('#payment-sheet .btn-primary');
-  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
-  try {
-    const sb = getSB(); if (!sb) throw new Error('Not initialised');
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) throw new Error('Session expired — please sign in again');
-    // Persist to profiles + auto-create a Paystack payout subaccount (handled server-side for business role)
-    const res = await fetch('/api/auth/profile', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
-      body: JSON.stringify({ bank_name: bank, account_number: account, business_name: name }),
-    });
-    const d = await res.json();
-    if (!res.ok) throw new Error(d.error || 'Save failed');
-    // Keep a local copy for offline status display
-    save('payment', { bank, name, account, type, branch: document.getElementById('pm-branch').value.trim(), saved_at: new Date().toISOString() });
-    showMsg('payment-msg', d.paystack_subaccount_code ? '✅ Bank account saved & payout account created!' : '✅ Bank account saved — payouts will be activated by our team.', 'ok');
-    loadVerifStatus();
-    setTimeout(() => closeSheet('payment-sheet'), 2000);
-  } catch(e) {
-    showMsg('payment-msg', '❌ ' + e.message, 'err');
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Save Payment Method 💳'; }
-  }
-}
-
 function showMsg(id, text, type) {
   const el = document.getElementById(id);
   if (!el) return;
@@ -1409,7 +1236,7 @@ async function loadBizPostUsage() {
       .eq('user_id', session.user.id).gte('created_at', start.toISOString());
     const used = count || 0;
     if (used >= 5) {
-      el.innerHTML = '<span style="color:var(--pk)">📮 0 posts left this month — <a href="#" onclick="openSheet(\'biz-upgrade-sheet\');return false" style="color:var(--or)">Upgrade</a></span>';
+      el.innerHTML = '<span style="color:var(--pk)">📮 0 posts left this month</span>';
     } else {
       el.textContent = `${used} / 5 posts used this month`;
     }
@@ -1535,7 +1362,6 @@ function initDashboard() {
   renderHoursEditor();
   renderBizFAQ();
   loadVerifStatus();
-  loadPayoutStatus();
   renderHomeOrdersPreview();
   const url = `${location.origin}/business-menu?id=${getBizId()}`;
   document.getElementById('menu-url-display').textContent = url;
@@ -1686,62 +1512,6 @@ function setGreeting() {
   document.getElementById('home-date').textContent = new Date().toLocaleDateString('en-ZA', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 }
 
-let _paystackPK = '';
-fetch('/api/config').then(r => r.json()).then(d => { _paystackPK = d.paystackPublicKey || ''; }).catch(() => {});
-
-function upgradeBizToPremium() {
-  openSheet('biz-upgrade-sheet');
-}
-
-async function startBizPayment() {
-  const sb = getSB(); if (!sb) return;
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) { toast('Please sign in first', 'err'); return; }
-  const btn = document.getElementById('biz-pay-btn');
-  const msg = document.getElementById('biz-pay-msg');
-  if (btn) { btn.disabled = true; btn.textContent = 'Preparing checkout…'; }
-  if (msg) msg.textContent = '';
-  const paystackReady = loadScript(PAYSTACK_SRC);
-  paystackReady.catch(() => {});
-  try {
-    const r = await fetch('/api/payments/initiate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
-      body: JSON.stringify({ type: 'subscription_business', email: session.user.email })
-    });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.message || d.error || 'Could not start payment');
-    await paystackReady;
-    if (btn) { btn.disabled = false; btn.textContent = 'Pay R360/month · Activate Premium 🚀'; }
-    PaystackPop.resumeTransaction(d.access_code, {
-      onSuccess: async function() {
-        closeSheet('biz-upgrade-sheet');
-        if (btn) { btn.disabled = true; btn.textContent = 'Verifying…'; }
-        try {
-          const vr = await fetch(`/api/payments/verify?ref=${d.reference}`, { headers: { Authorization: 'Bearer ' + session.access_token } });
-          const vd = await vr.json();
-          if (vd.success) {
-            toast('🎉 Welcome to Premium!', 'ok');
-            checkSubscriptionBanner();
-          } else {
-            toast('Payment received — upgrade will activate shortly', 'ok');
-          }
-        } catch(e) { toast('Payment received — contact support if Premium isn\'t active', 'err'); }
-        finally { if (btn) { btn.disabled = false; btn.textContent = 'Pay R360/month · Activate Premium 🚀'; } }
-      },
-      onCancel: function() {
-        toast('Payment cancelled');
-        if (btn) { btn.disabled = false; btn.textContent = 'Pay R360/month · Activate Premium 🚀'; }
-        if (msg) msg.textContent = '🔒 Secured by Paystack · Cancel anytime · Monthly billing';
-      }
-    });
-  } catch(e) {
-    toast('Error: ' + e.message, 'err');
-    if (btn) { btn.disabled = false; btn.textContent = 'Pay R360/month · Activate Premium 🚀'; }
-    if (msg) msg.textContent = '🔒 Secured by Paystack · Cancel anytime · Monthly billing';
-  }
-}
-
 // ════════════════════════════════════════════════════════════
 //  STATS
 // ════════════════════════════════════════════════════════════
@@ -1808,30 +1578,25 @@ async function checkSubscriptionBanner() {
     banner.style.background = 'rgba(255,184,0,.1)';
     banner.style.border = '1px solid rgba(255,184,0,.3)';
     banner.style.color = '#FFB800';
-    banner.innerHTML = `⏰ <strong>Your trial expires in ${daysLeft} day${daysLeft===1?'':'s'}</strong> — contact us to keep your premium features. <a href="mailto:hello@pulsefy.co.za" style="color:#FFB800;font-weight:700">Upgrade →</a>`;
+    banner.innerHTML = `⏰ <strong>Your trial expires in ${daysLeft} day${daysLeft===1?'':'s'}</strong>.`;
   } else if (subType === 'trial' && daysLeft !== null && daysLeft <= 0) {
     banner.style.display = 'block';
     banner.style.background = 'rgba(255,45,120,.08)';
     banner.style.border = '1px solid rgba(255,45,120,.25)';
     banner.style.color = '#FF2D78';
-    banner.innerHTML = `🚫 <strong>Your trial has expired.</strong> You're now on the free plan. <a href="mailto:hello@pulsefy.co.za" style="color:#FF2D78;font-weight:700">Upgrade to Premium →</a>`;
+    banner.innerHTML = `🚫 <strong>Your trial has expired.</strong> You're now on the free plan.`;
   } else if (subType === 'trial' && daysLeft !== null && daysLeft > 7) {
     banner.style.display = 'block';
     banner.style.background = 'rgba(0,229,100,.08)';
     banner.style.border = '1px solid rgba(0,229,100,.25)';
     banner.style.color = '#00e564';
-    banner.innerHTML = `🎁 <strong>Premium is free for your first 3 months</strong> — ${daysLeft} days left (until ${trialExpires.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}). After that it's R360/month, only if you choose to subscribe.`;
+    banner.innerHTML = `🎁 <strong>Premium trial active</strong> — ${daysLeft} days left (until ${trialExpires.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}).`;
   } else if (subType === 'premium') {
     banner.style.display = 'block';
     banner.style.background = 'rgba(176,38,255,.08)';
     banner.style.border = '1px solid rgba(176,38,255,.2)';
     banner.style.color = '#B026FF';
     banner.innerHTML = `💎 <strong>Premium plan active.</strong> Enjoy unlimited menu items, featured map placement, and full analytics.`;
-  }
-  // hide the upgrade card in profile if already premium
-  if (subType === 'premium') {
-    const card = document.getElementById('premium-card');
-    if (card) card.style.display = 'none';
   }
 }
 
@@ -1909,7 +1674,6 @@ async function renderAnalytics() {
       <div style="font-size:3rem;margin-bottom:12px">💎</div>
       <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;margin-bottom:6px">Premium Feature</div>
       <div style="font-size:.8rem;color:var(--mu2);line-height:1.6;margin-bottom:20px">Analytics is available on the Premium plan.<br/>Get revenue charts, order trends, and customer insights.</div>
-      <a href="mailto:hello@pulsefy.co.za?subject=Premium%20Upgrade" style="background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;padding:12px 28px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;text-decoration:none">Upgrade — R360/month</a>
     </div>`;
     return;
   }
@@ -2208,7 +1972,7 @@ async function submitPost() {
     let data = {}; try { data = JSON.parse(_txt); } catch(e) {}
     if (!res.ok) {
       if (res.status === 403 && data.error === 'POST_LIMIT_REACHED') {
-        closeSheet('post-sheet'); openSheet('biz-upgrade-sheet');
+        closeSheet('post-sheet');
         toast("You've used all 5 free posts this month", 'err');
         return;
       }
@@ -2688,22 +2452,22 @@ async function renderMenu() {
   const sb = getSB();
   if (!sb) return;
   const { data: items } = await sb.from('menu_items').select('*').eq('business_id', bizId).order('sort_order').order('created_at');
-  if (!items?.length) { el.innerHTML = emptyState('🍽️', 'No menu items', 'Add items to your menu. Customers can order them for pickup via your public order page.'); return; }
+  if (!items?.length) { el.innerHTML = emptyState('🍽️', 'No menu items', 'Add items to your menu. Customers see them with prices on your public menu page.'); return; }
   const cats = [...new Set(items.map(i => i.category || 'General'))];
   // Update Add button state based on item count
   const capped = items.length >= 10 && !(await _bizUnlimited());
   const addBtn = document.querySelector('#tab-menu-mgr .sec-head .btn-primary');
   if (addBtn) {
     if (capped) {
-      addBtn.textContent = '⭐ Upgrade';
-      addBtn.setAttribute('onclick', "showTab('profile')");
+      addBtn.textContent = '10 / 10';
+      addBtn.setAttribute('onclick', "toast('Free plan: max 10 menu items', 'err')");
     } else {
       addBtn.textContent = '+ Item';
       addBtn.setAttribute('onclick', "openSheet('menu-sheet')");
     }
   }
   // Free account cap warning
-  const capHtml = capped ? `<div style="margin:10px 14px;padding:14px 16px;background:linear-gradient(135deg,rgba(255,92,0,.12),rgba(176,38,255,.08));border:1px solid rgba(255,92,0,.4);border-radius:14px"><div style="font-size:.85rem;font-weight:700;color:var(--or);margin-bottom:4px">⭐ Menu item limit reached</div><div style="font-size:.74rem;color:var(--mu);margin-bottom:10px">Free plan: max 10 menu items. Upgrade to Premium for unlimited.</div><button class="btn-primary" style="width:100%" onclick="showTab('profile')">Upgrade to Premium →</button></div>` : '';
+  const capHtml = capped ? `<div style="margin:10px 14px;padding:14px 16px;background:linear-gradient(135deg,rgba(255,92,0,.12),rgba(176,38,255,.08));border:1px solid rgba(255,92,0,.4);border-radius:14px"><div style="font-size:.85rem;font-weight:700;color:var(--or);margin-bottom:4px">⭐ Menu item limit reached</div><div style="font-size:.74rem;color:var(--mu)">Free plan: max 10 menu items.</div></div>` : '';
   let cardIdx = 0;
   el.innerHTML = capHtml + cats.map(cat =>
     `<div style="padding:10px 14px 0"><div class="section-label">${xe(cat)}</div></div>` +
@@ -3966,15 +3730,13 @@ const _obIll = {
   welcome: `<div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div style="width:80px;height:80px;border-radius:50%;background:radial-gradient(circle,#FF5C00,#FF2D78 60%,transparent);display:flex;align-items:center;justify-content:center;font-size:2.4rem">🏪</div><div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;letter-spacing:.06em">PULSEFY · BUSINESS</div></div>`,
   profile: `<div style="width:240px;background:#1C1140;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px;text-align:center"><div style="width:60px;height:60px;border-radius:50%;background:linear-gradient(135deg,#FF5C00,#FF2D78);margin:0 auto 8px;display:flex;align-items:center;justify-content:center;font-size:1.7rem">🍽</div><div style="font-family:'Syne',sans-serif;font-size:.86rem;font-weight:800;margin-bottom:2px">Your Business</div><div style="font-size:.62rem;color:#9997B0;margin-bottom:6px">📍 Durban · Shisanyama</div><div style="display:flex;gap:5px;justify-content:center"><span style="padding:3px 8px;border-radius:50px;background:rgba(0,229,255,.12);color:#00E5FF;font-size:.58rem;font-family:'Syne',sans-serif;font-weight:700">⏰ Open now</span></div></div>`,
   menu: `<div style="width:240px;background:#1C1140;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px"><div style="font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;color:#FF5C00;letter-spacing:.08em;margin-bottom:8px">MENU</div><div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05)"><div style="font-size:1.4rem">🍖</div><div style="flex:1"><div style="font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700">Pap & Wors</div><div style="font-size:.6rem;color:#9997B0">Combo with chakalaka</div></div><div style="color:#C6FF4A;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:800">R65</div></div><div style="display:flex;gap:10px;align-items:center;padding:8px 0"><div style="font-size:1.4rem">🍺</div><div style="flex:1"><div style="font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700">Castle Lite (Q)</div></div><div style="color:#C6FF4A;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:800">R35</div></div></div>`,
-  order: `<div style="width:240px;background:#1C1140;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div style="font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;color:#FF5C00;letter-spacing:.08em">ORDER #1247</div><span style="background:rgba(198,255,74,.12);border:1px solid rgba(198,255,74,.3);color:#C6FF4A;font-family:'Syne',sans-serif;font-size:.56rem;font-weight:700;padding:2px 7px;border-radius:50px;letter-spacing:.06em">📦 PICKUP</span></div><div style="font-size:.74rem;color:#F0EEF8;margin-bottom:4px">2× Pap & Wors, 1× Castle Lite</div><div style="font-size:.66rem;color:#9997B0;margin-bottom:10px">Lerato M. · 5min away</div><button style="width:100%;background:linear-gradient(135deg,#B026FF,#FF5C00);border:none;color:#fff;border-radius:50px;padding:8px;font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700">✓ Mark Ready</button></div>`,
   promote: `<div style="width:240px;background:linear-gradient(135deg,#1a0d2e,#0f0a1f);border:1px solid rgba(176,38,255,.3);border-radius:14px;padding:14px;position:relative"><div style="position:absolute;top:8px;right:10px;background:#FF5C00;color:#fff;border-radius:50px;padding:2px 8px;font-family:'Syne',sans-serif;font-size:.56rem;font-weight:700;letter-spacing:.06em">⭐ FEATURED</div><div style="font-size:1.8rem;margin-bottom:6px">🚀</div><div style="font-family:'Syne',sans-serif;font-size:.84rem;font-weight:800;margin-bottom:4px">Top of the Map</div><div style="font-size:.7rem;color:#9997B0;line-height:1.45">Premium businesses appear at the top of the map and home feed — way more visibility</div></div>`,
 };
 const OB_STEPS = [
-  { ill:'welcome', title:'Welcome, Business', body:'Your dashboard manages menu, orders, posts and promotions. Quick 60-second tour.' },
+  { ill:'welcome', title:'Welcome, Business', body:'Your dashboard manages menu, posts and promotions. Quick 60-second tour.' },
   { ill:'profile', title:'Setup Your Profile', body:'Add photos, opening hours and contact details. This is what customers see on the map.' },
-  { ill:'menu',    title:'Add Menu Items',    body:'Build your menu with prices and photos. Customers can order via QR for pickup or table service.' },
-  { ill:'order',   title:'Manage Orders',     body:'Incoming orders appear in real-time. Mark ready when the food is prepped — customers get notified.' },
-  { ill:'promote', title:'Boost Visibility',  body:'Premium businesses (R360/mo) appear at the top of the map and home feed, with unlimited posts.' },
+  { ill:'menu',    title:'Add Menu Items',    body:'Build your menu with prices and photos. Customers see it on your Pulsefy page.' },
+  { ill:'promote', title:'Boost Visibility',  body:'Premium businesses appear at the top of the map and home feed, with unlimited posts.' },
 ];
 let _obIdx = 0;
 function startOnboardingBiz() {

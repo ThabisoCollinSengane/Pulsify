@@ -13,8 +13,8 @@
   const KEEP_MS = 7 * 24 * 3600 * 1000;
   const SPARK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="pointer-events:none"><path d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8Z" fill="white"/></svg>';
   const SUGGEST = {
-    organizer: ['How are my ticket sales?', 'How do I scan tickets at the door?', 'Tips to sell out my next event', 'When do I get paid?'],
-    business: ['How do pickup orders work?', 'Ideas for a Squad Deal', 'How do I add menu items?', 'When do I get paid?'],
+    organizer: ['How do I scan tickets at the door?', 'Tips to fill my next event', 'How do I promote my event?', 'How do I get verified?'],
+    business: ['How do I add menu items?', 'Ideas for a Squad Deal', 'How do I promote my spot?', 'How do I get verified?'],
   };
 
   let cfg = null, msgs = [], busy = false, storeKey = 'lumi_partner';
@@ -109,8 +109,8 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
 
   function greeting() {
     return cfg.role === 'business'
-      ? "Lumi here 👋 I can help you run your spot on Pulsify — orders, menu, deals, promos and payouts. What do you need?"
-      : "Lumi here 👋 I can help with your events — sales, check-in, promotion and payouts. What do you need?";
+      ? "Lumi here 👋 I can help you run your spot on Pulsify — menu, deals, promos and posts. What do you need?"
+      : "Lumi here 👋 I can help with your events — check-in, promotion and posts. What do you need?";
   }
 
   function build() {

@@ -578,15 +578,15 @@ ${text.slice(0, 4000)}`;
           lineupText(e.lineup) && `Lineup: ${clip(lineupText(e.lineup), 300)}`,
           e.dress_code ? `Dress code: ${e.dress_code}` : 'Dress code: not listed — say so; do not guess typical dress codes',
           e.age_restriction ? `Age restriction: ${e.age_restriction}` : 'Age restriction: not listed — say so; do not guess (no "usually 18+")',
-          tiers?.length ? `Tickets: ${tiers.map(t => `${t.name || 'Ticket'} ${Number(t.price) > 0 ? 'R' + t.price : 'FREE'}${t.sold_out ? ' (SOLD OUT)' : ''}`).join('; ')} — buy at https://pulsefy.co.za/?ev=${e.id}&buy=1`
-            : (e.is_free ? 'Tickets: FREE entry' : 'Tickets: price not listed on Pulsify yet — tell them to check the event page, where tickets will go on sale'),
+          tiers?.length ? `Tickets: ${tiers.map(t => `${t.name || 'Ticket'} ${Number(t.price) > 0 ? 'R' + t.price : 'FREE'}${t.sold_out ? ' (SOLD OUT)' : ''}`).join('; ')} — event page: https://pulsefy.co.za/?ev=${e.id}`
+            : (e.is_free ? 'Tickets: FREE entry' : 'Tickets: price not listed on Pulsify yet — tell them to check the event page or contact the organiser'),
           e.attendance_count > 0 && `${e.attendance_count} people on Pulsify are going`,
           e.description && `About: ${clip(e.description, 600)}`,
         ].filter(Boolean);
         systemPrompt = buildLumiSystemPrompt(event, channel, { city: e.venue_city, genres: [e.genre], topics })
           + '\nEVENT FACTS (from Pulsify — reliable):\n' + facts.join('\n')
           + knowledgeContext + todayLine() + personLine
-          + (channel === 'web' ? `\nBUYING: tickets are sold on Pulsify itself — tell them to tap "Get Tickets" on this page or use https://pulsefy.co.za/?ev=${e.id}&buy=1. Never say to buy from the organiser, and never ask for their name, email or phone in chat (checkout collects that).` : '');
+          + (channel === 'web' ? `\nTICKETS: Pulsefy doesn't sell tickets or take payments right now. Paid tickets are bought from the organiser or their ticket partner — send them to the event page https://pulsefy.co.za/?ev=${e.id} for the details or to contact the organiser. Free events can be RSVP'd on that page. Never ask for their name, email or phone in chat.` : '');
       } else {
         // Discovery mode — work out what the person wants, then query real events.
         const userTexts = userTextsAll;

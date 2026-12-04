@@ -108,6 +108,14 @@ async function verifyPaystackTx(ref, expectedZAR) {
   return { ok: true, pd, reason: null };
 }
 
+// No payment provider (4 Dec 2026): bank details are neither stored nor sent to Paystack
+// while payments are off. Copies the body without them; business_name is kept (it names the business).
+async function _noBankUnlessLive(body) {
+  if (await flagEnabled('paystack_live')) return body;
+  const { bank_name, account_number, ...rest } = body || {};
+  return rest;
+}
+
 async function createPaystackSubaccount(businessName, bankName, accountNumber, email) {
   if (!PAYSTACK_SECRET || PAYSTACK_SECRET === '') return null;
   const bankCode = SA_BANK_CODES[bankName] || '';
@@ -747,7 +755,7 @@ module.exports = async (req, res) => {
         const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
         const { count } = await sb().from('posts').select('id', { count: 'exact', head: true })
           .eq('user_id', user.id).gte('created_at', monthStart.toISOString());
-        if (count >= 5) return res.status(403).json({ error: 'POST_LIMIT_REACHED', limit: 5, used: count, message: "You've used all 5 free posts this month. Upgrade to Premium for unlimited posts." });
+        if (count >= 5) return res.status(403).json({ error: 'POST_LIMIT_REACHED', limit: 5, used: count, message: "You've used all 5 free posts this month. You can post again next month." });
       }
 
       // Photo posts from regular users: must be at a listed venue / event right now
@@ -1296,7 +1304,7 @@ module.exports = async (req, res) => {
         // welcome email (once), which used to be queued only below.
         const fresh = Date.now() - Date.parse(existing.created_at) < 7 * 864e5;
         if (fresh) {
-          const b = req.body?.profile || req.body || {};
+          const b = await _noBankUnlessLive(req.body?.profile || req.body || {});
           if (['organizer', 'business'].includes(existing.role) && !existing.paystack_account_number
               && Object.hasOwn(SA_BANK_CODES, b.bank_name || '') && /^\d{6,16}$/.test(String(b.account_number || ''))) {
             const { data: upd } = await sb().from('profiles').update({
@@ -1314,7 +1322,7 @@ module.exports = async (req, res) => {
         return res.status(200).json({ profile: existing });
       }
 
-      const b = req.body || {};
+      const b = await _noBankUnlessLive(req.body || {});
       const displayName = (b.display_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'Pulsefy User').slice(0, 80);
       const rawUsername = b.username || user.user_metadata?.username || '';
       const username = rawUsername.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 20) || `user_${user.id.slice(0, 8)}`;
@@ -1365,7 +1373,7 @@ module.exports = async (req, res) => {
       const { data: { user } } = await userSb.auth.getUser(token);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-      const b = req.body || {};
+      const b = await _noBankUnlessLive(req.body || {});
       const updates = {};
       if (b.username && !/^[A-Za-z0-9_.]{1,30}$/.test(String(b.username)))
         return res.status(400).json({ error: 'Usernames can only use letters, numbers, _ and .' });
@@ -1412,7 +1420,7 @@ module.exports = async (req, res) => {
     if (url === '/auth/register-business' && req.method === 'POST') {
       // Public endpoint that creates auth users — strict per-IP cap.
       if (rateLimited(req, res, { key: 'reg-biz', limit: 5, windowMs: 3600000 })) return;
-      const b = req.body || {};
+      const b = await _noBankUnlessLive(req.body || {});
       // Shared validator rejects malformed emails before we create an auth
       // user (public, unauthenticated endpoint — validate at the door).
       const v = validate(req, res, { email: { type: 'email', required: true } });
