@@ -106,7 +106,6 @@ function openAvatarLightbox() {
 }
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
-<script src="https://js.paystack.co/v1/inline.js" defer></script>
 <script src="/mascot.js" defer></script>
 <!-- Error monitoring (Sentry) — inert until a DSN is set.
      To enable: paste your Sentry project DSN into PULSIFY_SENTRY_DSN below. -->
@@ -823,6 +822,10 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .rd-why-ic{font-size:1.25rem;flex-shrink:0}
 .rd-why-t{font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700;color:var(--tx);line-height:1.2}
 .fbg.bff{background:rgba(255,45,136,.12);color:var(--pk);border:1px solid rgba(255,45,136,.3)}
+#tour-chip{display:flex;align-items:center;gap:2px;width:max-content;max-width:calc(100% - 28px);margin:0 14px 10px;background:var(--surf);border:1px solid var(--border2);border-radius:999px;padding:0 2px 0 12px}
+#tour-chip[hidden]{display:none}
+#tour-chip button{background:none;border:0;color:var(--tx);font-size:.78rem;font-weight:600;padding:0 4px;min-height:44px;cursor:pointer;text-align:left}
+#tour-chip .tc-x{color:var(--mu2);font-size:.8rem;padding:0;min-width:44px;text-align:center;flex-shrink:0}
 </style>
 <div class="panel active" id="tab-home">
   <div class="feed-pill" id="feed-refresh-pill">↓ Pull to refresh</div>
@@ -862,6 +865,12 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
       <button class="vibe-chip" data-v="luxury" onclick="browseVibe('luxury',this)"><i class="ic ic-gem"></i>Luxury</button>
       <button class="vibe-chip" data-v="social" onclick="browseVibe('social',this)"><i class="ic ic-glass"></i>Social</button>
       <button class="vibe-chip" data-v="cultural" onclick="browseVibe('cultural',this)"><i class="ic ic-drum"></i>Cultural</button>
+    </div>
+
+    <!-- First-run tour offer (shown by _tourChipShow until p_onboarded is set) -->
+    <div id="tour-chip" hidden>
+      <button type="button" onclick="_tourChipStart()">New here? Take the 30-second tour</button>
+      <button type="button" class="tc-x" aria-label="Dismiss" onclick="_tourChipDismiss()">✕</button>
     </div>
 
     <!-- Admin promo banners slider -->
@@ -1618,7 +1627,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 <div id="launch-ov" style="display:none;position:fixed;inset:0;z-index:4200;background:rgba(0,0,0,.82);backdrop-filter:blur(14px);align-items:center;justify-content:center;padding:24px">
   <div style="width:100%;max-width:340px;background:var(--surf);border:1px solid var(--border2);border-radius:24px;padding:28px 24px;text-align:center">
     <div style="width:64px;height:64px;margin:0 auto 16px;border-radius:18px;background:linear-gradient(135deg,#B026FF,#FF5C00);display:flex;align-items:center;justify-content:center;font-size:2rem">📱</div>
-    <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:1.1rem;color:var(--tx);margin-bottom:6px">Open Pulsify</div>
+    <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:1.1rem;color:var(--tx);margin-bottom:6px">Open Pulsefy</div>
     <div style="font-size:.8rem;color:var(--mu2);line-height:1.5;margin-bottom:22px">How would you like to continue?</div>
     <button id="launch-app-btn" onclick="launchInApp()" style="width:100%;padding:14px;border:none;border-radius:50px;background:linear-gradient(135deg,#B026FF,#CC4400);color:#fff;font-family:'Syne',sans-serif;font-size:.88rem;font-weight:700;cursor:pointer;margin-bottom:10px">📱 Open the app</button>
     <button onclick="continueInBrowser()" style="width:100%;padding:13px;border:1px solid var(--border2);border-radius:50px;background:var(--surf);color:var(--mu2);font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700;cursor:pointer">🌐 Continue in browser</button>
@@ -2515,6 +2524,7 @@ async function loadFeed(resetPage = false, append = false) {
         </div>`;
       window.PulseMascot && PulseMascot.scan(feedEl);
       if (feedPage === 1) loadQuicketEvents(feedCity, feedGenre); // replaces the empty state if Quicket has events
+      _tourChipShow();
       return;
     }
 
@@ -2530,6 +2540,7 @@ async function loadFeed(resetPage = false, append = false) {
 
     // Weave businesses (@6), community (@12), trust (@18) into the feed
     _injectFeedBreaks(_feedFinal);
+    _tourChipShow();
 
     // Cache events for map; refresh markers if map is already open
     eventsForMap = [...(eventsForMap.filter(e => !events.find(n => n.id === e.id))), ...events];
@@ -2593,7 +2604,8 @@ async function loadQuicketDirect(container, city, genre, gen) {
 
     const json = await resp.json();
     if (gen !== _feedGen) return; // the feed was reloaded meanwhile
-    const events = json.events || [];
+    let events = json.events || [];
+    if (_homeQuickActive && (feedFrom || feedTo)) events = events.filter(e => (!feedFrom || (e.date_local || '') >= feedFrom) && (!feedTo || (e.date_local || '') <= feedTo));
     const src = json.source || 'unknown';
     console.log('[Quicket Edge]', events.length, 'events, source:', src);
     if (!events.length) return;
@@ -2645,7 +2657,7 @@ function _cardWhen(d, t) {
   return day + (hm ? ' ' + hm : '');
 }
 function buildCard(ev, idx) {
-  const isT = ev.date_local === new Date().toISOString().split('T')[0];
+  const isT = ev.date_local === _sastDate(0);
   const iF  = ev.is_free;
   const pr  = iF ? 'FREE' : (ev.price_min ? 'R' + ev.price_min : 'TBA');
   const bg  = gg(ev.genre);
@@ -2931,23 +2943,13 @@ function homeQuick(type, btn) {
   }
   document.querySelectorAll('.rd-qbtn').forEach(b => b.classList.remove('active'));
   _homeQuickActive = type; btn.classList.add('active');
-  const tISO = new Date().toISOString().split('T')[0];
+  const tISO = _sastDate(0);
   if (type === 'tonight') {
     feedFrom = tISO; feedTo = tISO;
   } else if (type === 'weekend') {
-    const d = new Date(); const day = d.getDay();
-    let sat, sun;
-    if (day === 0) {
-      // Sunday — "this weekend" is yesterday (Sat) + today (Sun)
-      sat = new Date(d); sat.setDate(d.getDate() - 1);
-      sun = new Date(d);
-    } else {
-      // Any other day — upcoming Sat + Sun
-      sat = new Date(d); sat.setDate(d.getDate() + ((6 - day + 7) % 7));
-      sun = new Date(sat); sun.setDate(sat.getDate() + 1);
-    }
-    feedFrom = sat.toISOString().split('T')[0];
-    feedTo   = sun.toISOString().split('T')[0];
+    const wk = _weekendDates(); // Fri/Sat/Sun still ahead, SA time
+    feedFrom = wk[0];
+    feedTo   = wk[wk.length - 1];
   }
   loadFeed(true);
   const lbl = document.getElementById('feed-lbl'); if (lbl) lbl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3216,8 +3218,20 @@ async function loadTonightRail() {
   const lbl  = document.getElementById('tonight-rail-lbl');
   if (!wrap || !row) return;
   try {
-    const today = new Date().toISOString().split('T')[0];
-    let events = (await Api.get(`/events?from_date=${today}&to_date=${today}&limit=8&_t=${Date.now()}`)).events || [];
+    const today = _sastDate(0);
+    // DB + Quicket (same proxy as loadQuicketDirect) in parallel; Quicket fails quietly
+    const qp = new URLSearchParams({
+      city: feedCity || 'all',
+      province: (feedCity && feedCity !== 'all') ? 'all' : (feedProvince || 'all'),
+      limit: '40',
+    });
+    const [dbEvs, qkEvs] = await Promise.all([
+      Api.get(`/events?from_date=${today}&to_date=${today}&limit=8&_t=${Date.now()}`).then(d => d.events || []),
+      fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + qp, { signal: AbortSignal.timeout(8000) })
+        .then(r => r.ok ? r.json() : {}).then(d => (d.events || []).filter(e => e.date_local === today)).catch(() => []),
+    ]);
+    const seen = new Set();
+    let events = [...dbEvs, ...qkEvs].filter(e => { const fp = _evFp(e); if (seen.has(fp)) return false; seen.add(fp); return true; }).slice(0, 8);
     if (!events.length) { wrap.style.display = 'none'; return; }   // never show an empty section
     const hasLoc = userLat != null && userLon != null;
     if (hasLoc) events = _proximityRank(events);
@@ -3232,7 +3246,7 @@ async function loadTrendingRail() {
   const row  = document.getElementById('trending-rail-row');
   if (!wrap || !row) return;
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = _sastDate(0);
     let events = (await Api.get(`/events?from_date=${today}&limit=20&_t=${Date.now()}`)).events || [];
     // Under 5 events the rail and ticker would only repeat the feed's first cards
     if (events.length < 5) { wrap.style.display = 'none'; _fillTicker([]); return; }
@@ -3249,7 +3263,7 @@ async function loadTrendingRail() {
 function _fillTicker(events) {
   const bar = document.querySelector('.tkr'), inner = document.getElementById('ticker-inner');
   if (!bar || !inner) return;
-  const today = new Date().toISOString().split('T')[0];
+  const today = _sastDate(0);
   const items = (events || []).filter(ev => ev && ev.name && (ev.date_local || '') >= today).slice(0, 10).map(ev => {
     const d = ev.date_local ? new Date(ev.date_local + 'T12:00:00') : null;
     const days = d ? Math.round((d - new Date(today + 'T12:00:00')) / 864e5) : -1;
@@ -3294,7 +3308,7 @@ function buildTonightCard(ev) {
   const iF = ev.is_free;
   const pr = iF ? 'FREE' : (ev.price_min ? 'R' + ev.price_min : 'TBA');
   const bg = gg(ev.genre), emo = ge(ev.genre);
-  return `<div class="bc" onclick="openEv('${x(ev.id)}')">
+  return `<div class="bc" onclick="openEv(${jsStr(ev.id)})">
     <div class="bt" style="background:${bg}">
       ${ev.image_url ? `<img src="${x(iU(ev.image_url, 600))}" alt="${x(ev.name || '')}" loading="lazy" onerror="this.style.display='none'"/>` : `<span>${emo}</span>`}
       <div class="btg"></div>
@@ -3580,7 +3594,7 @@ function _lumiFormatText(text) {
         const buy = u.searchParams.get('buy') === '1';
         return `<a href="${x(url)}" onclick="return _lumiOpenLink(event,'${x(ev).replace(/'/g, '')}',${buy})" style="${linkStyle}">${buy ? '🎟 Get tickets →' : '🎟 View event →'}</a>${trail}`;
       }
-      return `<a href="${x(url)}" onclick="return _lumiBrowseLink(event,'${x(u.searchParams.get('genre') || '').replace(/'/g, '')}','${x(u.searchParams.get('city') || '').replace(/'/g, '')}')" style="${linkStyle}">🔎 Browse on Pulsify →</a>${trail}`;
+      return `<a href="${x(url)}" onclick="return _lumiBrowseLink(event,'${x(u.searchParams.get('genre') || '').replace(/'/g, '')}','${x(u.searchParams.get('city') || '').replace(/'/g, '')}')" style="${linkStyle}">🔎 Browse on Pulsefy →</a>${trail}`;
     }
     return `<a href="${x(url)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;word-break:break-all">${x(url)}</a>${trail}`;
   });
@@ -3888,7 +3902,19 @@ function chgQ(delta) {
   const oe = document.getElementById('order-summary'); if (oe) oe.innerHTML = buildOrder();
 }
 let _paystackPK = '', _paidTicketsLive = false;
-Api.get('/config').then(d => { _paystackPK = d.paystackPublicKey || ''; _paidTicketsLive = !!d.paidTicketsLive; }).catch(() => {});
+let _paystackP = null;
+function _loadPaystack() {
+  if (window.PaystackPop) return Promise.resolve();
+  if (!_paystackP) _paystackP = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://js.paystack.co/v1/inline.js'; s.async = true;
+    s.onload = res;
+    s.onerror = () => { _paystackP = null; rej(new Error('Paystack failed to load')); };
+    document.head.appendChild(s);
+  });
+  return _paystackP;
+}
+Api.get('/config').then(d => { _paystackPK = d.paystackPublicKey || ''; _paidTicketsLive = !!d.paidTicketsLive; if (_paidTicketsLive) _loadPaystack().catch(() => {}); }).catch(() => {});
 
 async function initPay(evId) {
   const name  = document.getElementById('buyer-name')?.value.trim();
@@ -3906,6 +3932,8 @@ async function initPay(evId) {
     if (!_paystackPK) return showToast('Payment system unavailable — try again shortly', 'err');
 
     showToast('Preparing checkout…');
+    try { await _loadPaystack(); }   // before /ticket/init, so a failed load leaves no pending booking
+    catch(e) { return showToast('Payment system unavailable — try again shortly', 'err'); }
     let initData;
     try {
       initData = await Api.post('/ticket/init', { event_id: evId, tier_id: selTier?.id || null, quantity: selQty, buyer_name: name, buyer_email: email }, { auth: 'optional' });
@@ -6158,7 +6186,7 @@ function showExitConfirm() {
   ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:24px';
   ov.innerHTML = `<div style="background:var(--surf2,#111827);border:1px solid var(--border2,rgba(255,255,255,.08));border-radius:24px;padding:32px 24px;width:100%;max-width:300px;text-align:center">
     <div style="font-size:2.2rem;margin-bottom:14px">🎵</div>
-    <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:1.05rem;color:var(--tx,#fff);margin-bottom:8px">Exit Pulsify?</div>
+    <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:1.05rem;color:var(--tx,#fff);margin-bottom:8px">Exit Pulsefy?</div>
     <div style="font-size:.8rem;color:var(--mu,#9ca3af);margin-bottom:28px">Are you sure you want to close the app?</div>
     <div style="display:flex;gap:12px">
       <button onclick="document.getElementById('exit-confirm-ov').remove()" style="flex:1;padding:13px;border-radius:50px;border:1px solid var(--border2,rgba(255,255,255,.12));background:var(--surf,#1e2535);color:var(--tx,#fff);font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700;cursor:pointer">Stay</button>
@@ -8372,7 +8400,6 @@ async function initSupabaseSession() {
       if (s3) s3.textContent = postCount || 0;
     } catch(_) {}
     renderProfile();
-    setTimeout(startOnboarding, 600);
     // checklist is triggered from the ME tab, not auto-shown
   } catch(e) { console.warn('initSupabaseSession:', e.message); }
 
@@ -8542,10 +8569,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // Map splash (2.3MB) loads lazily when the Map tab is first opened — not
   // prefetched on the landing page, where most visitors never open the map.
 
-  // First-run welcome tour — fires for every new visitor (incl. PWA, where
-  // localStorage is partitioned separately from the browser, and signed-out
-  // users that initSupabaseSession's early-return would otherwise skip).
-  setTimeout(startOnboarding, 900);
+  // First-run tour is offered by the home #tour-chip (_tourChipShow in loadFeed).
 
   // Strip the ?pwa=1 helper param without adding a history entry
   if (new URLSearchParams(location.search).get('pwa') === '1') {
@@ -9945,6 +9969,7 @@ const OB_STEPS = [
   { tab: 'me', target: '#prof-out .fmb, #tab-me .mm-sec', title: 'Me', body: 'Your profile, friends, squads and settings. Sign in to post photos, follow organisers and join squads.' },
 ];
 // ── PWA launch chooser ──
+window.addEventListener('appinstalled', () => { try { localStorage.setItem('p_pwa_installed', '1'); } catch (_) {} });
 function checkLaunchPref() {
   // Already inside the PWA — nothing to do
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
@@ -9952,6 +9977,7 @@ function checkLaunchPref() {
   const pref = localStorage.getItem('p_launch_pref');
   if (pref === 'browser') return; // user chose to stay in browser
   if (pref === 'app') { _doLaunchApp(); return; }
+  if (!localStorage.getItem('p_pwa_installed')) return; // no app installed here — nothing to open
   // No saved pref — show the chooser after a short delay
   setTimeout(() => {
     const ov = document.getElementById('launch-ov');
@@ -9977,6 +10003,10 @@ function continueInBrowser() {
     localStorage.setItem('p_launch_pref', 'browser');
   document.getElementById('launch-ov').style.display = 'none';
 }
+
+function _tourChipShow() { try { if (localStorage.getItem('p_onboarded')) return; } catch (_) { return; } if (document.getElementById('ob-ov')?.style.display === 'block') return; const c = document.getElementById('tour-chip'); if (c) c.hidden = false; }
+function _tourChipStart() { const c = document.getElementById('tour-chip'); if (c) c.hidden = true; startOnboarding(); }
+function _tourChipDismiss() { const c = document.getElementById('tour-chip'); if (c) c.hidden = true; try { localStorage.setItem('p_onboarded', '1'); } catch (_) {} }
 
 let _obIdx = 0, _obTimer = 0, _obLocWas = null;
 function startOnboarding() {
