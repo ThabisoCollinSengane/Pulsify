@@ -3776,7 +3776,6 @@ async function toggleEvLike(evId, btn) {
     btn.classList.toggle('act', liked);
     btn.querySelector('.ri').textContent = liked ? '❤️' : '🤍';
     const c = btn.querySelector('.rl'); if (c) c.textContent = fn(like_count);
-    if (liked) window.PulseMascot?.notify?.('like');
   } catch(e) { showToast(e.message || 'Could not like event'); }
 }
 
@@ -3787,7 +3786,6 @@ async function rsvpEv(evId, btn) {
     btn.classList.toggle('act', going);
     const c = btn.querySelector('.rl'); if (c) c.textContent = fn(attendance_count);
     showToast(going ? 'RSVP confirmed! See you there 🎉' : 'RSVP cancelled', going ? 'ok' : '');
-    if (going) window.PulseMascot?.notify?.('going');
   } catch(e) { showToast(e.message || 'Could not RSVP'); }
 }
 
@@ -6926,7 +6924,7 @@ async function toggleLike(btn, entityId, entityType = 'event') {
   const cntEl = btn.querySelector('span:last-child');
   const currentNum = parseInt(cntEl.textContent.replace('k','')) * (cntEl.textContent.includes('k') ? 1000 : 1);
   ico.textContent = liked ? '❤️' : '🤍';
-  if (liked) { ico.style.animation = 'none'; void ico.offsetWidth; ico.style.animation = 'likePop .4s ease'; window.PulseMascot?.notify?.('like'); }
+  if (liked) { ico.style.animation = 'none'; void ico.offsetWidth; ico.style.animation = 'likePop .4s ease'; }
   cntEl.textContent = fn(liked ? currentNum + 1 : Math.max(0, currentNum - 1));
 
   try {
@@ -6945,7 +6943,7 @@ async function toggleSave(type, id, btn) {
   const lsKey = type === 'ev' ? 'p_sev' : 'p_sbiz';
   const i = arr.indexOf(id);
   const adding = i === -1;
-  if (adding) { arr.push(id); showToast('🔖 Saved!'); window.PulseMascot?.notify?.('save'); } else { arr.splice(i, 1); showToast('Removed'); }
+  if (adding) { arr.push(id); showToast('🔖 Saved!'); } else { arr.splice(i, 1); showToast('Removed'); }
   localStorage.setItem(lsKey, JSON.stringify(arr));
   if (btn) btn.querySelector('.ri,.ai').textContent = arr.includes(id) ? '🔖' : '🏷';
   const sb = getSB(); if (!sb) return;
@@ -7023,7 +7021,7 @@ async function toggleFollow(targetId, btn) {
     } else {
       await sb.from('follows').insert({ follower_id: currentUser.id, following_id: targetId });
       _squadFollowing.add(targetId);
-      btn.className='vb cd'; btn.textContent='✓ Following'; showToast('🔥 Following!'); window.PulseMascot?.notify?.('follow');
+      btn.className='vb cd'; btn.textContent='✓ Following'; showToast('🔥 Following!');
     }
   } catch(e) { showToast('Error: '+e.message); console.error(e); }
   btn.disabled = false;
@@ -8458,27 +8456,6 @@ async function initSupabaseSession() {
   });
 }
 document.addEventListener('DOMContentLoaded', initSupabaseSession);
-
-/* ── Dot is not in the top bar (the ring-halo wordmark is). It pops in only at moments: a time-aware
-   hello once a day, and likes / saves / follows / RSVPs via PulseMascot.notify (mascot.js) ── */
-document.addEventListener('DOMContentLoaded', () => {
-  if (!window.PulseMascot?.celebrate) return;
-  const now = new Date(), h = now.getHours(), d = now.getDay(), today = now.toDateString();
-  try { if (localStorage.getItem('pf_dot_hi') === today) return; } catch(e) { return; }
-  const late = h < 5;
-  const line = late ? 'Still out? Get home safe 🌙'
-    : h < 12 ? 'Morning! Plan tonight early ☀️'
-    : h >= 17 && d === 5 ? 'Friday night plans? 🎶'
-    : h >= 17 && d === 6 ? 'Saturday vibes loading… 🔥'
-    : d === 0 ? 'Sunday chill? 🌿'
-    : h >= 17 ? 'Midweek link-up? 🥂'
-    : 'What’s the plan later? 🎶';
-  setTimeout(() => {
-    if (document.getElementById('ob-ov')?.style.display === 'block') return;   // first-run tour is open: say hello another day
-    try { localStorage.setItem('pf_dot_hi', today); } catch(e) {}
-    PulseMascot.celebrate(line);
-  }, 1500);
-});
 
 /* ══════════════════════════════════════════════════
    BOOT

@@ -357,11 +357,19 @@ postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server,
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
-### Dot, the mascot (`apps/landing-page/mascot.js`, 1 Dec 2026)
-Dot = the orange logo orb in shades, with flames and the purple Pulsefy ring. Flames + orb are 3 small images in `apps/landing-page/mascot/` (`dot-pink/gold/orb.webp`, 300x360, ~57 KB total, drawn on a 600x720 canvas); shades, brows, eyes, mouths and ring are inline SVG. All classes are `pd-*` / `pdot` (the page already has an 8px `.dot` style — never use `.dot`/`d-*` for Dot). Source stays ASCII-only (emoji as `\u` escapes).
-- API unchanged: `PulseMascot.mount(el,{size,mood,message,side})` (size = width px), `scan(root)` mounts `[data-pulse-mascot]`, `celebrate(msg)` (z 4500). Moods: idle / party (tongue out) / sleepy (shades down, eyes shut) / cheer (shades up, grin). Reactions: power / party / cheer / spin / burst. Used in empty/error states, post celebration, booking confirmation, empty profile posts, feeds/user-profile FAB. Never put it on map markers.
-- **3 Dec 2026 (owner): the top bar shows the ring-halo wordmark** (`/pulsefy-wordmark.webp`, `.logo-mark`, 56 px tall with negative margins so the halo spills over), and Dot is no longer in the bar. Dot pops in with `celebrate()` only at moments: a time-aware hello once a day (`pf_dot_hi`, skipped while the first-run tour is open), and `notify()` likes/saves/follows (max once a minute) and RSVPs. `ticket` is ignored (the confirmation shows Dot). The `buddy` code below stays in mascot.js, unused, so the header Dot can come back by restoring `<span id="hdr-dot">` and the `buddy()` call.
-- **Header Dot (before 3 Dec 2026)** — `PulseMascot.buddy(#hdr-dot)` replaces the orange dot next to PULSEFY (and the old hero greeting) and **stays there** (owner, 1 Dec 2026: it must not move on scroll). It says the time-aware hello and reacts to app moments via `PulseMascot.notify(kind)`: `like` / `save` / `follow` grow it in place with a face + wiggle + caption; `going` (RSVP) / `ticket` (showTicketConfirm) hop it out below the bar to celebrate, then back. If a sheet covers the top bar when a moment fires, it waits and plays when the sheet closes (bigger moment wins; small ones rate-limited to one per 1.2 s). Tap = next power-up in place; drag = throw (bounces off the screen edges, flies home). Fixed layer z 801–802: above the top bar / bottom nav (800), below every sheet (900+). Keeps the plain orange dot when the bar has < 8 px to spare (320 px phones). Reduced motion: no hops/throw.
+### The Pulsefy orb (`apps/landing-page/mascot.js`) — Dot retired 4 Dec 2026
+The owner retired Dot (the mascot in shades with flames and a ring: "too playful and distracting").
+Every place Dot was drawn now shows the **plain glossy orange orb** (`/mascot/dot-orb.webp`, cropped to the
+ball, 70% of the old `size`) with a slow soft glow; no face, moods, reactions, confetti or tap tricks.
+- Same API, so pages didn't change: `PulseMascot.mount(el,{size,message,side})`, `scan(root)` for
+  `[data-pulse-mascot]` (+ `data-size`, `data-msg`), `celebrate(msg)`. Moods and `.react()` are accepted and ignored.
+- `celebrate(msg)` is a small status pill (orb + text) for the person's own actions only: "Posted!",
+  "Mission complete!", "New place explored!". **No pop-ups** for likes, saves, follows or RSVPs, and no
+  daily hello (`notify()` and `pf_dot_hi` were removed).
+- `.pm` stays a `<button>`: the feeds / user-profile Pulse FAB (`#pulse-fab .pm`) sets `aria-expanded` on it.
+- Never put the orb on map markers. Source stays ASCII-only. Dot's code and the flame images
+  (`dot-pink/gold.webp`) are in git history before 4 Dec 2026 if it's ever wanted back.
+- 3 Dec 2026: the top bar shows the ring-halo wordmark (`/pulsefy-wordmark.webp`, `.logo-mark`).
 
 ### SEO pages (`lib/seo-pages.js`, served from `api/index.js`)
 The app is a client-rendered SPA, so Google only saw one page. Crawlable, server-rendered HTML now lives at `/durban`, `/durban/{events,nightlife,gqom,amapiano,shisanyama,this-weekend}`, `/e/:id` (event page, schema.org `Event`) and `/sitemap.xml`. `vercel.json` rewrites these to `/api` **before** the `/(.+)` catch-all, and `api/index.js` calls `seoPages()` for GET/HEAD. No new `api/*` file was added (12-function limit).
