@@ -401,8 +401,8 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .det img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ddb{position:absolute;top:7px;left:7px;background:rgba(0,0,0,.7);backdrop-filter:blur(5px);font-family:'Syne',sans-serif;font-size:.55rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border-radius:50px;color:var(--tx)}
 .deb{padding:9px 10px 12px}
-.den{font-family:'Syne',sans-serif;font-size:.77rem;font-weight:700;line-height:1.25;margin-bottom:3px}
-.dec{font-size:.67rem;color:var(--mu);margin-bottom:6px}
+.den{font-family:'Syne',sans-serif;font-size:.77rem;font-weight:700;line-height:1.25;margin-bottom:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
+.dec{font-size:.67rem;color:var(--mu);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .def{display:flex;justify-content:space-between;align-items:center}
 .dep{font-family:'Syne',sans-serif;font-weight:700;font-size:.76rem;color:var(--or)}.dep.fr{color:var(--li)}
 .deh{font-size:.65rem;color:var(--mu)}
@@ -3459,7 +3459,7 @@ async function openEv(evId) {
     }
 
     document.getElementById('ev-detail').innerHTML = `
-      <div class="dh"><img src="${x(iU(ev.image_url, 1200, 80))}" alt="${x(ev.name)}" onload="this.style.opacity=1" onerror="this.style.display='none'" style="opacity:0;transition:opacity .45s ease"/>
+      <div class="dh"${ev.image_url ? ` onclick="openBizLb(0,[{u:${jsStr(ev.image_url)},cap:''}])" style="cursor:zoom-in"` : ''}><img src="${x(iU(ev.image_url, 1200, 80))}" alt="${x(ev.name)}" onload="this.style.opacity=1" onerror="this.style.display='none'" style="opacity:0;transition:opacity .45s ease"/>
         <div class="dg"></div>
         <div class="dhb"><div class="dbg"${srcClrDet ? ` style="background:${srcClrDet}22;border-color:${srcClrDet}55;color:${srcClrDet}"` : ''}>${emo} ${srcMap[ev.source] || ev.source || 'Event'}</div>
           <div class="dtt">${x(ev.name)}</div>
@@ -3991,8 +3991,8 @@ function _bizShowGallery() {
   const g = document.getElementById('bp-gallery');
   pn.scrollTop += g.getBoundingClientRect().top - t.closest('.bztb').getBoundingClientRect().bottom;
 }
-function openBizLb(i) {
-  const ph = window._bizPhotos || [];
+function openBizLb(i, photos) {   // photos: optional [{u, cap}] (event poster); default = the business page's photos
+  const ph = photos || window._bizPhotos || [];
   if (!ph.length) return;
   let lb = document.getElementById('biz-lb');
   if (lb && lb.style.display === 'flex') return;   // already open — don't push a second history entry
@@ -4031,7 +4031,7 @@ function _bizLbCount() {
   const lb = document.getElementById('biz-lb'), s = lb && lb.querySelector('.bzlb-s');
   if (!s) return;
   const n = s.children.length;
-  lb.querySelector('.bzlb-ct').textContent = Math.min(n, Math.round(s.scrollLeft / (s.clientWidth || 1)) + 1) + ' / ' + n;
+  lb.querySelector('.bzlb-ct').textContent = n < 2 ? '' : Math.min(n, Math.round(s.scrollLeft / (s.clientWidth || 1)) + 1) + ' / ' + n;
 }
 
 async function openBiz(bizId) {
