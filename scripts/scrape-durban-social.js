@@ -38,7 +38,10 @@ const FOOD = /\bmenu\b|kota|bunny ?chow|shisa ?nyama|shisanyama|braai|\bgrill|bu
 // Food bloggers / reviewers / influencers: worth knowing, but they're not the place itself.
 const CREATOR = /\bugc\b|collab|creator|influencer|blogger|\bblog|\breviews?\b|lifestyle|foodie|food ?finder|explorer|journo|presenter/i;
 // The account is itself a place people go to (its name says so): a venue lead, even when it posts events.
-const VENUE = /lounge|\bbar\b|\bpub\b|tavern|\bclub\b|nightclub|rooftop|\bvenue\b|shisa ?nyama|shisanyama|chesa ?nyama|\btshisa|beer ?garden|\bsocial\b|taphouse|tap ?room|brewery|\bcellar\b|\binn\b|hotel|bistro/i;
+// A promoter brand ("Gqom Club Nights", "XYZ Events") is not a venue, even with a venue word in it.
+const VENUE = /lounge|\bbar\b|\bpub\b|tavern|\bclub\b|nightclub|rooftop|\bvenue\b|shisa ?nyama|shisanyama|chesa ?nyama|\btshisa|beer ?garden|taphouse|tap ?room|brewery|\bcellar\b|\binn\b|hotel|bistro/i;
+const PROMO = /events?\b|entertainment|\bent\b|productions?|promotions?|promoters?|presents|\bnights\b|\bsessions\b|\bfest/i;
+const isVenue = a => { const n = `${a.name} ${a.handle}`.replace(/[_.]/g, ' '); return VENUE.test(n) && !PROMO.test(n); };
 const VISIT = /\b(visited|tried|went to|hosted (us|me)|new fav|spot you need|my girls)\b/i;
 const ORG = /promoter|organi[sz]er|organi[sz]ing|\bevents?\b|entertainment|productions?|presents|bookings?|tickets?|line[- ]?up|hosted by|early ?bird|pre-?sale|general access|\bvip\b|dress ?code|\bdj\b|festival|launch party|day party|all white/gi;
 const EVENT_WORDS = /tickets?|entry|line[- ]?up|venue|doors open|rsvp|early ?bird|general access|\bvip\b|dress ?code|this (fri|sat|sun)|tonight|save the date|presents|\bR\s?\d{2,4}\b/i;
@@ -158,7 +161,7 @@ function leadsFrom(posts) {
     else if (org >= 3 || (ev && org >= 2)) category = 'event_organizer';
     else if (ev) category = 'event';
     if (!category) continue;
-    if ((category === 'event_organizer' || category === 'event') && VENUE.test(`${a.name} ${a.handle}`)) category = 'venue';
+    if ((category === 'event_organizer' || category === 'event') && isVenue(a)) category = 'venue';
     // A review of someone else's place is a creator lead, not a food place.
     if ((category === 'food' || !ev) && (CREATOR.test(`${a.name} ${a.handle} ${a.bio}`) ||
         (category === 'food' && list.every(p => VISIT.test(p.caption))))) category = 'creator';
