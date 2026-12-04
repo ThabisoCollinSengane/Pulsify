@@ -5,6 +5,7 @@
 //   event_organizer — accounts that promote / organise events
 //   food            — food places posting menus, specials and dishes
 //   event           — anyone who posted an upcoming event (with its date)
+//   venue           — lounges, bars, clubs and other places (by name) that post events
 // Only public post data is kept: the handle, the post link, the caption and any contact details the
 // account published. Nothing is put on the site; leads are approached first (POPIA: ask once).
 // Requires: APIFY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_KEY.
@@ -24,11 +25,20 @@ const IG_TAGS = ['durbanevents', 'durbanparty', 'durbannightlife', 'kznevents', 
 const IG_PER_TAG = 17;
 const TT_TAGS = ['durbanevents', 'durbanparty', 'durbannightlife', 'durbanamapiano', 'durbanshisanyama', 'durbanfood', 'durbaneats', 'kznevents'];
 const TT_PER_TAG = 18;
+// SCAN=instagram (manual run): Instagram only, with venue and event tags the weekly scan doesn't use,
+// so it finds new accounts. ~360 posts, about $0.95.
+const SCAN = process.env.SCAN === 'instagram' ? 'instagram' : 'weekly';
+const IG_TAGS_MORE = ['durbanlounge', 'durbanclubs', 'durbanbars', 'durbannights', 'durbanvibes', 'durbanweekend',
+  'thingstodoindurban', 'umhlangarocks', 'ballitoevents', 'durbanpromoters', 'durbangqom', 'kznparty', 'durbanrooftop',
+  'durbancbd', 'durbanevent'];
+const IG_PER_TAG_MORE = 24;
 
 const DURBAN = /durban|\bdbn\b|kzn|kwazulu|umhlanga|umlazi|kwamashu|pinetown|ballito|amanzimtoti|westville|chatsworth|phoenix|morningside|florida ?road|berea|glenwood|ushaka|inanda|ntuzuma|clermont|hillcrest|durbs/i;
 const FOOD = /\bmenu\b|kota|bunny ?chow|shisa ?nyama|shisanyama|braai|\bgrill|burger|wings|platter|combo|pizza|kitchen|eatery|restaurant|\bcaf[eé]\b|takeaway|take-away|delivery|order now|brunch|breakfast|lunch special|dinner|curry|biryani|seafood|steak|chesa ?nyama|dessert|bakery|food truck|mr ?d|uber ?eats/gi;
 // Food bloggers / reviewers / influencers: worth knowing, but they're not the place itself.
 const CREATOR = /\bugc\b|collab|creator|influencer|blogger|\bblog|\breviews?\b|lifestyle|foodie|food ?finder|explorer|journo|presenter/i;
+// The account is itself a place people go to (its name says so): a venue lead, even when it posts events.
+const VENUE = /lounge|\bbar\b|\bpub\b|tavern|\bclub\b|nightclub|rooftop|\bvenue\b|shisa ?nyama|shisanyama|chesa ?nyama|\btshisa|beer ?garden|\bsocial\b|taphouse|tap ?room|brewery|\bcellar\b|\binn\b|hotel|bistro/i;
 const VISIT = /\b(visited|tried|went to|hosted (us|me)|new fav|spot you need|my girls)\b/i;
 const ORG = /promoter|organi[sz]er|organi[sz]ing|\bevents?\b|entertainment|productions?|presents|bookings?|tickets?|line[- ]?up|hosted by|early ?bird|pre-?sale|general access|\bvip\b|dress ?code|\bdj\b|festival|launch party|day party|all white/gi;
 const EVENT_WORDS = /tickets?|entry|line[- ]?up|venue|doors open|rsvp|early ?bird|general access|\bvip\b|dress ?code|this (fri|sat|sun)|tonight|save the date|presents|\bR\s?\d{2,4}\b/i;
@@ -148,6 +158,7 @@ function leadsFrom(posts) {
     else if (org >= 3 || (ev && org >= 2)) category = 'event_organizer';
     else if (ev) category = 'event';
     if (!category) continue;
+    if ((category === 'event_organizer' || category === 'event') && VENUE.test(`${a.name} ${a.handle}`)) category = 'venue';
     // A review of someone else's place is a creator lead, not a food place.
     if ((category === 'food' || !ev) && (CREATOR.test(`${a.name} ${a.handle} ${a.bio}`) ||
         (category === 'food' && list.every(p => VISIT.test(p.caption))))) category = 'creator';
@@ -200,9 +211,13 @@ async function save(leads) {
 if (require.main !== module) { module.exports = { eventDate, leadsFrom }; return; }
 
 (async () => {
+  const more = SCAN === 'instagram';
+  console.log(`scan: ${SCAN}`);
   const [ig, tt] = await Promise.all([
-    run('Instagram', 'apify~instagram-hashtag-scraper', { hashtags: IG_TAGS, resultsType: 'posts', resultsLimit: IG_PER_TAG }),
-    run('TikTok', 'clockworks~tiktok-scraper', { hashtags: TT_TAGS, resultsPerPage: TT_PER_TAG, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadAvatars: false }),
+    run('Instagram', 'apify~instagram-hashtag-scraper', more
+      ? { hashtags: IG_TAGS_MORE, resultsType: 'posts', resultsLimit: IG_PER_TAG_MORE }
+      : { hashtags: IG_TAGS, resultsType: 'posts', resultsLimit: IG_PER_TAG }),
+    more ? [] : run('TikTok', 'clockworks~tiktok-scraper', { hashtags: TT_TAGS, resultsPerPage: TT_PER_TAG, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadAvatars: false }),
   ]);
   const posts = [...ig.map(igPost), ...tt.map(ttPost)].filter(Boolean);
   const leads = leadsFrom(posts);
