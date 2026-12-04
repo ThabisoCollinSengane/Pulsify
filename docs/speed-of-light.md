@@ -17,7 +17,7 @@ Rules:
 
 | # | Journey | Speed of light | Status |
 | --- | --- | --- | --- |
-| 1 | A fan wants something to do tonight | Open the site and see tonight's events near you within ~2 s on slow 4G, with 0 taps | **In progress**: 3 taps + 5.3 s → 0 taps + 3.6 s (4 Dec 2026); G8/G9 shipped, G10/G11 open |
+| 1 | A fan wants something to do tonight | Open the site and see tonight's events near you within ~2 s on slow 4G, with 0 taps | **In progress**: 3 taps + 5.3 s → 0 taps + 3.6 s (4 Dec 2026); G8/G9/G11 and Discover shipped, G10 open |
 | 2 | An organiser lists an event | Paste a Quicket link or a poster photo; live in about a minute | Not started |
 | 3 | A business takes over its listing | WhatsApp/SMS code proves it's them; listing is theirs in minutes | Not started |
 | 4 | A lead becomes a business on Pulsefy | One message with a link that opens their listing, filled in, ready to claim | Not started |
@@ -149,7 +149,30 @@ point. **Score: 0 taps and 3.6 s to tonight's events, vs the ideal of 0 taps and
 Not done: keeping the last Quicket list on the phone for an instant repeat visit (more moving parts
 in the feed code; decide after the next measurement).
 
+---
+
+## 4 Dec 2026: G11 photos re-saved (owner's OK) and the Discover tab
+
+**G11.** 75 stored photos over 400 KB (community posts, uploads, profile pictures) were re-saved at most
+1600 px on the long side, JPEG quality 80 (PNGs with see-through parts stay PNG), at the same address, so
+every post still shows its photo. Phone photos stored sideways are turned upright first. Those three
+folders went from about 106 MB to 24 MB; a typical 2.7 MB photo is now about 0.35 MB. The originals are
+kept in a private `g11-originals` folder in Supabase storage (100 MB; delete once nobody misses
+anything). One 2.8 MB photo was too big for the free plan's function memory and is unchanged. Verification
+documents were not touched. Done with a one-off Supabase function, locked by a token and switched off after.
+
+**Discover tab.** It waited for all three requests (places, Pulsefy events, the Quicket list) before showing
+anything, with a blank screen meanwhile, and fetched everything again on every visit.
+
+| Change | Effect (local test, Quicket answer delayed 4 s) |
+| --- | --- |
+| Places and Pulsefy events show as soon as they arrive; Quicket cards are added when they come | Content after ~1.1 s instead of after the slowest request |
+| Grey placeholder cards while loading | Something on screen at once (0.15 s) |
+| Quicket answers kept 5 min per search; no reload when reopening within 60 s with the same filters | Reopening Discover: 0 new requests |
+| "Couldn't load. Tap to retry" instead of a blank tab when loading fails | |
+| Squad deals load alongside, not after; Tonight badge uses the SA date | |
+
 ### Next
 
-1. Re-measure after G8/G9 go live.
-2. G11 (owner's decision), then G10 (event count includes Quicket).
+1. Re-measure journey 1 and Discover live (the speed-of-light script; add a Discover timing).
+2. G10 (event count includes Quicket).
