@@ -4,6 +4,7 @@
    Same API as Dot, so pages keep their calls:
    PulseMascot.mount(el, {size, message, side}) -> {el, btn, say, setMood, react}
      size = the width Dot used (the orb is 70% of it); moods and reactions are accepted and ignored.
+     The orb is decorative; with data-interactive on el (the Pulse menu FAB) it is a menu button.
    PulseMascot.scan(root)      mounts [data-pulse-mascot] (+ data-size, data-msg, data-side)
    PulseMascot.celebrate(msg)  a short status pill with the orb, for the person's own actions
                                (posted, mission complete). No pop-ups for likes, saves, follows or RSVPs.
@@ -57,7 +58,9 @@
     el.textContent = '';
     var w = document.createElement('span');
     w.className = 'pm-w pm-' + (o.side || ds.side || 'top');
-    w.innerHTML = '<span class="pm-say" hidden></span><button type="button" class="pm" aria-label="Pulsefy"><span class="pm-glow"></span></button>';
+    w.innerHTML = '<span class="pm-say" hidden></span>' + ('interactive' in ds
+      ? '<button type="button" class="pm" aria-label="Pulse menu" aria-haspopup="true" aria-expanded="false" style="cursor:pointer">'
+      : '<span class="pm" aria-hidden="true">') + '<span class="pm-glow"></span></' + ('interactive' in ds ? 'button' : 'span') + '>';
     el.appendChild(w);
     var say = w.firstChild, btn = w.lastChild;
     btn.style.setProperty('--s', Math.round(size * 0.7) + 'px');

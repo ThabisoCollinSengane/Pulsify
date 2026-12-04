@@ -366,7 +366,8 @@ ball, 70% of the old `size`) with a slow soft glow; no face, moods, reactions, c
 - `celebrate(msg)` is a small status pill (orb + text) for the person's own actions only: "Posted!",
   "Mission complete!", "New place explored!". **No pop-ups** for likes, saves, follows or RSVPs, and no
   daily hello (`notify()` and `pf_dot_hi` were removed).
-- `.pm` stays a `<button>`: the feeds / user-profile Pulse FAB (`#pulse-fab .pm`) sets `aria-expanded` on it.
+- The orb is decorative (`<span class="pm" aria-hidden>`). Only a host with `data-interactive` (the feeds /
+  user-profile Pulse FAB) gets a `<button class="pm" aria-label="Pulse menu">`; `_pfToggle` sets `aria-expanded` on it.
 - Never put the orb on map markers. Source stays ASCII-only. Dot's code and the flame images
   (`dot-pink/gold.webp`) are in git history before 4 Dec 2026 if it's ever wanted back.
 - 3 Dec 2026: the top bar shows the ring-halo wordmark (`/pulsefy-wordmark.webp`, `.logo-mark`).
