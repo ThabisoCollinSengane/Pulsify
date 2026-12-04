@@ -515,6 +515,13 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 (Monday 05:00 UTC + manual run). It uses the existing **free** Apify account (hard cap $5/month,
 ~$1 a run): `apify~instagram-hashtag-scraper` (12 Durban event/food tags) and
 `clockworks~tiktok-scraper` (8 tags). Don't add date filters on the TikTok actor (charged extra).
+- **Manual Instagram scan** (4 Dec 2026): Actions → Scrape Leads → Run workflow → scan `instagram` runs
+  only Instagram with 15 other venue/event tags (`IG_TAGS_MORE`, ~360 posts, ~$0.95), so it finds accounts
+  the weekly scan doesn't. Apify cost: ~$0.49 per ~190 Instagram posts, ~$0.53 per ~150 TikTok videos.
+- `venue` category: an organiser/event account whose name says it's a place (lounge, bar, club, rooftop,
+  shisanyama, …, `VENUE`; not when the name also says events/productions/nights, `PROMO`). The leads page
+  shows it under Venues and offers the food spot / venue template. `NOT_FIT` drops property, jobs, car
+  sales, politics/news and timeshare accounts (a third of the 4 Dec scan was those; triaged by hand).
 - Posts are grouped per account; only Durban-matching ones are kept. Category: `food`
   (menu/food posts), `event_organizer` (posts events repeatedly), `event` (someone posted one
   upcoming event), `creator` (food bloggers/reviewers/influencers — bio words or "tried @place" posts; not the place itself). Others are dropped. `scraped_leads.post_url` / `event_date`

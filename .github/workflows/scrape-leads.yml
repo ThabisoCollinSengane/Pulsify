@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '0 5 * * 1'   # Every Monday 05:00 UTC (07:00 SAST)
   workflow_dispatch:        # Manual trigger from GitHub Actions tab
+    inputs:
+      scan:
+        description: 'weekly = the Monday scan (Instagram + TikTok); instagram = extra venue/event hashtags, Instagram only'
+        type: choice
+        options: [weekly, instagram]
+        default: weekly
 
 jobs:
   # Durban organisers, event posts and food places from Instagram + TikTok (Apify free plan,
@@ -25,6 +31,7 @@ jobs:
           APIFY_TOKEN:          ${{ secrets.APIFY_TOKEN }}
           SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SCAN:                 ${{ inputs.scan }}
         run: node scripts/scrape-durban-social.js
 
   # Google Places jobs only run once a GOOGLE_PLACES_API_KEY secret is added.
