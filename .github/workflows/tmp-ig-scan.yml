@@ -1,0 +1,20 @@
+name: TEMP Instagram leads scan
+on:
+  push:
+    branches: [claude/fix-event-organizer-feeds-ZCzRM]
+    paths: ['.github/workflows/tmp-ig-scan.yml']
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm ci
+      - env:
+          APIFY_TOKEN:          ${{ secrets.APIFY_TOKEN }}
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SCAN: instagram
+        run: node scripts/scrape-durban-social.js
