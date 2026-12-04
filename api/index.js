@@ -747,7 +747,7 @@ module.exports = async (req, res) => {
         const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
         const { count } = await sb().from('posts').select('id', { count: 'exact', head: true })
           .eq('user_id', user.id).gte('created_at', monthStart.toISOString());
-        if (count >= 5) return res.status(403).json({ error: 'POST_LIMIT_REACHED', limit: 5, used: count, message: "You've used all 5 free posts this month. Upgrade to Premium for unlimited posts." });
+        if (count >= 5) return res.status(403).json({ error: 'POST_LIMIT_REACHED', limit: 5, used: count, message: "You've used all 5 free posts this month. You can post again next month." });
       }
 
       // Photo posts from regular users: must be at a listed venue / event right now
