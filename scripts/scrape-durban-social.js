@@ -42,6 +42,8 @@ const CREATOR = /\bugc\b|collab|creator|influencer|blogger|\bblog|\breviews?\b|l
 const VENUE = /lounge|\bbar\b|\bpub\b|tavern|\bclub\b|nightclub|rooftop|\bvenue\b|shisa ?nyama|shisanyama|chesa ?nyama|\btshisa|beer ?garden|taphouse|tap ?room|brewery|\bcellar\b|\binn\b|hotel|bistro/i;
 const PROMO = /events?\b|entertainment|\bent\b|productions?|promotions?|promoters?|presents|\bnights\b|\bsessions\b|\bfest/i;
 const isVenue = a => { const n = `${a.name} ${a.handle}`.replace(/[_.]/g, ' '); return VENUE.test(n) && !PROMO.test(n); };
+// Accounts that aren't going-out leads: property, jobs, car sales, politics/news, timeshares.
+const NOT_FIT = /real ?estate|property|apartment|bedroom|\bremax\b|\bhiring\b|job alert|vacanc|recruit|apply now|coalition|politic|\bmk party\b|protest|demonstrat|timeshare|toyota|hilux|dealership|car sales/i;
 const VISIT = /\b(visited|tried|went to|hosted (us|me)|new fav|spot you need|my girls)\b/i;
 const ORG = /promoter|organi[sz]er|organi[sz]ing|\bevents?\b|entertainment|productions?|presents|bookings?|tickets?|line[- ]?up|hosted by|early ?bird|pre-?sale|general access|\bvip\b|dress ?code|\bdj\b|festival|launch party|day party|all white/gi;
 const EVENT_WORDS = /tickets?|entry|line[- ]?up|venue|doors open|rsvp|early ?bird|general access|\bvip\b|dress ?code|this (fri|sat|sun)|tonight|save the date|presents|\bR\s?\d{2,4}\b/i;
@@ -149,6 +151,7 @@ function leadsFrom(posts) {
     const a = list[0], all = list.map(p => `${p.caption} ${p.tags} ${p.place}`).join(' \n ');
     const text = `${a.name} ${a.handle} ${a.bio} ${all}`;
     if (!DURBAN.test(text)) continue;
+    if (NOT_FIT.test(`${a.name} ${a.handle}`) || list.every(p => NOT_FIT.test(p.caption))) continue;
     const food = count(FOOD, `${a.name} ${a.handle} ${a.bio} ${all}`), org = count(ORG, `${a.name} ${a.handle} ${a.bio} ${all}`);
     let ev = null, evPost = null;
     for (const p of list) {
