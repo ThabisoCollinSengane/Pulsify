@@ -1464,9 +1464,23 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
       const days = Math.min(90, Math.max(1, parseInt(q.days, 10) || 30));
-      const { data, error } = await sb().rpc('admin_visitor_stats', { p_days: days });
+      const [stats, recent] = await Promise.all([
+        sb().rpc('admin_visitor_stats', { p_days: days }),
+        sb().rpc('admin_recent_visitors', { p_limit: 50 }),
+      ]);
+      if (stats.error || recent.error) return res.status(400).json({ error: (stats.error || recent.error).message });
+      return res.status(200).json({ ...(stats.data || {}), recent: recent.data || [] });
+    }
+
+    /* ─── GET /admin/visitors/:visitor ── one visitor's steps, oldest first (db/page_views_details.sql) ── */
+    const visitorMatch = url.match(/^\/admin\/visitors\/([^/]+)$/);
+    if (visitorMatch && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      if (!/^[a-f0-9]{32}$/.test(visitorMatch[1])) return res.status(400).json({ error: 'Invalid visitor' });
+      const { data, error } = await sb().rpc('admin_visitor_journey', { p_visitor: visitorMatch[1] });
       if (error) return res.status(400).json({ error: error.message });
-      return res.status(200).json(data || {});
+      return res.status(200).json({ steps: data || [] });
     }
 
     /* ─── GET /admin/likes?limit=100 ── latest likes on events, posts and businesses (staff view) ── */

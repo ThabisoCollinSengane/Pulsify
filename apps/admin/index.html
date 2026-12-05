@@ -108,6 +108,16 @@ tr:hover td{background:rgba(255,255,255,.02)}
 .vis-row:last-child{border-bottom:none}
 .vis-k{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .vis-v{font-variant-numeric:tabular-nums;color:var(--tx);flex-shrink:0}
+.vr{border-bottom:1px solid var(--border)}
+.vr:last-child{border-bottom:none}
+.vr-h{display:block;width:100%;text-align:left;background:none;border:none;color:var(--mu2);font:inherit;font-size:.8rem;padding:10px 0;cursor:pointer;line-height:1.5}
+.vr-h b{color:var(--tx)}
+.vr-top{display:flex;justify-content:space-between;gap:10px}
+.vr-meta{font-size:.74rem;color:var(--mu);overflow-wrap:anywhere}
+.vr-steps{padding:0 0 10px 10px;border-left:2px solid var(--border2);margin:0 0 10px 4px}
+.vr-step{display:flex;gap:10px;font-size:.76rem;color:var(--mu2);padding:3px 0;line-height:1.45}
+.vr-step .lk-t{width:58px}
+.vr-step span:last-child{min-width:0;overflow-wrap:anywhere}
 .lk-chip.active{border-color:var(--or);color:var(--or)}
 .lk-row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);font-size:.82rem;color:var(--mu2);line-height:1.5}
 .lk-row b{color:var(--tx)}
@@ -904,6 +914,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <div class="stat"><div class="stat-n ok-n" id="vis-today-visitors">—</div><div class="stat-l">Today visitors</div></div>
       <div class="stat"><div class="stat-n" id="vis-total-views">—</div><div class="stat-l" id="vis-total-views-l">30-day views</div></div>
       <div class="stat"><div class="stat-n ok-n" id="vis-total-visitors">—</div><div class="stat-l" id="vis-total-visitors-l">30-day visitors</div></div>
+      <div class="stat"><div class="stat-n" id="vis-total-actions">—</div><div class="stat-l" id="vis-total-actions-l">30-day taps</div></div>
     </div>
     <div id="msg-visitors" class="msg"></div>
     <div id="visitors-body"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
@@ -2624,6 +2635,8 @@ async function loadVisitors() {
   document.getElementById('vis-total-visitors').textContent = _num(total.visitors);
   document.getElementById('vis-total-views-l').textContent = list.length + '-day views';
   document.getElementById('vis-total-visitors-l').textContent = list.length + '-day visitors';
+  document.getElementById('vis-total-actions').textContent = _num(total.actions);
+  document.getElementById('vis-total-actions-l').textContent = list.length + '-day taps';
   if (!total.views && !today.views) {
     body.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No visits counted yet. Counting started on 5 Dec 2026.</div>';
     return;
@@ -2645,8 +2658,69 @@ async function loadVisitors() {
     + '<div class="vis-card"><div class="vis-h">Top pages (views)</div>' + rows(d.top_pages || [], 'path', 'No pages yet') + '</div>'
     + '<div class="vis-card"><div class="vis-h">Where they came from (views)</div>' + rows(d.top_refs || [], 'ref', 'Direct / unknown') + '</div>'
     + '<div class="vis-card"><div class="vis-h">Phone vs computer (visitors)</div>' + dev + '</div>'
-    + '</div>';
+    + '<div class="vis-card"><div class="vis-h">Phones &amp; browsers (visitors)</div>' + _visRows(d.os || [], 'os', 'Not known yet')
+    + '<div style="height:10px"></div>' + _visRows(d.browsers || [], 'browser', '') + '</div>'
+    + '<div class="vis-card"><div class="vis-h">Where they are (visitors)</div>' + _visRows(d.areas || [], 'area', 'Not known yet') + '</div>'
+    + '</div>'
+    + '<div class="vis-card" style="margin-top:12px"><div class="vis-h">Recent visitors (tap one to see what they did)</div><div id="vis-recent">'
+    + ((d.recent || []).map(_visRow).join('') || '<div class="vis-row"><span class="vis-k">No visitors yet</span></div>')
+    + '</div></div>';
 }
+// Lists counted in visitors (OS, browser, area). Empty label '' = show nothing.
+function _visRows(items, key, empty) {
+  if (!items.length) return empty ? '<div class="vis-row"><span class="vis-k">' + esc(empty) + '</span></div>' : '';
+  return items.map(x => '<div class="vis-row"><span class="vis-k">' + esc(x[key]) + '</span><span class="vis-v">' + esc(_num(x.visitors)) + '</span></div>').join('');
+}
+function _visRow(v) {
+  const id = /^[a-f0-9]{32}$/.test(v.visitor || '') ? v.visitor : '';
+  const ico = v.device === 'phone' ? '📱' : v.device === 'desktop' ? '💻' : '❔';
+  const kit = [v.os, v.browser].filter(Boolean).join(' · ') || 'Device not known';
+  return '<div class="vr"><button class="vr-h" type="button" data-visitor="' + esc(id) + '" aria-expanded="false">'
+    + '<div class="vr-top"><span><b>Visitor ' + esc(id.slice(0, 4)) + '…</b> ' + ico + ' ' + esc(kit) + '</span>'
+    + '<span class="lk-t">' + esc(_ago(v.last_seen)) + '</span></div>'
+    + '<div class="vr-meta">' + esc([v.area || 'Area not known', 'came from ' + (v.ref || 'Direct'),
+        _num(v.views) + ' views · ' + _num(v.actions) + ' taps'].concat(v.screen ? ['screen ' + v.screen] : []).join(' · ')) + '</div>'
+    + '</button><div class="vr-steps" hidden></div></div>';
+}
+const _VIS_TABS = { home: 'Home', discover: 'Discover', map: 'Map', tickets: 'Tickets', me: 'Me' };
+function _visStep(s) {
+  const t = s.target_name || s.target || '';
+  switch (s.action) {
+    case null: case undefined: return 'Opened ' + (s.path === '/' ? 'Home' : s.path) + (s.ref ? ' (from ' + s.ref + ')' : '');
+    case 'tab': return 'Switched to ' + (_VIS_TABS[s.target] || s.target || 'a tab');
+    case 'open_event': return 'Opened event ' + t;
+    case 'open_place': return 'Opened place ' + t;
+    case 'search': return 'Searched';
+    case 'lumi': return 'Opened Lumi' + (s.target && s.target !== 'discovery' ? ' about ' + t : '');
+    case 'share': return 'Shared';
+    case 'signup_click': return 'Clicked Sign up' + (s.target && s.target !== 'fan' ? ' (' + s.target + ')' : '');
+    default: return s.action;
+  }
+}
+document.addEventListener('click', async e => {
+  const btn = e.target.closest && e.target.closest('#vis-recent .vr-h');
+  if (!btn) return;
+  const box = btn.nextElementSibling;
+  const open = btn.getAttribute('aria-expanded') === 'true';
+  btn.setAttribute('aria-expanded', String(!open));
+  box.hidden = open;
+  if (open || box.dataset.loaded) return;
+  box.innerHTML = '<div class="vr-step">Loading…</div>';
+  try {
+    const r = await fetch('/api/admin/visitors/' + encodeURIComponent(btn.dataset.visitor), { headers: { Authorization: 'Bearer ' + adminToken } });
+    const d = await safeJson(r);
+    if (!r.ok) { box.innerHTML = '<div class="vr-step">' + esc(d.error || 'Could not load') + '</div>'; return; }
+    box.dataset.loaded = '1';
+    let day = '';
+    box.innerHTML = (d.steps || []).map(s => {
+      const at = new Date(s.at), dl = at.toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' });
+      let head = '';
+      if (dl !== day) { day = dl; head = '<div class="vr-step"><b>' + esc(dl) + '</b></div>'; }
+      return head + '<div class="vr-step"><span class="lk-t">' + esc(at.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' }))
+        + '</span><span>' + esc(_visStep(s)) + '</span></div>';
+    }).join('') || '<div class="vr-step">No steps</div>';
+  } catch (err) { box.innerHTML = '<div class="vr-step">' + esc('Network error: ' + err.message) + '</div>'; }
+});
 
 /* ── Likes (GET /api/admin/likes) ── */
 let _likes = [], _likesFilter = 'all';

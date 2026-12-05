@@ -2033,6 +2033,7 @@ let _mapOpenCity = null; // city the map was last opened on (re-fly only when th
 function showTab(name, _noPush) {
   sessionStorage.setItem('p_last_tab', name);
   prevTab = curTab; curTab = name;
+  if (name !== prevTab) try { pfTrack('tab', name); } catch (_) {}   // admin Visitors (anonymous)
   if (name !== 'map' && _exploreOn) toggleExplore(false);   // stop the fog redraws off the map tab
   document.querySelectorAll('.panel').forEach(p => { p.classList.remove('active'); p.style.display = ''; });
   document.querySelectorAll('.bb').forEach(b => { const on = b.dataset.tab === name; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -3066,6 +3067,7 @@ function handleSearch(val) {
     if (_searchQ) { _searchQ = ''; _searchGen++; loadFeed(true); }
     return;
   }
+  if (!_searchQ) try { pfTrack('search'); } catch (_) {}   // once per search, never the words typed
   _searchQ = q;
   const gen = ++_searchGen;
   const words = _fold(q).split(/\s+/).filter(Boolean);
@@ -3378,6 +3380,7 @@ function seeAllTonight() {
 ══════════════════════════════════════════════════ */
 async function openEv(evId) {
   activeEvId = evId;
+  try { pfTrack('open_event', evId); } catch (_) {}
   document.getElementById('ev-detail').innerHTML = `<div style="padding:120px 24px;text-align:center"><div class="skel" style="height:290px;border-radius:0;margin:-24px -24px 20px"></div><div class="skel" style="height:13px;width:70%;margin:0 auto 10px"></div><div class="skel" style="height:11px;width:50%;margin:0 auto"></div></div>`;
   showDetailTab('event-detail');
 
@@ -3527,6 +3530,7 @@ let _lumiConvId = null;
 let _lumiKey = null; // which conversation is loaded: an event id or 'discovery'
 function openLumiChat(evId, evName) {
   const key = evId || 'discovery';
+  try { pfTrack('lumi', key); } catch (_) {}
   if (key !== _lumiKey) {
     // Switching conversations (discovery <-> an event): load that context's own history
     _lumiKey = key; _lumiMsgs = []; _lumiConvId = null;
@@ -4038,6 +4042,7 @@ function _bizLbCount() {
 
 async function openBiz(bizId) {
   window._currentBizId = bizId;
+  try { pfTrack('open_place', bizId); } catch (_) {}
   document.getElementById('biz-detail').innerHTML = `<div class="bzhero skel" style="border-radius:0"></div><div style="padding:16px"><div class="skel" style="height:62px;border-radius:14px;margin-bottom:12px"></div><div class="skel" style="height:120px;border-radius:14px"></div></div>`;
   showDetailTab('biz-detail');
 
@@ -6678,7 +6683,7 @@ async function toggleSave(type, id, btn) {
     await sb.from('saved_items').delete().eq('user_id', session.user.id).eq('entity_type', type).eq('entity_id', id);
   }
 }
-function shareIt(name) { if (navigator.share) navigator.share({ title: name, text: 'Check out ' + name + ' on Pulsefy!', url: location.href }); else { navigator.clipboard?.writeText(location.href); showToast('🔗 Link copied!'); } }
+function shareIt(name) { try { pfTrack('share'); } catch (_) {} if (navigator.share) navigator.share({ title: name, text: 'Check out ' + name + ' on Pulsefy!', url: location.href }); else { navigator.clipboard?.writeText(location.href); showToast('🔗 Link copied!'); } }
 
 
 /* ── Friend search & follow ── */
@@ -9961,16 +9966,24 @@ function clDismiss(uid) {
 #legal-body a{color:var(--or)}
 </style>
 <script>
-// Count this page view for the admin Visitors tab: random device id, not linked to the account (/privacy section 10).
-(function(){try{
+// Count this page view, and in-app steps via pfTrack(action, target), for the admin Visitors tab: random
+// device id, not linked to the account (/privacy section 10). Targets are ids/tab names, never typed text.
+function pfTrack(a,t){try{
   if(navigator.doNotTrack==='1'||!navigator.sendBeacon)return;
   var v=null;try{v=localStorage.getItem('pf_vid')}catch(e){}
   if(!/^[a-f0-9]{32}$/.test(v||'')){
     v=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(x){return(x<16?'0':'')+x.toString(16)}).join('');
     try{localStorage.setItem('pf_vid',v)}catch(e){}
   }
-  navigator.sendBeacon('/api/track',new Blob([JSON.stringify({v:v,p:location.pathname,r:document.referrer})],{type:'text/plain'}));
-}catch(e){}})();
+  var b=a?{v:v,p:location.pathname,a:a,t:t==null?undefined:String(t).slice(0,80)}:{v:v,p:location.pathname,r:document.referrer,s:innerWidth+'x'+innerHeight};
+  navigator.sendBeacon('/api/track',new Blob([JSON.stringify(b)],{type:'text/plain'}));
+}catch(e){}}
+pfTrack();
+// "Sign up" / "Create account" links anywhere on the page
+document.addEventListener('click',function(e){try{
+  var l=e.target.closest&&e.target.closest('a[href^="/create-account"],a[href^="https://pulsefy.co.za/create-account"]');
+  if(l)pfTrack('signup_click',new URL(l.href).searchParams.get('type')||'fan');
+}catch(_){}},true);
 </script>
 </body>
 </html>

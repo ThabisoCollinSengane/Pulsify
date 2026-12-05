@@ -425,13 +425,49 @@ async function fetchQuicketEvents(citiesToFetch, genre = 'all') {
   return events;
 }
 
-// Page-view counting for the admin Visitors tab (db/page_views.sql). Returns the row to insert, or
-// null to drop it. Random per-device id only; no IP, no account. Bots and unknown pages are dropped.
+// Page-view counting for the admin Visitors tab (db/page_views.sql, db/page_views_details.sql). Returns the
+// row to insert, or null to drop it. Random per-device id only; no IP, no account, no raw user agent (only
+// the OS/browser name read from it). Bots and unknown pages are dropped. Rows with `action` are in-app steps.
 const TRACK_BOT = /bot|crawl|spider|headless|lighthouse|preview|facebookexternalhit|slurp|whatsapp|python|curl|wget/i;
 const TRACK_PAGES = /^\/(signin|create-account|privacy|terms|durban(\/[a-z-]{1,30})?)?$/;
+// Browsing only. Likes, RSVPs, saves and follows are not recorded: the Likes tab names who did them,
+// so their times could tie an anonymous visitor to an account.
+const TRACK_ACTIONS = ['tab', 'open_event', 'open_place', 'search', 'lumi', 'share', 'signup_click'];
+function trackOs(ua) {
+  if (/HarmonyOS|OpenHarmony/.test(ua)) return 'HarmonyOS';
+  if (/Android/.test(ua)) return 'Android';
+  if (/iPhone|iPad|iPod/.test(ua)) return 'iOS';
+  if (/CrOS/.test(ua)) return 'ChromeOS';
+  if (/Windows/.test(ua)) return 'Windows';
+  if (/Macintosh|Mac OS X/.test(ua)) return 'macOS';
+  if (/Linux/.test(ua)) return 'Linux';
+  return 'Other';
+}
+function trackBrowser(ua, os) {
+  if (/HuaweiBrowser/.test(ua)) return 'Huawei';
+  if (/SamsungBrowser/.test(ua)) return 'Samsung';
+  if (/Edg(e|A|iOS)?\//.test(ua)) return 'Edge';
+  if (/OPR\/|Opera/.test(ua)) return 'Opera';
+  if (/Firefox\/|FxiOS\//.test(ua)) return 'Firefox';
+  if (/Chrome\/|CriOS\//.test(ua)) return 'Chrome';
+  if (/Safari\//.test(ua) && (os === 'iOS' || os === 'macOS')) return 'Safari';
+  return 'Other';
+}
+// "Durban, KZN, ZA" from Vercel's geo headers (the city is URL-encoded). Letters, spaces and , . - only.
+function trackArea(h) {
+  const part = v => {
+    let s = String(v || '');
+    try { s = decodeURIComponent(s); } catch { /* keep as sent */ }
+    return s.replace(/[^\p{L}\s.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  };
+  const area = [h['x-vercel-ip-city'], h['x-vercel-ip-country-region'], h['x-vercel-ip-country']]
+    .map(part).filter(Boolean).join(', ').slice(0, 60).trim();
+  return area || null;
+}
 function trackRow(req) {
   const ua = String(req.headers['user-agent'] || '');
   if (!ua || TRACK_BOT.test(ua)) return null;
+  if (req.headers.dnt === '1') return null; // Do Not Track, also for callers without our snippet
   let b;
   try { b = req.body; } catch { return null; } // Vercel throws on invalid JSON
   if (Buffer.isBuffer(b)) b = b.toString('utf8');
@@ -451,7 +487,17 @@ function trackRow(req) {
     ref = ref ? ref.slice(0, 80) : null;
   }
   const device = /Mobi|Android|iPhone|iPad/i.test(ua) ? 'phone' : 'desktop';
-  return { visitor, path, ref, device };
+  const os = trackOs(ua);
+  const row = { visitor, path, ref, device, os, browser: trackBrowser(ua, os), area: trackArea(req.headers || {}) };
+  if (typeof b.s === 'string' && /^\d{3,4}x\d{3,4}$/.test(b.s)) row.screen = b.s;
+  if (b.a != null) {
+    if (!TRACK_ACTIONS.includes(b.a)) return null;
+    row.action = b.a;
+    // Searches never keep the words typed; other targets are ids/tab names only.
+    row.target = b.a === 'search' ? 'search'
+      : (typeof b.t === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(b.t) ? b.t : null);
+  }
+  return row;
 }
 
 module.exports = async (req, res) => {
@@ -461,7 +507,7 @@ module.exports = async (req, res) => {
   /* ─── POST /track ── page-view beacon (public). Always 204; own rate bucket, not the API's. ─── */
   if (req.method === 'POST' && (req.url || '').split('?')[0].replace(/^\/api/, '') === '/track') {
     try {
-      const row = rateLimit(req, { key: 'track', limit: 30, windowMs: 60000 }).ok ? trackRow(req) : null;
+      const row = rateLimit(req, { key: 'track', limit: 60, windowMs: 60000 }).ok ? trackRow(req) : null;
       // An event page only counts if the event is real (stops made-up /e/ paths filling Top pages)
       const evId = row && row.path.startsWith('/e/') ? decodeURIComponent(row.path.slice(3)) : null;
       if (evId) row.path = '/e/' + evId; // one Top-pages entry per event, however the link was encoded
