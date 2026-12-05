@@ -371,6 +371,22 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   the private `g11-originals` bucket (delete when no longer needed). New uploads are compressed in the browser.
 - **Organiser posters given with their OK** can live in `apps/landing-page/posters/` (served at `/posters/…`).
 
+### Post with Lumi (5 Dec 2026) — organisers draft events from a poster, Quicket link or text
+- Organiser dashboard "✨ Post with Lumi" card → `POST /events/draft` (api/events/index.js; organiser or admin, 6/min,
+  **30 a day per user** counted in `lumi_draft_log`, `db/lumi_draft_log.sql`). Poster → Groq vision model (`groqVision`,
+  lib/groq.js: `GROQ_VISION_MODEL` env or the first available of qwen3.6-27b / llama-4 maverick / scout, max 2 tries);
+  text → `groqJson`; Quicket link → `quicket_cache` (one tier from price_min, never Quicket's image, never fetch
+  quicket.co.za). Instagram/TikTok/Facebook link with nothing else → 422 "share the poster". Output goes through
+  `cleanDraft` (allow-listed keys, future dates ≤ 2 years, ORG_GENRES, stripped lineup, SAFE_URL) and only **fills the
+  form** (`fillEventForm`); nothing is published until the organiser taps publish. No coordinates from Lumi.
+- `POST /events` now saves `venue_address`, `lineup` (strings), `external_url` (SAFE_URL).
+- **Share to Pulsefy (Android, installed app only):** manifest `share_target` → `/organizer/share-target` (POST multipart);
+  `/sw.js` answers only that POST, stashes poster/text/url in Cache Storage `pf-share`, 303 → `/organizer?shared=1`.
+  The dashboard (`pickUpShare`) fills the Lumi card but **never starts Lumi by itself** (any site can POST to the share
+  address); stash ignored after 1 h, deleted on use and for non-organisers. iPhone: no share target for web apps.
+- Privacy policy lists Groq (Lumi + poster reading). `GET /siza/health` (admin) shows `vision_models`.
+- Admin accounts can use the organiser dashboard (owner's admin account posts events too).
+
 ### No payment provider, no checkout (4 Dec 2026)
 The owner has no payment provider yet: **nothing on any page may link Pulsefy to Paystack or any provider, or offer checkout.** Until the owner says otherwise:
 - Paid events show their ticket prices as **information only** + "Tickets are sold by the organiser" (+ the event's own Quicket/Ticketmaster/Eventbrite link). Free RSVP (`/ticket/purchase`, R0) stays. No buy buttons, cart, pickup checkout, order fees, Lumi "buy" flow or `?buy=1`.

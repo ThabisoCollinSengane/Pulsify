@@ -205,7 +205,7 @@ module.exports = async (req, res) => {
     if (url === '/events' && req.method === 'POST') {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
-      if (auth.profile.role !== 'organizer') return res.status(403).json({ error: 'Organizer role required' });
+      if (!['organizer', 'admin'].includes(auth.profile.role)) return res.status(403).json({ error: 'Organizer role required' }); // admins can post events too
 
       const v = validate(req, res, {
         name: { required: true },
@@ -289,7 +289,7 @@ module.exports = async (req, res) => {
     if (url === '/events/draft' && req.method === 'POST') {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
-      if (auth.profile.role !== 'organizer') return res.status(403).json({ error: 'Organizer role required' });
+      if (!['organizer', 'admin'].includes(auth.profile.role)) return res.status(403).json({ error: 'Organizer role required' }); // admins can post events too
       if (rateLimited(req, res, { limit: 6, windowMs: 60000, key: 'draft' })) return;
       const MAX_BODY = 3 * 1024 * 1024;
       const b = req.body || {};
@@ -303,7 +303,8 @@ module.exports = async (req, res) => {
       const link = typeof b.url === 'string' ? b.url.trim().slice(0, 300) : '';
       if (!image && !text && !link) return res.status(400).json({ error: 'empty', message: 'Add a poster, a link or a few words about the event.' });
 
-      const found = ((link || text).match(/https?:\/\/[^\s"'<>]+/i) || [])[0] || '';
+      const found = ((link + ' ' + text).match(/https?:\/\/[^\s"'<>]+/i) || [])[0] || '';
+      const textOnly = text.replace(/https?:\/\/[^\s"'<>]+/gi, '').trim(); // the description without links
       const today = saToday();
       const respond = (raw, source) => {
         const draft = cleanDraft(raw, today);
@@ -311,7 +312,7 @@ module.exports = async (req, res) => {
         return res.status(200).json({ draft, missing, source });
       };
 
-      if (found && isSocial(found) && !image)
+      if (found && isSocial(found) && !image && textOnly.length < 10) // only a social link, nothing Lumi can read
         return res.status(422).json({ error: 'social_link', message: "We can't read Instagram/TikTok/Facebook posts yet. Share or upload the poster image instead." });
       const qk = found && /(^|\.)quicket\.co\.za$/i.test(hostOf(found)) && found.match(/\/events\/(\d+)/);
       const qkUrl = qk ? `https://www.quicket.co.za/events/${qk[1]}/` : null;
@@ -333,13 +334,21 @@ module.exports = async (req, res) => {
 
       // A plain (non-social) ticket link the organiser gave is kept when Lumi finds none.
       const fallbackUrl = qkUrl || (found && !isSocial(found) ? cleanUrl(found) : null);
+      // Daily cap per organiser (each draft spends Groq quota; organiser sign-up is open).
+      const since = new Date(Date.now() - 86400000).toISOString();
+      const { count: used, error: capErr } = await sb().from('lumi_draft_log').select('user_id', { count: 'exact', head: true })
+        .eq('user_id', auth.user.id).gte('created_at', since);
+      if (capErr) console.error('[draft] cap:', capErr.message);
+      if ((used || 0) >= 30) return res.status(429).json({ error: 'daily_limit', message: "You've used Lumi 30 times today. Fill the form yourself, or try again tomorrow." });
+      const { error: logErr } = await sb().from('lumi_draft_log').insert({ user_id: auth.user.id });
+      if (logErr) console.error('[draft] log:', logErr.message);
       const prompt = DRAFT_PROMPT(today);
       const unavailable = () => res.status(503).json({ error: 'lumi_unavailable', message: "Lumi can't read posters right now. Type the details or paste a Quicket link." });
       let raw = null;
       try {
         if (image) {
           try { raw = await groqVision({ text: text ? 'Poster text from the organiser:\n' + text : 'Read this event poster.', image }, prompt); }
-          catch (e) { if (!text || !['NO_VISION_MODEL', 'NO_GROQ_KEY'].includes(e.code)) throw e; }
+          catch (e) { if (!text || e.code === 'NO_GROQ_KEY') throw e; } // poster unreadable: fall back to the typed text
         }
         if (!raw) raw = await groqJson(text, prompt);
       } catch (e) {

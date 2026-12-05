@@ -244,7 +244,7 @@ select.inp option{background:#1C1140}
     <div class="card" id="lumi-post">
       <div class="card-body">
         <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:.92rem;margin-bottom:4px">✨ Post with Lumi</div>
-        <div style="font-size:.74rem;color:var(--mu2);margin-bottom:10px;line-height:1.5">Add your poster, a Quicket link or a few lines. Lumi fills the form below; you check it and publish.</div>
+        <div style="font-size:.74rem;color:var(--mu2);margin-bottom:10px;line-height:1.5">Add your poster, a Quicket link or a few lines. Lumi fills the form below; you check it and publish. Lumi reads your poster with an AI service (Groq).</div>
         <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
           <button type="button" class="btn-sec" style="padding:8px 14px;font-size:.78rem;min-height:40px;flex-shrink:0" onclick="document.getElementById('lumi-img').click()">🖼 Poster</button>
           <span id="lumi-img-name" style="font-size:.72rem;color:var(--mu2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">No poster chosen</span>
@@ -1836,8 +1836,8 @@ async function init() {
   const { data: profile, error: profErr } = await sb.rpc('my_profile').single();
   currentProfile = profile || {};
 
-  // Only real organizer accounts (role read from the database, never from localStorage)
-  if (currentProfile.role !== 'organizer') {
+  // Only real organizer accounts, plus admins (role read from the database, never from localStorage)
+  if (!['organizer', 'admin'].includes(currentProfile.role)) {
     toast(await _takeShare() ? 'Sharing to Pulsefy is for organiser accounts.' : 'This dashboard is for organizers only', 'err');
     setTimeout(() => window.location.href = '/signin', 2000);
     return;
@@ -2120,7 +2120,7 @@ function fillEventForm(d, missing, file) {
       inputs[1].value = t.price != null ? t.price : '';
     });
   }
-  if (d.genre) { _evGenres.clear(); _evGenres.add(d.genre); renderEvGenreChips(); }
+  if (d.genre && d.genre !== 'other') { _evGenres.clear(); _evGenres.add(d.genre); renderEvGenreChips(); }
   if (Array.isArray(d.lineup) && d.lineup.length) document.getElementById('ev-lineup').value = d.lineup.join(', ');
   set('ev-desc', d.description);
   set('ev-url', d.external_url);
@@ -2169,7 +2169,9 @@ async function pickUpShare() {
   document.getElementById('lumi-url').value = s.url.slice(0, 300);
   const tab = document.querySelector('.tab[onclick*="pane-event"]');
   if (tab) switchTab(tab, 'pane-event');
-  lumiDraft();
+  // Never start Lumi by itself: any website can post to the share address, so the organiser decides.
+  setLumiStatus('Shared to Pulsefy. Check it above, then tap "Fill the form for me".');
+  document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
 }
 
 async function submitEvent() {
@@ -3748,7 +3750,7 @@ window.addEventListener('load', async () => {
       if (!session) return;
       // Only show Lumi to accounts this dashboard is for (the page shows a gate screen otherwise)
       const { data: prof } = await c.from('profiles').select('role').eq('id', session.user.id).single();
-      if (prof?.role !== 'organizer') return;
+      if (!['organizer', 'admin'].includes(prof?.role)) return;
       LumiPartner.init({
       role: 'organizer',
       userId: session.user.id,
