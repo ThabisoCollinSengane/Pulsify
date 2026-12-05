@@ -467,6 +467,7 @@ function trackArea(h) {
 function trackRow(req) {
   const ua = String(req.headers['user-agent'] || '');
   if (!ua || TRACK_BOT.test(ua)) return null;
+  if (req.headers.dnt === '1') return null; // Do Not Track, also for callers without our snippet
   let b;
   try { b = req.body; } catch { return null; } // Vercel throws on invalid JSON
   if (Buffer.isBuffer(b)) b = b.toString('utf8');
