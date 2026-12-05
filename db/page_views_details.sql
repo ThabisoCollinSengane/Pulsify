@@ -9,7 +9,7 @@ alter table public.page_views
   add column if not exists area text check (area is null or length(area) between 1 and 60),
   add column if not exists screen text check (screen is null or screen ~ '^[0-9]{3,4}x[0-9]{3,4}$'),
   add column if not exists action text check (action is null or action in
-    ('tab','open_event','open_place','search','lumi','rsvp','share','signup_click','like','save','follow','post')),
+    ('tab','open_event','open_place','search','lumi','share','signup_click')),
   add column if not exists target text check (target is null or target ~ '^[A-Za-z0-9_.:-]{1,80}$');
 create index if not exists page_views_visitor_at on public.page_views (visitor, created_at);
 
@@ -117,8 +117,8 @@ as $$
     from (select id, created_at, path, action, target, ref from page_views
            where visitor = p_visitor and p_visitor ~ '^[a-f0-9]{32}$'
            order by created_at desc, id desc limit 200) t
-    left join events e on t.action in ('open_event', 'lumi', 'rsvp', 'like', 'save') and e.id = t.target
-    left join businesses b on t.action in ('open_place', 'like', 'save') and b.id::text = t.target;
+    left join events e on t.action in ('open_event', 'lumi') and e.id = t.target
+    left join businesses b on t.action = 'open_place' and b.id::text = t.target;
 $$;
 revoke execute on function public.admin_visitor_journey(text) from public, anon, authenticated;
 grant execute on function public.admin_visitor_journey(text) to service_role;

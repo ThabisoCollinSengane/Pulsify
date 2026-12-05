@@ -430,7 +430,9 @@ async function fetchQuicketEvents(citiesToFetch, genre = 'all') {
 // the OS/browser name read from it). Bots and unknown pages are dropped. Rows with `action` are in-app steps.
 const TRACK_BOT = /bot|crawl|spider|headless|lighthouse|preview|facebookexternalhit|slurp|whatsapp|python|curl|wget/i;
 const TRACK_PAGES = /^\/(signin|create-account|privacy|terms|durban(\/[a-z-]{1,30})?)?$/;
-const TRACK_ACTIONS = ['tab', 'open_event', 'open_place', 'search', 'lumi', 'rsvp', 'share', 'signup_click', 'like', 'save', 'follow', 'post'];
+// Browsing only. Likes, RSVPs, saves and follows are not recorded: the Likes tab names who did them,
+// so their times could tie an anonymous visitor to an account.
+const TRACK_ACTIONS = ['tab', 'open_event', 'open_place', 'search', 'lumi', 'share', 'signup_click'];
 function trackOs(ua) {
   if (/HarmonyOS|OpenHarmony/.test(ua)) return 'HarmonyOS';
   if (/Android/.test(ua)) return 'Android';
