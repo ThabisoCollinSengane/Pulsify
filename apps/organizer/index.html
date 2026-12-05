@@ -47,6 +47,7 @@ body{overflow-x:clip}
 .card-body{padding:14px}
 .inp{width:100%;background:rgba(168,108,255,.08);border:1px solid var(--border);border-radius:12px;padding:12px 14px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.87rem;outline:none;margin-bottom:10px;transition:border-color .2s}
 .inp:focus{border-color:var(--or)}.inp::placeholder{color:var(--mu)}
+.lumi-miss{border-color:var(--pk)!important;box-shadow:0 0 0 1px var(--pk)}
 textarea.inp{resize:none;height:80px;line-height:1.5}
 select.inp{-webkit-appearance:none;appearance:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238575AE' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:34px}
 select.inp option{background:#1C1140}
@@ -240,6 +241,22 @@ select.inp option{background:#1C1140}
   </div>
 
   <div class="pane" id="pane-event">
+    <div class="card" id="lumi-post">
+      <div class="card-body">
+        <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:.92rem;margin-bottom:4px">✨ Post with Lumi</div>
+        <div style="font-size:.74rem;color:var(--mu2);margin-bottom:10px;line-height:1.5">Add your poster, a Quicket link or a few lines. Lumi fills the form below; you check it and publish.</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+          <button type="button" class="btn-sec" style="padding:8px 14px;font-size:.78rem;min-height:40px;flex-shrink:0" onclick="document.getElementById('lumi-img').click()">🖼 Poster</button>
+          <span id="lumi-img-name" style="font-size:.72rem;color:var(--mu2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">No poster chosen</span>
+        </div>
+        <input type="file" id="lumi-img" accept="image/*" style="display:none" onchange="onLumiImg(this)"/>
+        <input class="inp" id="lumi-url" type="url" inputmode="url" maxlength="300" placeholder="Quicket or ticket link (optional)"/>
+        <textarea class="inp" id="lumi-text" maxlength="2000" rows="3" placeholder="Or describe it: name, date, venue, lineup, prices"></textarea>
+        <button type="button" class="btn-primary" id="lumi-btn" onclick="lumiDraft()">Fill the form for me</button>
+        <div id="lumi-status" role="status" style="font-size:.74rem;color:var(--mu2);margin-top:8px;min-height:16px;line-height:1.5"></div>
+        <div id="lumi-seen" style="display:none;font-size:.72rem;color:var(--cy);margin-top:4px;line-height:1.5"></div>
+      </div>
+    </div>
     <div class="card">
       <div class="card-body">
         <input class="inp" id="ev-name" placeholder="Event name *"/>
@@ -259,6 +276,7 @@ select.inp option{background:#1C1140}
         </div>
         <div style="height:10px"></div>
         <input class="inp" id="ev-venue" placeholder="Venue name *"/>
+        <input class="inp" id="ev-addr" maxlength="200" placeholder="Venue address (optional)"/>
         <select class="inp" id="ev-city-sel" onchange="onEvCitySel()"></select>
         <input class="inp" id="ev-city" placeholder="Type your town / city *" style="display:none"/>
         <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:6px">Ticket Types <span style="text-transform:none;letter-spacing:0;color:var(--mu2);font-weight:400">— leave Qty blank for unlimited</span></div>
@@ -282,7 +300,9 @@ select.inp option{background:#1C1140}
         </select>
         <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:6px">Genres <span style="text-transform:none;letter-spacing:0;color:var(--mu2);font-weight:400">— tap all that apply</span></div>
         <div id="ev-genre-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
+        <textarea class="inp" id="ev-lineup" rows="2" placeholder="Lineup (optional): artists / DJs, comma or one per line"></textarea>
         <textarea class="inp" id="ev-desc" placeholder="Event description (optional)" maxlength="500"></textarea>
+        <input class="inp" id="ev-url" type="url" inputmode="url" maxlength="300" placeholder="Ticket link (optional), e.g. your Quicket page"/>
         <div style="margin-bottom:8px">
           <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Banner Image (optional)</div>
           <div id="ev-img-preview" style="display:none;border-radius:10px;overflow:hidden;height:90px;background:#111;margin-bottom:8px"><img id="ev-img-thumb" alt="Event image preview" style="width:100%;height:100%;object-fit:cover"/></div>
@@ -1806,6 +1826,8 @@ window.addEventListener('popstate', e => {
 });
 
 async function init() {
+  // Same worker as the home page (push); also receives Android "Share to Pulsefy" posts.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { window.location.href = '/signin'; return; }
   currentUser = session.user;
@@ -1816,10 +1838,11 @@ async function init() {
 
   // Only real organizer accounts (role read from the database, never from localStorage)
   if (currentProfile.role !== 'organizer') {
-    toast('This dashboard is for organizers only', 'err');
+    toast(await _takeShare() ? 'Sharing to Pulsefy is for organiser accounts.' : 'This dashboard is for organizers only', 'err');
     setTimeout(() => window.location.href = '/signin', 2000);
     return;
   }
+  pickUpShare();
 
   document.getElementById('org-name').textContent = currentProfile.display_name || currentUser.email?.split('@')[0] || 'Organizer';
   document.getElementById('org-handle').textContent = '@' + (currentProfile.username || 'organizer') + ' · Event Organizer';
@@ -2016,6 +2039,139 @@ function addDiscountTier(type) {
   if (typeof toast === 'function') toast(`Added "${name}" tier — set its discounted price`, 'ok');
 }
 
+// ── Post with Lumi: poster / link / text → draft → fills this form (never publishes) ──
+let _lumiFile = null;
+function onLumiImg(input) {
+  _lumiFile = (input.files && input.files[0]) || null;
+  document.getElementById('lumi-img-name').textContent = _lumiFile ? _lumiFile.name : 'No poster chosen';
+}
+function setLumiStatus(msg, err) {
+  const el = document.getElementById('lumi-status');
+  el.textContent = msg || '';
+  el.style.color = err ? 'var(--pk)' : 'var(--mu2)';
+}
+function resetLumiBox() {
+  _lumiFile = null;
+  document.getElementById('lumi-img').value = '';
+  document.getElementById('lumi-img-name').textContent = 'No poster chosen';
+  document.getElementById('lumi-url').value = '';
+  document.getElementById('lumi-text').value = '';
+  setLumiStatus('');
+  const seen = document.getElementById('lumi-seen'); seen.textContent = ''; seen.style.display = 'none';
+  document.querySelectorAll('.lumi-miss').forEach(el => el.classList.remove('lumi-miss'));
+}
+const _fileToDataUrl = f => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(f); });
+async function lumiDraft() {
+  const text = document.getElementById('lumi-text').value.trim();
+  const url = document.getElementById('lumi-url').value.trim();
+  if (!_lumiFile && !text && !url) return setLumiStatus('Add a poster, a link or a few words first.', true);
+  const btn = document.getElementById('lumi-btn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Lumi is reading…';
+  setLumiStatus('');
+  try {
+    let image = null;
+    if (_lumiFile) {
+      const up = await compressImage(_lumiFile, 1280, 0.75);
+      if (!/^image\/(jpeg|png|webp)$/.test(up.type)) throw new Error('Use a JPG, PNG or WebP poster.');
+      image = await _fileToDataUrl(up);
+      if (image.length > 3 * 1024 * 1024) throw new Error('That poster is too big. Try a smaller photo or a screenshot.');
+    }
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error('Session expired — please sign in again');
+    const r = await fetch('/api/events/draft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
+      body: JSON.stringify({ image, text, url }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.message || d.error || 'Lumi couldn\'t read that. Type the details instead.');
+    fillEventForm(d.draft || {}, d.missing || [], _lumiFile);
+  } catch (e) {
+    setLumiStatus(e.message || 'Lumi couldn\'t read that. Type the details instead.', true);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Fill the form for me';
+  }
+}
+function fillEventForm(d, missing, file) {
+  const set = (id, v) => { if (v) document.getElementById(id).value = v; };
+  document.querySelectorAll('.lumi-miss').forEach(el => el.classList.remove('lumi-miss'));
+  set('ev-name', d.name);
+  set('ev-date', d.date_local);
+  const tm = /^(\d{2}):(\d{2})$/.exec(d.time_local || '');
+  if (tm) {
+    const h = parseInt(tm[1], 10);
+    document.getElementById('ev-time-h').value = String(h % 12 || 12);
+    document.getElementById('ev-time-m').value = tm[2];
+    document.getElementById('ev-time-ap').value = h >= 12 ? 'PM' : 'AM';
+  }
+  set('ev-venue', d.venue_name);
+  set('ev-addr', d.venue_address);
+  if (d.venue_city) {
+    const sel = document.getElementById('ev-city-sel'), inp = document.getElementById('ev-city');
+    const match = SA_CITIES.find(c => c.toLowerCase() === d.venue_city.toLowerCase());
+    if (match) { sel.value = match; onEvCitySel(); }
+    else { sel.value = '__other'; inp.style.display = 'block'; inp.value = d.venue_city; }
+  }
+  if (Array.isArray(d.tiers) && d.tiers.length) {
+    document.getElementById('ev-tiers-list').innerHTML = '';
+    d.tiers.forEach(t => {
+      const inputs = addEvTierRow().querySelectorAll('input');
+      inputs[0].value = t.name || 'General Admission';
+      inputs[1].value = t.price != null ? t.price : '';
+    });
+  }
+  if (d.genre) { _evGenres.clear(); _evGenres.add(d.genre); renderEvGenreChips(); }
+  if (Array.isArray(d.lineup) && d.lineup.length) document.getElementById('ev-lineup').value = d.lineup.join(', ');
+  set('ev-desc', d.description);
+  set('ev-url', d.external_url);
+  if (file) {
+    try {
+      const dt = new DataTransfer(); dt.items.add(file);
+      const fi = document.getElementById('ev-img-file'); fi.files = dt.files; previewEvImg(fi);
+    } catch (_) {}
+  }
+  const ids = { name: 'ev-name', date_local: 'ev-date', time_local: 'ev-time-h', venue_name: 'ev-venue',
+    venue_city: document.getElementById('ev-city-sel').value === '__other' ? 'ev-city' : 'ev-city-sel' };
+  missing.forEach(k => {
+    const el = ids[k] && document.getElementById(ids[k]); if (!el) return;
+    el.classList.add('lumi-miss');
+    const clear = () => el.classList.remove('lumi-miss');
+    el.addEventListener('input', clear, { once: true }); el.addEventListener('change', clear, { once: true });
+  });
+  const seen = [d.contact_phone && 'phone ' + d.contact_phone, d.instagram && 'Instagram ' + d.instagram].filter(Boolean);
+  const seenEl = document.getElementById('lumi-seen');
+  seenEl.textContent = seen.length ? 'Seen on the poster (not saved): ' + seen.join(' · ') : '';
+  seenEl.style.display = seen.length ? 'block' : 'none';
+  setLumiStatus(missing.length ? 'Check the details, then publish. Please add the ones marked in pink.' : 'Check the details, then publish.');
+  document.getElementById('ev-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+// Android "Share to Pulsefy": sw.js stashes the shared poster/text in Cache Storage 'pf-share'.
+// Returns { file, text, url } (null if nothing, or older than 1 h) and always empties the stash.
+async function _takeShare() {
+  try {
+    if (!('caches' in window) || !(await caches.has('pf-share'))) return null;
+    const c = await caches.open('pf-share');
+    const [metaRes, posterRes] = await Promise.all([c.match('/__share/meta'), c.match('/__share/poster')]);
+    const meta = metaRes ? await metaRes.json() : null;
+    const blob = posterRes ? await posterRes.blob() : null;
+    await caches.delete('pf-share');
+    if (!meta || !meta.at || Date.now() - meta.at > 3600e3) return null;
+    const file = blob && blob.size && /^image\//.test(blob.type) ? new File([blob], meta.name || 'poster', { type: blob.type }) : null;
+    return { file, text: [meta.title, meta.text].filter(Boolean).join('\n'), url: meta.url || '' };
+  } catch (_) { return null; }
+}
+async function pickUpShare() {
+  const s = await _takeShare();
+  if (!s || (!s.file && !s.text && !s.url)) return;
+  if (s.file) { _lumiFile = s.file; document.getElementById('lumi-img-name').textContent = s.file.name; }
+  document.getElementById('lumi-text').value = s.text.slice(0, 2000);
+  document.getElementById('lumi-url').value = s.url.slice(0, 300);
+  const tab = document.querySelector('.tab[onclick*="pane-event"]');
+  if (tab) switchTab(tab, 'pane-event');
+  lumiDraft();
+}
+
 async function submitEvent() {
   if (!currentUser) { toast('Please sign in first', 'err'); return; }
   const name  = document.getElementById('ev-name').value.trim();
@@ -2097,9 +2253,12 @@ async function submitEvent() {
         venue_name: venue,
         venue_city: city,
         venue_province: cityToProvince(city) || currentProfile.province || null,
+        venue_address: document.getElementById('ev-addr').value.trim() || null,
         image_url: imgUrl || null,
         genre: genre || 'other',
         description: desc || null,
+        lineup: document.getElementById('ev-lineup').value.split(/[,\n]/).map(s => s.trim()).filter(Boolean).slice(0, 20),
+        external_url: document.getElementById('ev-url').value.trim() || null,
         venue_lat: evLat,
         venue_lon: evLon,
         location_confidence: locConfidence,
@@ -2166,6 +2325,8 @@ async function submitEvent() {
     document.getElementById('ev-img-file').value = '';
     document.getElementById('ev-img-preview').style.display = 'none';
     document.getElementById('ev-img-name').textContent = 'No file chosen';
+    ['ev-addr', 'ev-lineup', 'ev-url'].forEach(id => { document.getElementById(id).value = ''; });
+    resetLumiBox();
     const mapChk = document.getElementById('ev-show-on-map'); if (mapChk) mapChk.checked = false;
     // Reset tiers to single default row
     document.getElementById('ev-tiers-list').innerHTML = `<div class="ev-tier-row" style="display:grid;grid-template-columns:1.3fr 1fr 1fr auto;gap:6px;margin-bottom:6px;align-items:center"><input class="inp" style="margin-bottom:0" placeholder="Tier name" value="General Admission"/><input class="inp" style="margin-bottom:0" type="number" placeholder="Price (R)" min="0"/><input class="inp" style="margin-bottom:0" type="number" placeholder="Qty" min="1"/><div style="width:30px"></div></div>`;
