@@ -464,6 +464,7 @@ module.exports = async (req, res) => {
       const row = rateLimit(req, { key: 'track', limit: 30, windowMs: 60000 }).ok ? trackRow(req) : null;
       // An event page only counts if the event is real (stops made-up /e/ paths filling Top pages)
       const evId = row && row.path.startsWith('/e/') ? decodeURIComponent(row.path.slice(3)) : null;
+      if (evId) row.path = '/e/' + evId; // one Top-pages entry per event, however the link was encoded
       let ok = !!row;
       if (evId && !/^qkt_\d{1,12}$/.test(evId)) {
         const { data, error: evErr } = await sb().from('events').select('id').eq('id', evId).maybeSingle();
@@ -2666,7 +2667,7 @@ module.exports = async (req, res) => {
       const targetId = body[cfg.idCol] ?? body.target_id ?? body.id;
       const targetName = body[cfg.nameCol] ?? body.target_name ?? body.name;
       const { reason, detail } = body;
-      const validReasons = ['fake_event','stolen_content','i_am_owner','doesnt_exist','inappropriate','other'];
+      const validReasons = ['fake_event','wrong_location','stolen_content','i_am_owner','doesnt_exist','inappropriate','other'];
       if (!targetId || !validReasons.includes(reason)) return res.status(400).json({ error: `${cfg.idCol} and valid reason required` });
       const client = token ? sbAs(token) : sb();
       const { error } = await client.from(cfg.table).insert({
