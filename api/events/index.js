@@ -252,7 +252,8 @@ module.exports = async (req, res) => {
         const geo = await geocodeSA([b.venue_address, venue_name, venue_city, venue_province].filter(Boolean).join(', '));
         if (geo) {
           const chk = await checkPinVsTown(venue_city, venue_province, geo.lat, geo.lon);
-          if (chk.ok) { venue_lat = geo.lat; venue_lon = geo.lon; location_confidence = chk.known ? 80 : 50; }
+          // Town not found → can't check it → don't use the looked-up pin either
+          if (chk.ok && chk.known) { venue_lat = geo.lat; venue_lon = geo.lon; location_confidence = 80; }
         }
       }
 
@@ -470,7 +471,7 @@ module.exports = async (req, res) => {
         if (geo) {
           // A looked-up pin away from the town is dropped (the organiser didn't place it).
           const chk = await checkPinVsTown(town, townProv, geo.lat, geo.lon);
-          if (chk.ok) { patch.venue_lat = geo.lat; patch.venue_lon = geo.lon; patch.location_confidence = chk.known ? 80 : 50; }
+          if (chk.ok && chk.known) { patch.venue_lat = geo.lat; patch.venue_lon = geo.lon; patch.location_confidence = 80; }
           else { patch.venue_lat = null; patch.venue_lon = null; patch.location_confidence = 0; }
         }
       }
