@@ -387,6 +387,42 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
 - Privacy policy lists Groq (Lumi + poster reading). `GET /siza/health` (admin) shows `vision_models`.
 - Admin accounts can use the organiser dashboard (owner's admin account posts events too).
 
+### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`
+The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, saved as organiser-placed (90).
+- `lib/shared.js` `townPoint(city, province)`: Nominatim settlements only (`class=place`, town/village/suburb… types,
+  `address.state` must match the province), spelling variants (`townVariants`: isiZulu u-/e- before m, `mth`→`mt`;
+  Nominatim knows "Mtwalume", not "Mthwalume"), Mapbox fallback only with a province. Returns all candidates; the
+  nearest to the pin counts. 3 s timeouts on every geocoder; misses cached 1 h only after clean 200s; cache ≤ 500.
+- `POST /events`, `PATCH /events/:id`: pin > 25 km from the town (Durban 35, Joburg 30, Cape Town 40, Pretoria 25) →
+  400 `PIN_TOWN_MISMATCH` ("Your map pin is 80 km from Mthwalume…"). Organiser pin + town not found → confidence 50 and
+  (non-admins) `approved=false`, `location_review:true` (dashboard toast: our team checks it). A pin the server looked
+  up itself is used only if the town is found and it's near it, else dropped (pin null, 0). Town: ≤ 60 letters/space/.'-
+  (400 otherwise); province normalised by `provCode` (invalid → null). Event writes 10/min per IP (`evwrite`).
+- Direct client writes skip the API: `guard_event_write` sends an event back to Pending (`approved=false`) when a client
+  UPDATE changes `venue_lat/lon/city/province` (placed after the 42501 approval check). Client INSERTs were already
+  pending. So a business editing an approved event's location needs re-approval.
+- 🚩 Report has `wrong_location` (DB CHECK, API allow-list, admin label).
+- Limit: a consistent lie (town and pin both Durban) still passes — reports and admin review are the next layer. Admin
+  Pending doesn't yet show *why* an event is pending (location review vs new business event).
+
+### Lumi writes the write-up; admin Visitors + Likes (5 Dec 2026)
+- `POST /events/caption` (api/events/index.js): organiser/admin, 6/min, shares the 30/day `lumi_draft_log` cap. Writes a
+  2-4 sentence description from the form facts only. Organiser form: "✨ Write it nicely with Lumi" under the description,
+  with Undo; Preview shows it (and "Time not set"); posting without a time asks first. The draft prompt writes the same way.
+- Lumi discovery (`api/siza/index.js` `matchTyped`/`findTypedEvents`/`placeKey`): finds DB + Quicket events by typed
+  name, venue or town (Mthwalume/Umtwalume/eMthwalume match), listed first; never guesses which province a town is in.
+  Event-page Lumi answers only from the event's facts (food rules, directions, parking, dress code: "not listed" →
+  Contact Organiser); reports → 🚩 Report (Pulsefy team reviews). `lib/groq.js` genre dress-code hint is off on event pages.
+- Visits: `POST /api/track` (api/index.js, before the global limiter, 30/min/IP, always 204): random per-device id
+  (`localStorage.pf_vid`), page (allow-list; `/e/<id>` only if the event exists or `qkt_<n>`), referrer host, phone/desktop.
+  No IP, no user agent stored, Do Not Track respected. Snippet on home, signin, create-account, privacy, terms and the SEO
+  pages; not on dashboards. `page_views` + `admin_visitor_stats(days)` service-role only (`db/page_views.sql`), 90-day
+  purge in `lib/retention.js`. Admin 👁 Visitors tab (`GET /admin/visitors`). Privacy policy says so.
+- Admin ❤️ Likes tab (`GET /admin/likes`): `event_likes` + `reactions` type `like` (post/events/businesses), names via
+  `profiles.username`. Privacy policy says staff can see who liked what.
+- Admins see the Organizer dashboard row on the Me tab. The owner's account (role admin) is admin + organiser + fan;
+  don't switch it to `organizer` in /admin (that drops admin).
+
 ### No payment provider, no checkout (4 Dec 2026)
 The owner has no payment provider yet: **nothing on any page may link Pulsefy to Paystack or any provider, or offer checkout.** Until the owner says otherwise:
 - Paid events show their ticket prices as **information only** + "Tickets are sold by the organiser" (+ the event's own Quicket/Ticketmaster/Eventbrite link). Free RSVP (`/ticket/purchase`, R0) stays. No buy buttons, cart, pickup checkout, order fees, Lumi "buy" flow or `?buy=1`.

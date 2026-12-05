@@ -1459,6 +1459,79 @@ module.exports = async (req, res) => {
       return res.status(200).json({ quicket, manual });
     }
 
+    /* ─── GET /admin/visitors?days=30 ── page-view counts from /api/track (db/page_views.sql) ── */
+    if (url === '/admin/visitors' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const days = Math.min(90, Math.max(1, parseInt(q.days, 10) || 30));
+      const { data, error } = await sb().rpc('admin_visitor_stats', { p_days: days });
+      if (error) return res.status(400).json({ error: error.message });
+      return res.status(200).json(data || {});
+    }
+
+    /* ─── GET /admin/likes?limit=100 ── latest likes on events, posts and businesses (staff view) ── */
+    if (url === '/admin/likes' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const limit = Math.min(200, Math.max(1, parseInt(q.limit, 10) || 100));
+      const [ev, rx] = await Promise.all([
+        sb().from('event_likes').select('user_id,event_id,created_at').order('created_at', { ascending: false }).limit(limit),
+        sb().from('reactions').select('user_id,entity_type,entity_id,created_at').eq('type', 'like')
+          .in('entity_type', ['post', 'events', 'event', 'businesses', 'business'])
+          .order('created_at', { ascending: false }).limit(limit),
+      ]);
+      if (ev.error || rx.error) return res.status(400).json({ error: (ev.error || rx.error).message });
+      const KIND = { post: 'post', events: 'event', event: 'event', businesses: 'business', business: 'business' };
+      const seen = new Set();
+      const rows = [
+        ...(ev.data || []).map(r => ({ user_id: r.user_id, kind: 'event', target_id: String(r.event_id), at: r.created_at })),
+        ...(rx.data || []).map(r => ({ user_id: r.user_id, kind: KIND[r.entity_type], target_id: String(r.entity_id), at: r.created_at })),
+      ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+        // The same like can sit in both tables (older event likes went to reactions): keep one.
+        .filter(r => { const k = r.user_id + '|' + r.kind + '|' + r.target_id; return !seen.has(k) && seen.add(k); })
+        .slice(0, limit);
+      const idsOf = kind => [...new Set(rows.filter(r => r.kind === kind).map(r => r.target_id))];
+      const userIds = [...new Set(rows.map(r => r.user_id).filter(Boolean))];
+      const eventIds = idsOf('event').filter(id => !id.startsWith('qkt_'));
+      const postIds = idsOf('post').filter(id => /^[0-9a-f-]{36}$/i.test(id));
+      const bizIds = idsOf('business');
+      const none = { data: [] };
+      const [pr, evs, posts, bizs] = await Promise.all([
+        userIds.length ? sb().from('profiles').select('id,display_name,username').in('id', userIds) : none,
+        eventIds.length ? sb().from('events').select('id,name').in('id', eventIds) : none,
+        postIds.length ? sb().from('posts').select('id,caption').in('id', postIds) : none,
+        bizIds.length ? sb().from('businesses').select('id,name').in('id', bizIds) : none,
+      ]);
+      const byId = list => Object.fromEntries((list || []).map(x => [String(x.id), x]));
+      const P = byId(pr.data), E = byId(evs.data), PO = byId(posts.data), B = byId(bizs.data);
+      const summary = { events: 0, posts: 0, businesses: 0 };
+      const likes = rows.map(r => {
+        const p = P[r.user_id];
+        const user = { id: r.user_id, name: p?.display_name || p?.username || 'Unknown user', handle: p?.username || null };
+        let target_name, link = null;
+        if (r.kind === 'event') {
+          summary.events++;
+          if (r.target_id.startsWith('qkt_')) {
+            target_name = 'Quicket event ' + r.target_id.slice(4);
+            link = '/?ev=' + encodeURIComponent(r.target_id);
+          } else {
+            target_name = E[r.target_id]?.name || 'Deleted event';
+            link = '/e/' + encodeURIComponent(r.target_id);
+          }
+        } else if (r.kind === 'business') {
+          summary.businesses++;
+          target_name = B[r.target_id]?.name || 'Deleted business';
+          link = '/?bid=' + encodeURIComponent(r.target_id);
+        } else {
+          summary.posts++;
+          const post = PO[r.target_id];
+          target_name = post ? ((post.caption || '').trim().slice(0, 60) || 'Photo post') : 'Deleted post';
+        }
+        return { user, kind: r.kind, target_id: r.target_id, target_name, at: r.at, link };
+      });
+      return res.status(200).json({ likes, summary });
+    }
+
     /* ─── POST /admin/events/delete-mock ── delete source='manual' events ── */
     if (url === '/admin/events/delete-mock' && req.method === 'POST') {
       const auth = await authUser(req);

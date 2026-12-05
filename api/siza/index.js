@@ -238,6 +238,50 @@ function guardReply(reply, allowed, currentId) {
 
 const clip = (s, n) => { s = (s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
+// "Sunday chillas function", "I'm in umtwalume": events whose name or town matches what
+// they typed. Cities, genres and vibes are already handled above, so they're cut out first.
+const TYPED_STOP = new Set(['looking', 'look', 'event', 'events', 'what', 'whats', 'about', 'anything', 'something', 'where', 'there', 'this', 'that', 'have', 'want', 'with', 'from', 'near', 'around', 'some', 'tonight', 'today', 'tomorrow', 'weekend', 'week', 'next', 'free', 'cheap', 'find', 'know', 'please', 'tell', 'going', 'still', 'when', 'which', 'will', 'would', 'could', 'should', 'like', 'just', 'also', 'more', 'other', 'here', 'does', 'happening', 'good', 'nice', 'hello', 'howzit', 'thanks', 'need', 'place', 'places', 'area', 'town', 'city', 'show', 'shows', 'them', 'they', 'your', 'month', 'night', 'nights', 'things', 'stuff', 'recommend', 'suggest', 'options', 'south', 'north', 'africa', 'african', 'central']);
+const WEAK_WORDS = new Set([...NAME_STOP, ...WEEKDAYS, ...WEEKDAYS.map(d => d + 's'), 'function', 'functions']);
+const typedWords = t => String(t).toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+// Mthwalume = Umtwalume = eMthwalume: drop the isiZulu u-/e- prefix and the h in "mth"
+const placeKey = w => { w = String(w).toLowerCase().replace(/[^a-z]/g, '').replace(/mth/g, 'mt'); return /^[ue][^aeiou]/.test(w) ? w.slice(1) : w; };
+function matchTyped(text, events, limit = 5) {
+  let t = String(text).toLowerCase();
+  const all = typedWords(t);
+  for (const [re] of [...CITY_ALIASES, ...VIBES, ...GENRES]) t = t.replace(new RegExp(re.source, 'g'), ' ');
+  const words = [...new Set(typedWords(t).filter(w => w.length >= 4 && !TYPED_STOP.has(w)))];
+  if (!words.length) return [];
+  const phrase = all.join(' ');
+  const strong = words.filter(w => !WEAK_WORDS.has(w));
+  const places = strong.map(placeKey).filter(k => k.length >= 5);
+  const scored = [];
+  for (const e of events) {
+    const name = typedWords(e.name || '').join(' ');
+    const hay = new Set(typedWords(`${e.name || ''} ${e.venue_name || ''}`));
+    const hits = words.filter(w => hay.has(w));
+    const named = (all.length >= 2 && strong.length && (' ' + name + ' ').includes(' ' + phrase + ' '))
+      || (hits.length >= 2 && hits.some(w => !WEAK_WORDS.has(w)));
+    const inPlace = places.length && typedWords(e.venue_city || '').some(w => places.includes(placeKey(w)));
+    if (named || inPlace) scored.push({ e, score: (named ? 10 + hits.length : 0) + (inPlace ? 1 : 0) });
+  }
+  // Best match first; our own events before Quicket's; then soonest (both lists are date-sorted)
+  return scored.sort((a, b) => b.score - a.score || (a.e.source === 'quicket') - (b.e.source === 'quicket'))
+    .slice(0, limit).map(s => s.e);
+}
+async function findTypedEvents(texts) {
+  const today = saToday();
+  const [{ data, error }, qkt] = await Promise.all([
+    sb().from('events')
+      .select('id,name,genre,venue_name,venue_city,date_local,time_local,is_free,price_min,description,lineup,attendance_count,hype_score')
+      .eq('is_active', true).eq('approved', true).gte('date_local', today)
+      .order('date_local', { ascending: true }).limit(300),
+    quicketEvents(),
+  ]);
+  if (error) console.error('[lumi] typed events query:', error.message);
+  const pool = [...(data || []), ...qkt.filter(e => e.date_local >= today && inSA(e))];
+  return firstHit(texts, t => { const m = matchTyped(t, pool); return m.length ? m : null; }) || [];
+}
+
 
 module.exports = async (req, res) => {
   Object.entries(corsHeaders(req)).forEach(([k, v]) => res.setHeader(k, v));
@@ -589,7 +633,12 @@ ${text.slice(0, 4000)}`;
         systemPrompt = buildLumiSystemPrompt(event, channel, { city: e.venue_city, genres: [e.genre], topics })
           + '\nEVENT FACTS (from Pulsify — reliable):\n' + facts.join('\n')
           + knowledgeContext + todayLine() + personLine
-          + (channel === 'web' ? `\nTICKETS: Pulsefy doesn't sell tickets or take payments right now. Paid tickets are bought from the organiser or their ticket partner — send them to the event page https://pulsefy.co.za/?ev=${e.id} for the details or to contact the organiser. Free events can be RSVP'd on that page. Never ask for their name, email or phone in chat.` : '');
+          + (channel === 'web' ? `\nTICKETS: Pulsefy doesn't sell tickets or take payments right now. Paid tickets are bought from the organiser or their ticket partner — send them to the event page https://pulsefy.co.za/?ev=${e.id} for the details or to contact the organiser. Free events can be RSVP'd on that page. Never ask for their name, email or phone in chat.` : '')
+          + '\nEVENT-PAGE RULES (these override any general knowledge above):'
+          + '\n- Answer ONLY from EVENT FACTS and the KNOWLEDGE BASE (the organiser\'s own info). The city guide, genre notes and dress-code knowledge are general background, never this event\'s rules.'
+          + '\n- If something isn\'t in them (food or drink rules, what you may bring, directions, parking, dress code, security, refunds, age limit), say plainly it isn\'t listed and suggest they contact the organiser (Contact Organiser). Never guess what is "usual" or "typical".'
+          + '\n- Directions: give only the listed venue and address, and suggest they open it in their maps app or find the event on the Pulsefy map. Never describe roads, landmarks or how to spot the venue.'
+          + '\n- If they want to report this event, tell them to tap 🚩 Report on the event page: the Pulsefy team reviews reports (not the organiser).';
       } else {
         // Discovery mode — work out what the person wants, then query real events.
         const userTexts = userTextsAll;
@@ -625,21 +674,24 @@ ${text.slice(0, 4000)}`;
           events = await findEvents(a.f);
           if (events.length) { fallbackNote = a.note; break; }
         }
-        if (city && citySource !== 'what they said' && fallbackNote && fallbackNote.includes(city)) nearCity = city;
+        // Events they named, or in a town they named that isn't one of our cities, go first
+        const typed = await findTypedEvents(userTexts);
+        if (!typed.length && city && citySource !== 'what they said' && fallbackNote && fallbackNote.includes(city)) nearCity = city;
+        const evKey = e => `${String(e.name).toLowerCase()}|${e.date_local}`;
+        const typedKeys = new Set(typed.map(evKey));
+        events = events.filter(e => !typedKeys.has(evKey(e)));
 
         let eventsContext = '';
-        for (const e of events) {
+        for (const e of [...typed, ...events]) {
           allowedEvents.set(e.id, e.name);
           altLines.push(`**${e.name}** — ${fmtDay(e.date_local)}${e.time_local ? ' ' + String(e.time_local).slice(0, 5) : ''} @ ${e.venue_name || 'venue TBA'}, ${e.venue_city || 'SA'} https://pulsefy.co.za/?ev=${e.id}`);
         }
-        if (events.length) {
+        if (typed.length || events.length) {
           const { data: tiers } = await sb().from('ticket_tiers')
-            .select('event_id,price,sold_out').in('event_id', events.map(e => e.id)).order('price', { ascending: true });
+            .select('event_id,price,sold_out').in('event_id', [...typed, ...events].map(e => e.id)).order('price', { ascending: true });
           const cheapest = {};
           for (const t of tiers || []) if (!t.sold_out && cheapest[t.event_id] == null) cheapest[t.event_id] = Number(t.price);
-          eventsContext = (fallbackNote
-            ? `\n\nNone of these is an exact match (${fallbackNote}). Closest alternatives on Pulsify:\n`
-            : '\n\nMATCHING EVENTS ON PULSIFY:\n') + events.map(e => {
+          const evLine = e => {
             const p = cheapest[e.id];
             const price = p === 0 || (p == null && e.is_free) ? 'FREE' : p != null ? `from R${p}` : Number(e.price_min) > 0 ? `from R${Number(e.price_min)}` : 'price on event page';
             const when = `${fmtDay(e.date_local)}${e.time_local ? ' ' + String(e.time_local).slice(0, 5) : ''}`;
@@ -647,12 +699,16 @@ ${text.slice(0, 4000)}`;
             const sold = e.source === 'quicket' ? ' | tickets via Quicket (button on the event page)' : '';
             const extra = clip(lineupText(e.lineup) ? 'Lineup: ' + lineupText(e.lineup) : e.description || (e.organiser_name && 'By ' + e.organiser_name), 140);
             return `- ${e.name} — ${when} @ ${e.venue_name || 'venue TBA'}, ${e.venue_city || 'SA'} | ${e.genre || 'event'} | ${price}${going}${sold} → https://pulsefy.co.za/?ev=${e.id}${extra ? `\n  (${extra})` : ''}`;
-          }).join('\n');
+          };
+          if (typed.length) eventsContext = '\n\nEVENTS MATCHING WHAT THEY TYPED (name or place):\n' + typed.map(evLine).join('\n');
+          if (events.length) eventsContext += (fallbackNote
+            ? `\n\nNone of these is an exact match (${fallbackNote}). Closest alternatives on Pulsify:\n`
+            : `\n\n${typed.length ? 'MORE ' : ''}MATCHING EVENTS ON PULSIFY:\n`) + events.map(evLine).join('\n');
         }
 
         // Spots (restaurants/bars) when they ask about food, drinks or where to go.
         let bizContext = '';
-        if (isFoodQuery || !events.length) {
+        if (isFoodQuery || !(typed.length || events.length)) {
           let bq = sb().from('businesses')
             .select('name,category,suburb,city,tagline,price_range,rating')
             .eq('is_active', true)
@@ -678,6 +734,7 @@ ${text.slice(0, 4000)}`;
           range && `when: ${range.label} (${range.from}${range.to !== range.from ? ' to ' + range.to : ''})`,
           free && 'wants free events',
           isPriceQuery && 'price-conscious',
+          typed.length && 'named an event or place (see EVENTS MATCHING WHAT THEY TYPED)',
         ].filter(Boolean).join('; ') || 'nothing specific yet — vague ask';
 
         systemPrompt = buildLumiSystemPrompt(null, channel, { city, genres: genres || [], topics })
@@ -692,6 +749,8 @@ ${text.slice(0, 4000)}`;
           + '\n6. If there are no events at all, say so warmly, suggest a spot if any are listed, and share: ' + browseLine
           + '\n7. If location came from their device/feed rather than their words, mention the city lightly ("near you in Durban") so they can correct you.'
           + '\n8. Events marked "tickets via Quicket" are bought through the Quicket button on their Pulsify event page — send them to that page.'
+          + '\n9. EVENTS MATCHING WHAT THEY TYPED are the event or place they named: recommend those first, before anything else.'
+          + '\n10. Never say which province, region or city a town is in unless the event data shows it — never guess geography. If they name a town with nothing in the list, say you have nothing listed there yet.'
           + (areaLine ? `\n\nEVENTS ON PULSIFY PER PROVINCE, RANKED (next 3 months): ${areaLine}` : '')
           + (eventsContext || '\n\nNO UPCOMING EVENTS FOUND on Pulsify for this right now.')
           + bizContext

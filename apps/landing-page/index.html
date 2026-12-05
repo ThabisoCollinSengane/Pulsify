@@ -1561,6 +1561,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <select id="report-reason" style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:10px;padding:10px 12px;color:var(--tx);font-size:.84rem;margin-bottom:12px;outline:none">
       <option value="">— Select a reason —</option>
       <option value="fake_event">🎭 Fake or misleading event</option>
+      <option value="wrong_location">📍 Wrong location / not where it says</option>
       <option value="stolen_content">📋 Stolen event info / images</option>
       <option value="i_am_owner">👤 I am the owner of this event</option>
       <option value="doesnt_exist">❌ This event no longer exists</option>
@@ -6230,7 +6231,7 @@ function renderProfile() {
   if (promoBtn) promoBtn.style.display = (role === 'business' || role === 'organizer' || role === 'admin') ? 'flex' : 'none';
   const adminBtn = document.getElementById('admin-promo-btn');
   if (adminBtn) adminBtn.style.display = (role === 'admin') ? 'flex' : 'none';
-  const showOrg = role === 'organizer';
+  const showOrg = role === 'organizer' || role === 'admin'; // admins post events too (owner, 5 Dec 2026)
   const showBiz = role === 'business';
   const orgRow = document.getElementById('me-org-row');
   if (orgRow) orgRow.style.display = showOrg ? 'flex' : 'none';
@@ -9957,5 +9958,17 @@ function clDismiss(uid) {
 #legal-body li{margin-bottom:4px}
 #legal-body a{color:var(--or)}
 </style>
+<script>
+// Count this page view for the admin Visitors tab: random device id, not linked to the account (/privacy section 10).
+(function(){try{
+  if(navigator.doNotTrack==='1'||!navigator.sendBeacon)return;
+  var v=null;try{v=localStorage.getItem('pf_vid')}catch(e){}
+  if(!/^[a-f0-9]{32}$/.test(v||'')){
+    v=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(x){return(x<16?'0':'')+x.toString(16)}).join('');
+    try{localStorage.setItem('pf_vid',v)}catch(e){}
+  }
+  navigator.sendBeacon('/api/track',new Blob([JSON.stringify({v:v,p:location.pathname,r:document.referrer})],{type:'text/plain'}));
+}catch(e){}})();
+</script>
 </body>
 </html>

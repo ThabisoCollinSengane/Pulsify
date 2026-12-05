@@ -111,7 +111,7 @@ select.inp option{background:#1C1140}
 .sqp-group{background:var(--surf2);border:1px solid var(--border);border-radius:14px;padding:13px 13px 14px;margin-bottom:12px}
 .sqp-group-label{font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--or);margin-bottom:10px}
 .sqp-fl{display:block;font-size:.66rem;font-weight:600;color:var(--mu2);margin-bottom:4px}
-.toast{position:fixed;bottom:calc(var(--bh) + 16px + env(safe-area-inset-bottom, 0px));box-shadow:0 4px 24px rgba(0,0,0,.5);left:50%;transform:translateX(-50%) translateY(12px);background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:10px 22px;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--tx);z-index:9999;opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap}
+.toast{position:fixed;bottom:calc(var(--bh) + 16px + env(safe-area-inset-bottom, 0px));box-shadow:0 4px 24px rgba(0,0,0,.5);left:50%;transform:translateX(-50%) translateY(12px);background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:10px 22px;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--tx);z-index:9999;opacity:0;transition:all .3s;pointer-events:none;white-space:normal;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.ok{border-color:rgba(198,255,74,.4);color:var(--li)}
 .toast.err{border-color:rgba(255,45,120,.4);color:var(--pk)}
@@ -302,6 +302,8 @@ select.inp option{background:#1C1140}
         <div id="ev-genre-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
         <textarea class="inp" id="ev-lineup" rows="2" placeholder="Lineup (optional): artists / DJs, comma or one per line"></textarea>
         <textarea class="inp" id="ev-desc" placeholder="Event description (optional)" maxlength="500"></textarea>
+        <button type="button" class="btn-sec" id="lumi-cap-btn" style="padding:8px 14px;font-size:.78rem;min-height:44px;margin-bottom:4px" onclick="lumiCaption()">✨ Write it nicely with Lumi</button>
+        <div id="lumi-cap-status" role="status" style="font-size:.72rem;color:var(--mu2);margin-bottom:10px;min-height:14px;line-height:1.5"></div>
         <input class="inp" id="ev-url" type="url" inputmode="url" maxlength="300" placeholder="Ticket link (optional), e.g. your Quicket page"/>
         <div style="margin-bottom:8px">
           <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Banner Image (optional)</div>
@@ -1281,7 +1283,7 @@ function previewEventForm() {
   const genre = readEvGenres();
   const dateLabel = new Date(date + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short', year:'numeric' });
   const parts = ['📅 ' + dateLabel];
-  if (time) parts.push('🕐 ' + time);
+  parts.push('🕐 ' + (time || 'Time not set'));
   parts.push('📍 ' + venue + ', ' + city);
   if (genre) parts.push('🎵 ' + genre.split(',').map(g => g.charAt(0).toUpperCase() + g.slice(1)).join(', '));
   document.getElementById('ev-preview-meta').textContent = parts.join(' · ');
@@ -1326,7 +1328,7 @@ function openSizaStep() {
   document.getElementById('siza-sheet-body').innerHTML = `
     <div style="margin-bottom:18px">
       <p style="font-size:.82rem;color:var(--mu);line-height:1.5;margin-bottom:16px">
-        Lumi AI handles customer questions, explains your event details, and sells tickets — automatically, 24/7 on web and WhatsApp.
+        Lumi AI answers fan questions about your event, like the lineup, time, venue and ticket prices, automatically on web and WhatsApp. Tickets are sold by you, not by Pulsefy.
       </p>
       <label style="display:flex;align-items:center;gap:12px;cursor:pointer;margin-bottom:20px">
         <input type="checkbox" id="siza-toggle" ${enabled ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--or);cursor:pointer">
@@ -2092,6 +2094,56 @@ async function lumiDraft() {
     btn.disabled = false; btn.textContent = 'Fill the form for me';
   }
 }
+// ── Lumi rewords the description for fans (fills #ev-desc only; organiser previews and edits) ──
+function setCapStatus(msg, err, oldText) {
+  const el = document.getElementById('lumi-cap-status');
+  el.textContent = msg || '';
+  el.style.color = err ? 'var(--pk)' : 'var(--mu2)';
+  if (oldText == null) return;
+  const undo = document.createElement('button');
+  undo.type = 'button';
+  undo.textContent = 'Undo';
+  undo.style.cssText = 'background:none;border:none;padding:0 12px;min-height:44px;min-width:56px;color:var(--cy);font-size:inherit;font-weight:700;text-decoration:underline;cursor:pointer;vertical-align:middle';
+  undo.onclick = () => { document.getElementById('ev-desc').value = oldText; setCapStatus(''); };
+  el.appendChild(undo);
+}
+async function lumiCaption() {
+  const name = document.getElementById('ev-name').value.trim();
+  const desc = document.getElementById('ev-desc').value.trim();
+  if (!name && !desc) return setCapStatus('Add the event name or a few words about it first.', true);
+  const tiers = [];
+  document.querySelectorAll('.ev-tier-row').forEach(row => {
+    const inputs = row.querySelectorAll('input');
+    const tName = inputs[0]?.value?.trim();
+    if (tName) tiers.push({ name: tName, price: parseFloat(inputs[1]?.value) || 0 });
+  });
+  const btn = document.getElementById('lumi-cap-btn');
+  btn.disabled = true; btn.textContent = 'Lumi is writing…';
+  setCapStatus('');
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error('Session expired — please sign in again');
+    const r = await fetch('/api/events/caption', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
+      body: JSON.stringify({ fields: {
+        name, date_local: document.getElementById('ev-date').value, time_local: readOrgEvTime(),
+        venue_name: document.getElementById('ev-venue').value.trim(), venue_city: readEvCity(),
+        lineup: document.getElementById('ev-lineup').value.split(/[,\n]/).map(s => s.trim()).filter(Boolean).slice(0, 20),
+        genre: readEvGenres(), tiers, description: desc,
+      } }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.description) throw new Error(d.message || d.error || 'Lumi couldn\'t write that. Try again, or write it yourself.');
+    const old = document.getElementById('ev-desc').value;
+    document.getElementById('ev-desc').value = d.description;
+    setCapStatus('Check it and edit if you like, then tap Preview to see how it looks.', false, old);
+  } catch (e) {
+    setCapStatus(e.message || 'Lumi couldn\'t write that. Try again, or write it yourself.', true);
+  } finally {
+    btn.disabled = false; btn.textContent = '✨ Write it nicely with Lumi';
+  }
+}
 function fillEventForm(d, missing, file) {
   const set = (id, v) => { if (v) document.getElementById(id).value = v; };
   document.querySelectorAll('.lumi-miss').forEach(el => el.classList.remove('lumi-miss'));
@@ -2212,6 +2264,7 @@ async function submitEvent() {
   if (!date) return toast('Select a date', 'err');
   if (!venue) return toast('Enter a venue', 'err');
   if (!city)  return toast('Enter a city', 'err');
+  if (!time && !confirm('No start time set. Post without a time?')) return;
 
   const showOnMap = document.getElementById('ev-show-on-map')?.checked || false;
 
@@ -2314,7 +2367,8 @@ async function submitEvent() {
     }
     if (showOnMap && !mapAsked) setTimeout(() => toast('Event saved, but the map pin request didn\'t go through', 'err'), 5200);
 
-    toast(showOnMap && mapAsked ? '🎉 Event submitted! Map pin request sent to admin.' : (isPremiumApproved ? '🎉 Event created and posted to feed!' : '🎉 Event submitted — pending admin approval before it goes live.'), 'ok');
+    if (evData.location_review) toast('We couldn\'t find ' + city + ' on the map, so our team will check the location before your event goes live.');
+    else toast(showOnMap && mapAsked ? '🎉 Event submitted! Map pin request sent to admin.' : (isPremiumApproved ? '🎉 Event created and posted to feed!' : '🎉 Event submitted — pending admin approval before it goes live.'), 'ok');
     document.getElementById('ev-name').value = '';
     document.getElementById('ev-date').value = '';
     document.getElementById('ev-venue').value = '';
@@ -2324,6 +2378,7 @@ async function submitEvent() {
     resetEvGenres();
     resetOrgEvTime();
     document.getElementById('ev-desc').value = '';
+    setCapStatus('');
     document.getElementById('ev-img-file').value = '';
     document.getElementById('ev-img-preview').style.display = 'none';
     document.getElementById('ev-img-name').textContent = 'No file chosen';
@@ -2577,7 +2632,8 @@ async function saveEventEdit() {
   if (!editRes.ok) { toast('Could not save event: ' + (editData.error || 'unknown error'), 'err'); return; }
   if (_evMap[_editEvId]) { const { tiers: _t, ...evUpd } = upd; Object.assign(_evMap[_editEvId], evUpd); }
   closeOrgSheet('org-edit-event-sheet');
-  toast('Event updated ✅', 'ok');
+  if (editData.location_review) toast('We couldn\'t find ' + city + ' on the map, so our team will check the location before your event goes live.');
+  else toast('Event updated ✅', 'ok');
   const editSizaText = (document.getElementById('edit-siza-knowledge-text')?.value || '').trim();
   if (upd.siza_enabled && editSizaText) {
     fetch('/api/siza/ingest/' + _editEvId, {

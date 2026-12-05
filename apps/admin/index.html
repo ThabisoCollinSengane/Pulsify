@@ -96,6 +96,23 @@ tr:hover td{background:rgba(255,255,255,.02)}
 .tab-btn.active{color:var(--or);border-bottom-color:var(--or)}
 .tab-content{display:none}
 .tab-content.active{display:block}
+/* Visitors + Likes tabs */
+.vis-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px}
+.vis-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;min-width:0}
+.vis-h{font-family:'Syne',sans-serif;font-size:.62rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:10px}
+.vis-chart{display:flex;align-items:flex-end;gap:1px;height:120px;border-bottom:1px solid var(--border2)}
+.vis-bar{flex:1;min-width:0;height:100%;display:flex;align-items:flex-end}
+.vis-bar i{display:block;width:100%;background:var(--or);border-radius:2px 2px 0 0}
+.vis-axis{display:flex;justify-content:space-between;font-size:.66rem;color:var(--mu);margin-top:6px;font-variant-numeric:tabular-nums}
+.vis-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:.8rem;color:var(--mu2)}
+.vis-row:last-child{border-bottom:none}
+.vis-k{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.vis-v{font-variant-numeric:tabular-nums;color:var(--tx);flex-shrink:0}
+.lk-chip.active{border-color:var(--or);color:var(--or)}
+.lk-row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);font-size:.82rem;color:var(--mu2);line-height:1.5}
+.lk-row b{color:var(--tx)}
+.lk-row a{color:var(--or);text-decoration:none;word-break:break-word}
+.lk-t{flex-shrink:0;font-size:.7rem;color:var(--mu);font-variant-numeric:tabular-nums}
 /* User actions */
 .user-actions{display:flex;gap:6px;flex-wrap:wrap}
 .row-menu summary{list-style:none;cursor:pointer;display:inline-block;padding:5px 10px;font-family:'Syne',sans-serif;font-size:.68rem;font-weight:700;border-radius:8px;background:var(--surf);border:1px solid var(--border2);color:var(--mu2);white-space:nowrap;user-select:none}
@@ -179,6 +196,8 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <div class="tab-btn" onclick="switchTab('claims',this)">📋 Claims</div>
     <div class="tab-btn" onclick="switchTab('locations',this)">📍 Locations <span id="loc-pending-badge" style="display:none;background:var(--pk);color:#fff;border-radius:50px;padding:1px 7px;font-size:.65rem;margin-left:4px"></span></div>
     <div class="tab-btn" onclick="switchTab('missions',this)">🎯 Missions</div>
+    <div class="tab-btn" onclick="switchTab('visitors',this)">👁 Visitors</div>
+    <div class="tab-btn" onclick="switchTab('likes',this)">❤️ Likes</div>
     <div class="tab-btn" onclick="switchTab('system',this)">⚙️ System</div>
   </div>
 
@@ -867,6 +886,51 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <div id="admin-missions-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
   </div>
 
+  <div id="tab-visitors" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Visitors</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Visits to the website. Each device gets a random number (no names, no IP addresses). Counts are kept 90 days.</div>
+    </div>
+    <div class="search-row">
+      <select class="inp" id="vis-days" onchange="loadVisitors()" style="max-width:180px">
+        <option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+      </select>
+      <button class="btn btn-surf" onclick="loadVisitors()">↺ Refresh</button>
+    </div>
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-n" id="vis-today-views">—</div><div class="stat-l">Today views</div></div>
+      <div class="stat"><div class="stat-n ok-n" id="vis-today-visitors">—</div><div class="stat-l">Today visitors</div></div>
+      <div class="stat"><div class="stat-n" id="vis-total-views">—</div><div class="stat-l" id="vis-total-views-l">30-day views</div></div>
+      <div class="stat"><div class="stat-n ok-n" id="vis-total-visitors">—</div><div class="stat-l" id="vis-total-visitors-l">30-day visitors</div></div>
+    </div>
+    <div id="msg-visitors" class="msg"></div>
+    <div id="visitors-body"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
+  <div id="tab-likes" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Likes</div>
+      <div style="font-size:.82rem;color:var(--mu2)">Who liked what: the latest 100 likes on events, posts and businesses.</div>
+    </div>
+    <div class="search-row" style="flex-wrap:wrap">
+      <button class="btn btn-surf lk-chip active" onclick="filterLikes('all',this)">All</button>
+      <button class="btn btn-surf lk-chip" onclick="filterLikes('event',this)">Events</button>
+      <button class="btn btn-surf lk-chip" onclick="filterLikes('post',this)">Posts</button>
+      <button class="btn btn-surf lk-chip" onclick="filterLikes('business',this)">Businesses</button>
+      <button class="btn btn-surf" onclick="loadLikes()">↺ Refresh</button>
+    </div>
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-n" id="lk-total">—</div><div class="stat-l">Likes shown</div></div>
+      <div class="stat"><div class="stat-n" id="lk-events">—</div><div class="stat-l">Events</div></div>
+      <div class="stat"><div class="stat-n" id="lk-posts">—</div><div class="stat-l">Posts</div></div>
+      <div class="stat"><div class="stat-n" id="lk-biz">—</div><div class="stat-l">Businesses</div></div>
+    </div>
+    <div id="msg-likes" class="msg"></div>
+    <div id="likes-list"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+  </div>
+
   <div id="tab-system" class="tab-content">
     <div style="margin-bottom:20px">
       <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">System Settings</div>
@@ -1054,6 +1118,8 @@ function switchTab(tab, btn) {
   else if (tab === 'claims') loadAdminClaims();
   else if (tab === 'locations') loadLocationRequests();
   else if (tab === 'missions') loadAdminMissions();
+  else if (tab === 'visitors') loadVisitors();
+  else if (tab === 'likes') loadLikes();
   else if (tab === 'system') { loadSystemStats(); loadAdminSocialLinks(); }
 }
 
@@ -2263,6 +2329,7 @@ function closeUserNotifModal() {
 /* ══════════════════════════════════════════════════════════════════════════════════ */
 const REASON_LABELS = {
   fake_event: '🎭 Fake / misleading event',
+  wrong_location: '📍 Wrong location',
   stolen_content: '📋 Stolen event info',
   i_am_owner: '👤 I am the owner',
   doesnt_exist: '❌ Event no longer exists',
@@ -2532,6 +2599,100 @@ async function loadSystemStats() {
       document.getElementById('ev-count-manual').textContent  = d.manual;
     }
   } catch(e) { console.error('loadSystemStats', e); }
+}
+
+/* ── Visitors (GET /api/admin/visitors, db/page_views.sql) ── */
+const _num = n => Number(n || 0).toLocaleString('en-ZA');
+function _tabMsg(id, text) {
+  const m = document.getElementById(id); if (!m) return;
+  m.textContent = text; m.className = 'msg show msg-err';
+}
+async function loadVisitors() {
+  const days = document.getElementById('vis-days').value;
+  const body = document.getElementById('visitors-body');
+  document.getElementById('msg-visitors').className = 'msg';
+  let d;
+  try {
+    const r = await fetch('/api/admin/visitors?days=' + encodeURIComponent(days), { headers: { Authorization: 'Bearer ' + adminToken } });
+    d = await safeJson(r);
+    if (!r.ok) { _tabMsg('msg-visitors', d.error || 'Could not load visitors'); body.innerHTML = ''; return; }
+  } catch(e) { _tabMsg('msg-visitors', 'Network error: ' + e.message); body.innerHTML = ''; return; }
+  const today = d.today || {}, total = d.total || {}, list = d.days || [];
+  document.getElementById('vis-today-views').textContent = _num(today.views);
+  document.getElementById('vis-today-visitors').textContent = _num(today.visitors);
+  document.getElementById('vis-total-views').textContent = _num(total.views);
+  document.getElementById('vis-total-visitors').textContent = _num(total.visitors);
+  document.getElementById('vis-total-views-l').textContent = list.length + '-day views';
+  document.getElementById('vis-total-visitors-l').textContent = list.length + '-day visitors';
+  if (!total.views && !today.views) {
+    body.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No visits counted yet. Counting started on 5 Dec 2026.</div>';
+    return;
+  }
+  const max = Math.max(1, ...list.map(x => x.visitors || 0));
+  const bars = list.map(x => '<div class="vis-bar" title="' + esc(x.day + ': ' + _num(x.visitors) + ' visitors, ' + _num(x.views) + ' views') + '">'
+    + '<i style="height:' + Math.round((x.visitors || 0) / max * 100) + '%"></i></div>').join('');
+  const rows = (items, key, empty) => items.length
+    ? items.map(x => '<div class="vis-row"><span class="vis-k">' + esc(x[key]) + '</span><span class="vis-v">' + esc(_num(x.views)) + '</span></div>').join('')
+    : '<div class="vis-row"><span class="vis-k">' + esc(empty) + '</span></div>';
+  const dv = d.devices || {}, devTotal = (dv.phone || 0) + (dv.desktop || 0) + (dv.other || 0);
+  const pct = n => devTotal ? Math.round((n || 0) / devTotal * 100) + '%' : '0%';
+  const dev = [['📱 Phone', dv.phone], ['💻 Computer', dv.desktop]].concat(dv.other ? [['Other', dv.other]] : [])
+    .map(([k, n]) => '<div class="vis-row"><span class="vis-k">' + esc(k) + '</span><span class="vis-v">' + esc(_num(n) + ' · ' + pct(n)) + '</span></div>').join('');
+  body.innerHTML =
+    '<div class="vis-card"><div class="vis-h">Visitors per day</div><div class="vis-chart">' + bars + '</div>'
+    + '<div class="vis-axis"><span>' + esc(list[0]?.day || '') + '</span><span>' + esc(list[list.length - 1]?.day || '') + '</span></div></div>'
+    + '<div class="vis-grid">'
+    + '<div class="vis-card"><div class="vis-h">Top pages (views)</div>' + rows(d.top_pages || [], 'path', 'No pages yet') + '</div>'
+    + '<div class="vis-card"><div class="vis-h">Where they came from (views)</div>' + rows(d.top_refs || [], 'ref', 'Direct / unknown') + '</div>'
+    + '<div class="vis-card"><div class="vis-h">Phone vs computer (visitors)</div>' + dev + '</div>'
+    + '</div>';
+}
+
+/* ── Likes (GET /api/admin/likes) ── */
+let _likes = [], _likesFilter = 'all';
+function _ago(iso) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (!isFinite(s)) return '';
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  if (s < 30 * 86400) return Math.floor(s / 86400) + ' d ago';
+  return new Date(iso).toLocaleDateString('en-ZA');
+}
+async function loadLikes() {
+  const list = document.getElementById('likes-list');
+  document.getElementById('msg-likes').className = 'msg';
+  try {
+    const r = await fetch('/api/admin/likes?limit=100', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const d = await safeJson(r);
+    if (!r.ok) { _tabMsg('msg-likes', d.error || 'Could not load likes'); list.innerHTML = ''; return; }
+    _likes = d.likes || [];
+    const s = d.summary || {};
+    document.getElementById('lk-total').textContent = _num(_likes.length);
+    document.getElementById('lk-events').textContent = _num(s.events);
+    document.getElementById('lk-posts').textContent = _num(s.posts);
+    document.getElementById('lk-biz').textContent = _num(s.businesses);
+  } catch(e) { _tabMsg('msg-likes', 'Network error: ' + e.message); list.innerHTML = ''; return; }
+  renderLikes();
+}
+function filterLikes(kind, btn) {
+  _likesFilter = kind;
+  document.querySelectorAll('.lk-chip').forEach(b => b.classList.toggle('active', b === btn));
+  renderLikes();
+}
+function renderLikes() {
+  const KIND = { event: 'event', post: 'post', business: 'business' };
+  const rows = _likes.filter(l => _likesFilter === 'all' || l.kind === _likesFilter);
+  document.getElementById('likes-list').innerHTML = rows.length ? rows.map(l => {
+    const u = l.user || {};
+    // Links come from the server ('/e/…', '/?ev=…', '/?bid=…'); only same-site paths are used.
+    const target = l.link && /^\/(?!\/)/.test(l.link)
+      ? '<a href="' + esc(l.link) + '" target="_blank" rel="noopener">' + esc(l.target_name) + '</a>'
+      : '“' + esc(l.target_name) + '”';
+    return '<div class="lk-row"><div><b>' + esc(u.name) + '</b>' + (u.handle ? ' <span style="color:var(--mu)">@' + esc(u.handle) + '</span>' : '')
+      + ' liked ' + esc(KIND[l.kind] || 'item') + ' ' + target + '</div>'
+      + '<div class="lk-t">' + esc(_ago(l.at)) + '</div></div>';
+  }).join('') : '<div style="padding:40px;text-align:center;color:var(--mu)">No likes yet.</div>';
 }
 
 async function runQuicketSeed() {
