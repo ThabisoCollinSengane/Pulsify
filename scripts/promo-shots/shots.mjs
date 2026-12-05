@@ -17,46 +17,46 @@ const shot = async (name, opts = {}) => { await p.waitForTimeout(opts.wait ?? 15
 const hide = () => p.addStyleTag({ content: '#tour-chip,#launch-ov,.toast{display:none!important}' }).catch(() => {});
 async function go(url) { await p.goto(BASE + url, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000); await hide(); }
 
+const tall = await b.newContext({ viewport: { width: 390, height: 2600 }, deviceScaleFactor: 1080 / 390, isMobile: true, hasTouch: true,
+  userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' });
+await tall.addInitScript(() => { try { localStorage.setItem('p_onboarded', '1'); localStorage.setItem('p_launch_pref', 'browser'); } catch (e) {}
+  Object.defineProperty(navigator, 'doNotTrack', { get: () => '1' }); });
+const t = await tall.newPage();
+async function tallShot(url, name) {
+  await t.goto(BASE + url, { waitUntil: 'domcontentloaded' }); await t.waitForTimeout(9000);
+  await t.addStyleTag({ content: '#tour-chip,#launch-ov,.toast{display:none!important}' }).catch(() => {});
+  await t.waitForTimeout(1500); await t.screenshot({ path: OUT + name + '.png' }); log('shot', name);
+}
 try {
+  await tallShot('/', 'home-tall');
+  await tallShot('/feeds', 'feeds-tall');
+} catch (e) { log('tall failed', e.message); }
+
+try {
+  // Squads: the owner's public squad "Gents" (detail is public for public squads)
   await go('/');
-  await shot('home');
-  await p.evaluate(() => window.scrollTo(0, 0));
-  await shot('home-tall', { full: true });
+  await p.evaluate(() => window.openSocialSheet && openSocialSheet('squads'));
+  await p.waitForTimeout(3000);
+  await p.evaluate(() => { renderSquadTabs([{ id: '75020040-9306-43e5-98a0-16e23d444d21', name: 'Gents', template_type: 'general' }]); showSquadTab('75020040-9306-43e5-98a0-16e23d444d21'); });
+  await p.waitForTimeout(5000);
+  await shot('squad');
+} catch (e) { log('squad failed', e.message); }
 
-  await go('/feeds');
-  await shot('feeds');
-  await shot('feeds-tall', { full: true });
+try {
+  await go('/?ev=org_sauciety_somewhere_in_dubane_20261212');
+  await p.waitForTimeout(3000);
+  await shot('event');
+} catch (e) { log('event failed', e.message); }
 
-  await go('/');
-  await p.evaluate(() => window.showTab && showTab('discover'));
-  await p.waitForTimeout(5000); await hide();
-  await shot('discover');
-  try {
-    await p.evaluate(() => window.openSocialSheet && openSocialSheet('squads'));
-    await p.waitForTimeout(4000);
-    await shot('squads');
-    const chip = await p.$('.sq-tab-chip');
-    if (chip) { await chip.click(); await p.waitForTimeout(4000); await shot('squad'); }
-    else log('no squad chip');
-  } catch (e) { log('squads failed', e.message); }
-
-  await go('/');
-  await p.evaluate(() => window.showTab && showTab('map'));
-  await p.waitForTimeout(9000); await hide();
-  await shot('map');
-
-  // An event with a poster: first feed card
-  await go('/');
-  const card = await p.$('#events-feed .fc');
-  if (card) { await card.click(); await p.waitForTimeout(4000); await shot('event'); await shot('event-tall', { full: true }); }
-  else log('no event card');
-
-  // Lumi
+try {
   await go('/');
   await p.evaluate(() => window.showTab && showTab('discover'));
   await p.waitForTimeout(4000); await hide();
-  const lumi = await p.$('text=Ask Lumi');
-  if (lumi) { await lumi.click(); await p.waitForTimeout(3000); await shot('lumi'); }
-  else log('no lumi card');
-} catch (e) { log('ERROR', e.message); }
+  await p.click('text=Ask Lumi', { timeout: 8000 });
+  await p.waitForTimeout(3000);
+  await shot('lumi-open');
+  const box = await p.$('textarea, input[placeholder*="looking"], input[placeholder*="Ask"]');
+  if (box) { await box.fill("What's on in Durban this weekend?"); await box.press('Enter'); await p.waitForTimeout(15000); await shot('lumi'); }
+  else log('no lumi input');
+} catch (e) { log('lumi failed', e.message); }
 await b.close();
