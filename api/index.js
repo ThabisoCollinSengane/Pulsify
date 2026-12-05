@@ -447,7 +447,7 @@ function trackRow(req) {
   let ref = null;
   if (typeof b.r === 'string' && b.r) {
     try { ref = new URL(b.r).hostname.toLowerCase(); } catch { ref = null; }
-    if (ref && (ref.endsWith('pulsefy.co.za') || ref.endsWith('vercel.app'))) ref = null;
+    if (ref && /(^|\.)(pulsefy\.co\.za|vercel\.app)$/.test(ref)) ref = null;
     ref = ref ? ref.slice(0, 80) : null;
   }
   const device = /Mobi|Android|iPhone|iPad/i.test(ua) ? 'phone' : 'desktop';
@@ -462,7 +462,14 @@ module.exports = async (req, res) => {
   if (req.method === 'POST' && (req.url || '').split('?')[0].replace(/^\/api/, '') === '/track') {
     try {
       const row = rateLimit(req, { key: 'track', limit: 30, windowMs: 60000 }).ok ? trackRow(req) : null;
-      if (row) {
+      // An event page only counts if the event is real (stops made-up /e/ paths filling Top pages)
+      const evId = row && row.path.startsWith('/e/') ? decodeURIComponent(row.path.slice(3)) : null;
+      let ok = !!row;
+      if (evId && !/^qkt_\d{1,12}$/.test(evId)) {
+        const { data, error: evErr } = await sb().from('events').select('id').eq('id', evId).maybeSingle();
+        ok = !evErr && !!data;
+      }
+      if (ok) {
         const { error } = await sb().from('page_views').insert(row);
         if (error) console.error('[track]', error.message);
       }
