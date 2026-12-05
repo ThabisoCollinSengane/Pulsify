@@ -38,7 +38,7 @@
 - [x] QR scanner view (Scan tab → `validate-ticket`)
 
 ## Hard rules
-- Role must be `organizer` in `profiles`.
+- Role must be `organizer` in `profiles` (admins may use the dashboard too — owner, 5 Dec 2026; POST /events, /events/draft and organiser post types accept `admin`).
 - Coordinates must be valid SA (use geocoding if missing).
 - Free accounts cannot spam.
 - Never use `city` column — always `venue_city`.

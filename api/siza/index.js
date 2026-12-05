@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { sb, sbAs, corsHeaders, verifyToken, rateLimited, captureError, validate, flagEnabled } = require('../../lib/shared');
-const { groqChat, groqEmbed, buildLumiSystemPrompt, buildPartnerPrompt, lastGroqModel } = require('../../lib/groq');
+const { groqChat, groqEmbed, groqVisionModels, buildLumiSystemPrompt, buildPartnerPrompt, lastGroqModel } = require('../../lib/groq');
 
 /* ─── Lumi context helpers ─────────────────────────────────── */
 // Dates are handled as SA-local YYYY-MM-DD strings (events.date_local is too).
@@ -284,6 +284,9 @@ module.exports = async (req, res) => {
           results.groq_embed = `ERR: ${(e.message || '').slice(0, 80)}`;
         }
       }
+
+      // Vision models for "Post with Lumi" poster reading
+      results.vision_models = groqKey ? await groqVisionModels().catch(e => `ERR: ${(e.message || '').slice(0, 80)}`) : 'GROQ_API_KEY not set';
 
       const ok = results.groq_chat === 'OK';
       return res.status(200).json({ ok, model: lastGroqModel() || null, results });

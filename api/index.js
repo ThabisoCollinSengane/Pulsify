@@ -740,7 +740,8 @@ module.exports = async (req, res) => {
       const { data: poster } = await sb().from('profiles').select('role,subscription_type').eq('id', user.id).single();
       // Page post types only for that account type (they notify every follower)
       const PAGE_TYPES = { business_update: 'business', business_event: 'business', organizer: 'organizer' };
-      const post_type = PAGE_TYPES[req.body?.post_type] && PAGE_TYPES[req.body.post_type] === poster?.role ? req.body.post_type : 'attended_photo';
+      const pageRole = poster?.role === 'admin' ? 'organizer' : poster?.role; // admins post from the organiser dashboard
+      const post_type = PAGE_TYPES[req.body?.post_type] && PAGE_TYPES[req.body.post_type] === pageRole ? req.body.post_type : 'attended_photo';
 
       // An organiser/business announcing their OWN event may post its flyer from anywhere
       let ownEvent = null;
