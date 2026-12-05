@@ -22,17 +22,13 @@ await ctx.setGeolocation({ latitude: -29.8579, longitude: 31.0292 });
 try {
   await go('/');
   await p.evaluate(() => window.showTab && showTab('map'));
-  await p.waitForTimeout(10000); await hide();
+  await p.waitForTimeout(8000); await hide();
+  await p.evaluate(() => { const el = document.querySelector('#explore-bar,.explore-bar'); if (window.toggleExplore && el && el.offsetParent) toggleExplore(); });
+  await p.evaluate(() => mapObj && mapObj.jumpTo({ center: [31.02, -29.84], zoom: 11.2, bearing: 0, pitch: 0 }));
+  await p.waitForTimeout(6000);
   await shot('map');
+  await p.evaluate(() => mapObj && mapObj.jumpTo({ center: [31.0, -29.8], zoom: 9.6 }));
+  await p.waitForTimeout(6000);
+  await shot('map-wide');
 } catch (e) { log('map failed', e.message); }
-try {
-  await go('/');
-  await p.evaluate(() => window.openSocialSheet && openSocialSheet('squads'));
-  await p.waitForTimeout(3000);
-  await p.evaluate(() => { renderSquadTabs([{ id: '75020040-9306-43e5-98a0-16e23d444d21', name: 'Gents', template_type: 'general' }]); showSquadTab('75020040-9306-43e5-98a0-16e23d444d21'); });
-  await p.waitForTimeout(5000);
-  for (const tab of ['plans', 'calendar', 'cal']) {
-    try { await p.evaluate(tb => showSqTab(tb, '75020040-9306-43e5-98a0-16e23d444d21'), tab); await p.waitForTimeout(3500); await shot('squad-' + tab); } catch (e) { log('tab', tab, e.message); }
-  }
-} catch (e) { log('squad failed', e.message); }
 await b.close();
