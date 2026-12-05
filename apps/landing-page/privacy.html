@@ -46,7 +46,7 @@ th{font-family:'Syne',sans-serif;font-size:.68rem;letter-spacing:.06em;text-tran
 
 <div class="hero">
   <h1>Privacy Policy</h1>
-  <p>How we collect, use and protect your personal information.<br/>Last updated: 4 December 2026</p>
+  <p>How we collect, use and protect your personal information.<br/>Last updated: 5 December 2026</p>
 </div>
 
 <div class="content">
@@ -70,7 +70,7 @@ th{font-family:'Syne',sans-serif;font-size:.68rem;letter-spacing:.06em;text-tran
       <li><strong>Organisers and businesses:</strong> business details, any bank details you gave us before 4 December 2026 (we no longer ask for them), and, if you apply for verification, a selfie and ID document.</li>
       <li><strong>What you share:</strong> posts, photos, comments, likes, follows, squads and squad messages, saved events and events you're going to.</li>
       <li><strong>Location:</strong> your device location is used in your browser to show what's near you and to check that a photo post or "I'm here" check-in is at the place. We store <em>which place</em> you visited, not your device's coordinates.</li>
-      <li><strong>Technical:</strong> your browser stores your login session and a few app settings on your device. If you turn on notifications, we keep your device's push subscription.</li>
+      <li><strong>Technical:</strong> your browser stores your login session, a few app settings and a random number we use to count visits (see section 10) on your device. If you turn on notifications, we keep your device's push subscription.</li>
     </ul>
   </div>
 
@@ -101,7 +101,7 @@ th{font-family:'Syne',sans-serif;font-size:.68rem;letter-spacing:.06em;text-tran
           <li>HubSpot: customer records for organisers, businesses and people who opted in to marketing</li>
           <li>Mapbox and OpenStreetMap (Nominatim): maps and looking up venue addresses</li>
           <li>Sentry: error reports, when enabled</li>
-          <li>Groq: the AI behind Lumi. What you type to Lumi, and posters or event details organisers give Lumi to fill in an event, are sent to it to get an answer</li>
+          <li>Groq: the AI behind Lumi. What you type to Lumi, and posters or event details organisers give Lumi to fill in an event, are sent to it to get an answer. Organisers' event details may also be sent to it to write event write-ups (descriptions)</li>
         </ul>
       </li>
       <li><strong>Authorities</strong> when the law requires it.</li>
@@ -127,6 +127,7 @@ th{font-family:'Syne',sans-serif;font-size:.68rem;letter-spacing:.06em;text-tran
       <tr><td>Ticket and order records</td><td>5 years for tax law. If you delete your account, your name and contact details are removed from them.</td></tr>
       <tr><td>Verification selfie and ID document</td><td>Deleted 90 days after the verification decision</td></tr>
       <tr><td>Copies of emails we sent you</td><td>30 days</td></tr>
+      <tr><td>Visit counts (page, website you came from, phone or computer)</td><td>90 days</td></tr>
       <tr><td>Staff activity logs (who did what)</td><td>As long as needed for security and audit</td></tr>
     </table></div>
   </div>
@@ -154,7 +155,8 @@ th{font-family:'Syne',sans-serif;font-size:.68rem;letter-spacing:.06em;text-tran
 
   <div class="sec">
     <h2>10. Cookies and device storage</h2>
-    <p>Pulsefy uses your browser's storage only to keep you signed in and remember app settings (like your last chats with Lumi). We don't use advertising or cross-site tracking cookies. Clearing your browser data signs you out.</p>
+    <p>Pulsefy uses your browser's storage only to keep you signed in, remember app settings (like your last chats with Lumi) and count visits. We don't use advertising or cross-site tracking cookies. Clearing your browser data signs you out.</p>
+    <p>We count visits to our pages (which page, the website you came from, and whether you use a phone or a computer) using a random number saved on your device. It isn't linked to your name or account, and we don't store your IP address. We delete these counts after 90 days.</p>
   </div>
 
   <div class="sec">
@@ -168,7 +170,19 @@ th{font-family:'Syne',sans-serif;font-size:.68rem;letter-spacing:.06em;text-tran
     <p>Information Officer, Pulsefy (Pty) Ltd, South Africa · <a href="mailto:privacy@pulsefy.co.za">privacy@pulsefy.co.za</a></p>
   </div>
 
-  <div class="date">Last updated: 4 December 2026 · Version 1.0 · <a href="/terms">Terms of Service</a></div>
+  <div class="date">Last updated: 5 December 2026 · Version 1.0 · <a href="/terms">Terms of Service</a></div>
 </div>
+<script>
+// Count this page view for the admin Visitors tab: random device id, not linked to the account (/privacy section 10).
+(function(){try{
+  if(navigator.doNotTrack==='1'||!navigator.sendBeacon)return;
+  var v=null;try{v=localStorage.getItem('pf_vid')}catch(e){}
+  if(!/^[a-f0-9]{32}$/.test(v||'')){
+    v=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(x){return(x<16?'0':'')+x.toString(16)}).join('');
+    try{localStorage.setItem('pf_vid',v)}catch(e){}
+  }
+  navigator.sendBeacon('/api/track',new Blob([JSON.stringify({v:v,p:location.pathname,r:document.referrer})],{type:'text/plain'}));
+}catch(e){}})();
+</script>
 </body>
 </html>

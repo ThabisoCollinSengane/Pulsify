@@ -2,7 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
 const { sendOrderEmail, unsubToken } = require('../lib/email');
 const { queueEmail } = require('../lib/email-queue');
-const { rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA } = require('../lib/shared');
+const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA } = require('../lib/shared');
 const { syncTicketPurchase, syncBusinessRegistration, deleteContact } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const { SA_BANK_CODES } = require('../lib/payouts');
@@ -425,9 +425,51 @@ async function fetchQuicketEvents(citiesToFetch, genre = 'all') {
   return events;
 }
 
+// Page-view counting for the admin Visitors tab (db/page_views.sql). Returns the row to insert, or
+// null to drop it. Random per-device id only; no IP, no account. Bots and unknown pages are dropped.
+const TRACK_BOT = /bot|crawl|spider|headless|lighthouse|preview|facebookexternalhit|slurp|whatsapp|python|curl|wget/i;
+const TRACK_PAGES = /^\/(signin|create-account|privacy|terms|durban(\/[a-z-]{1,30})?)?$/;
+function trackRow(req) {
+  const ua = String(req.headers['user-agent'] || '');
+  if (!ua || TRACK_BOT.test(ua)) return null;
+  let b;
+  try { b = req.body; } catch { return null; } // Vercel throws on invalid JSON
+  if (Buffer.isBuffer(b)) b = b.toString('utf8');
+  if (typeof b === 'string') { try { b = JSON.parse(b); } catch { return null; } }
+  if (!b || typeof b !== 'object') return null;
+  const visitor = typeof b.v === 'string' ? b.v : '';
+  if (!/^[a-f0-9]{32}$/.test(visitor)) return null;
+  let path = (typeof b.p === 'string' ? b.p : '').split(/[?#]/)[0];
+  if (path.length > 1) path = path.replace(/\/$/, '');
+  const ev = path.match(/^\/e\/([A-Za-z0-9_.:%-]+)$/);
+  if (ev) path = '/e/' + ev[1].slice(0, 60);
+  else if (!TRACK_PAGES.test(path)) return null;
+  let ref = null;
+  if (typeof b.r === 'string' && b.r) {
+    try { ref = new URL(b.r).hostname.toLowerCase(); } catch { ref = null; }
+    if (ref && (ref.endsWith('pulsefy.co.za') || ref.endsWith('vercel.app'))) ref = null;
+    ref = ref ? ref.slice(0, 80) : null;
+  }
+  const device = /Mobi|Android|iPhone|iPad/i.test(ua) ? 'phone' : 'desktop';
+  return { visitor, path, ref, device };
+}
+
 module.exports = async (req, res) => {
   Object.entries(corsHeaders(req)).forEach(([k, v]) => res.setHeader(k, v));
   if (req.method === 'OPTIONS') return res.status(200).end();
+
+  /* ─── POST /track ── page-view beacon (public). Always 204; own rate bucket, not the API's. ─── */
+  if (req.method === 'POST' && (req.url || '').split('?')[0].replace(/^\/api/, '') === '/track') {
+    try {
+      const row = rateLimit(req, { key: 'track', limit: 30, windowMs: 60000 }).ok ? trackRow(req) : null;
+      if (row) {
+        const { error } = await sb().from('page_views').insert(row);
+        if (error) console.error('[track]', error.message);
+      }
+    } catch (e) { console.error('[track]', e.message); }
+    return res.status(204).end();
+  }
+
   if (rateLimited(req, res, { limit: 100, windowMs: 60000 })) return;
 
   const url    = (req.url || '/').split('?')[0].replace(/^\/api/, '') || '/';
