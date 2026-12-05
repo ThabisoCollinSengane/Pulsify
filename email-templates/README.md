@@ -56,9 +56,9 @@ chosen `role` in `user_metadata`, which GoTrue exposes as `{{ .Data.role }}`:
 
 | `role` value | Welcome shown |
 |--------------|---------------|
-| `organizer`  | 🎪 Organizer — create events, sell tickets, track sales |
-| `business`   | 🏪 Business — list your venue, post your menu, take orders |
-| anything else (`user`) | 🎟 Discover events, book tickets, roll with your squad |
+| `organizer`  | 🎪 Organizer — post events, take free RSVPs |
+| `business`   | 🏪 Business — list your venue, post your menu and events |
+| anything else (`user`) | 🎟 Discover events, RSVP to free events, roll with your squad |
 
 This is a single Supabase template — Supabase has only one "Confirm signup" slot,
 so the per-type copy is handled with the `{{ if eq .Data.role ... }}` conditional
