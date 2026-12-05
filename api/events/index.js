@@ -1,4 +1,4 @@
-const { sb, sbAs, corsHeaders, haverBox, geocodeSA, checkPinVsTown, rateLimited, authUser, captureError, validate } = require('../../lib/shared');
+const { sb, sbAs, corsHeaders, haverBox, geocodeSA, checkPinVsTown, provCode, rateLimited, authUser, captureError, validate } = require('../../lib/shared');
 const { groqVision, groqJson } = require('../../lib/groq');
 
 /* ─── Post with Lumi: draft cleaning (also used by POST /events) ─── */
@@ -19,6 +19,9 @@ function cleanLineup(v) {
   return (Array.isArray(v) ? v : []).map(a => cleanName(a, 60)).filter(Boolean).slice(0, 20);
 }
 const pinTownError = chk => ({ error: `Your map pin is ${chk.km} km from ${chk.town}. Move the pin onto the venue, or fix the town.`, code: 'PIN_TOWN_MISMATCH' });
+// The town is looked up on Nominatim/Mapbox, so keep it to a plain place name.
+const badTown = t => typeof t !== 'string' || t.trim().length > 60 || !/^[A-Za-zÀ-ÿ .'-]+$/.test(t.trim());
+const TOWN_ERROR = { error: 'Town can only have letters, spaces, apostrophes, dots and dashes.' };
 function cleanUrl(v) {
   const s = typeof v === 'string' ? v.trim() : '';
   return s && s.length <= 300 && SAFE_URL.test(s) && !isSocial(s) ? s : null;
@@ -210,6 +213,7 @@ module.exports = async (req, res) => {
 
     /* ─── POST /events (organizer creates event) ─────────── */
     if (url === '/events' && req.method === 'POST') {
+      if (rateLimited(req, res, { limit: 10, windowMs: 60000, key: 'evwrite' })) return;
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
       if (!['organizer', 'admin'].includes(auth.profile.role)) return res.status(403).json({ error: 'Organizer role required' }); // admins can post events too
@@ -222,7 +226,9 @@ module.exports = async (req, res) => {
       });
       if (!v) return;
       const { name, date_local, venue_name, venue_city } = v;
+      if (badTown(venue_city)) return res.status(400).json(TOWN_ERROR);
       const b = req.body || {};
+      const venue_province = provCode(b.venue_province);
 
       let venue_lat = b.venue_lat != null ? parseFloat(b.venue_lat) : null;
       let venue_lon = b.venue_lon != null ? parseFloat(b.venue_lon) : null;
@@ -232,18 +238,22 @@ module.exports = async (req, res) => {
       // Client may only claim 50 (typed/GPS), 80 (looked up) or 90 (organiser placed the pin on a map).
       // 100 (verified) is set only when an admin approves a location request.
       let location_confidence = venue_lat == null ? 0 : ([50, 80, 90].includes(Number(b.location_confidence)) ? Number(b.location_confidence) : 50);
-      // The pin must be in/near the typed town; a town we can't find makes the pin "approximate".
+      // The pin must be in/near the typed town. A town we can't find makes the pin "approximate"
+      // and (except for admins) holds the event for an admin to check the location.
+      let location_review = false;
       if (venue_lat != null) {
-        const chk = await checkPinVsTown(venue_city, b.venue_province, venue_lat, venue_lon);
+        const chk = await checkPinVsTown(venue_city, venue_province, venue_lat, venue_lon);
         if (!chk.ok) return res.status(400).json(pinTownError(chk));
-        if (!chk.known) location_confidence = 50;
-      }
-
-      // Auto-geocode when no valid coords were supplied — turns a name/address
-      // into a validated SA coordinate so the event still lands on the map.
-      if (venue_lat == null || venue_lon == null) {
-        const geo = await geocodeSA([b.venue_address, venue_name, venue_city, b.venue_province].filter(Boolean).join(', '));
-        if (geo) { venue_lat = geo.lat; venue_lon = geo.lon; location_confidence = 80; }
+        if (!chk.known) { location_confidence = 50; location_review = auth.profile.role !== 'admin'; }
+      } else {
+        // Auto-geocode when no valid coords were supplied — turns a name/address
+        // into a validated SA coordinate so the event still lands on the map.
+        // A looked-up pin away from the town is dropped (the organiser didn't place it).
+        const geo = await geocodeSA([b.venue_address, venue_name, venue_city, venue_province].filter(Boolean).join(', '));
+        if (geo) {
+          const chk = await checkPinVsTown(venue_city, venue_province, geo.lat, geo.lon);
+          if (chk.ok) { venue_lat = geo.lat; venue_lon = geo.lon; location_confidence = chk.known ? 80 : 50; }
+        }
       }
 
       if (b.image_url && !(typeof b.image_url === 'string' && /^https?:\/\/[^"'<>\s]+$/.test(b.image_url))) return res.status(400).json({ error: 'Banner image must be a full web address starting with https://' });
@@ -262,7 +272,7 @@ module.exports = async (req, res) => {
       const is_free = tiers.every(t => t.price === 0);
 
       // approved is decided server-side from the organizer's subscription — never trust the client for this.
-      const approved = auth.profile.subscription_type === 'premium' || auth.profile.subscription_type === 'trial';
+      const approved = !location_review && (auth.profile.subscription_type === 'premium' || auth.profile.subscription_type === 'trial');
 
       const eventId = 'org_' + auth.user.id.slice(0, 8) + '_' + Date.now();
 
@@ -273,7 +283,7 @@ module.exports = async (req, res) => {
         time_local: b.time_local || null,
         venue_name,
         venue_city,
-        venue_province: b.venue_province || null,
+        venue_province,
         venue_address: cleanStr(b.venue_address, 200),
         image_url: b.image_url || null,
         genre: b.genre || 'other',
@@ -295,7 +305,7 @@ module.exports = async (req, res) => {
       const tierRows = tiers.map(t => ({ event_id: eventId, name: t.name, price: t.price, capacity: t.capacity, sort_order: t.sort_order }));
       const { error: tierErr } = await sb().from('ticket_tiers').insert(tierRows);
 
-      return res.status(200).json({ id: eventId, approved, tier_error: tierErr ? tierErr.message : null });
+      return res.status(200).json({ id: eventId, approved, location_review, tier_error: tierErr ? tierErr.message : null });
     }
 
     /* ─── POST /events/draft (Post with Lumi: poster/link/text → form draft, writes nothing) ─── */
@@ -416,6 +426,7 @@ module.exports = async (req, res) => {
     /* ─── PATCH /events/:id (organizer edits own event) ──── */
     const editEvId = url.match(/^\/events\/([^/]+)$/)?.[1];
     if (editEvId && req.method === 'PATCH') {
+      if (rateLimited(req, res, { limit: 10, windowMs: 60000, key: 'evwrite' })) return;
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
 
@@ -432,6 +443,11 @@ module.exports = async (req, res) => {
         if (k === 'genre' && !b[k]) continue; // an empty genre picker must not wipe a multi-genre event
         patch[k] = b[k] || null;
       }
+      if (patch.venue_city) {
+        if (badTown(patch.venue_city)) return res.status(400).json(TOWN_ERROR);
+        patch.venue_city = patch.venue_city.trim();
+      }
+      if ('venue_province' in patch) patch.venue_province = provCode(patch.venue_province);
       if (typeof b.siza_enabled === 'boolean') patch.siza_enabled = b.siza_enabled;
       if (b.venue_lat != null && b.venue_lon != null) {
         const lat = parseFloat(b.venue_lat), lon = parseFloat(b.venue_lon);
@@ -444,23 +460,33 @@ module.exports = async (req, res) => {
       // Venue actually changed (or has no pin yet) and no coords were sent — re-geocode.
       // A plain edit never touches an organiser-placed (90) or admin-verified (100) pin.
       const venueChanged = (b.venue_name !== undefined && (b.venue_name || null) !== (existing.venue_name || null))
-        || (b.venue_city !== undefined && (b.venue_city || null) !== (existing.venue_city || null));
-      if (patch.venue_lat === undefined && b.venue_name && b.venue_city && (venueChanged || existing.venue_lat == null)
+        || ('venue_city' in patch && patch.venue_city !== (existing.venue_city || null));
+      const town = 'venue_city' in patch ? patch.venue_city : existing.venue_city;
+      const townProv = 'venue_province' in patch ? patch.venue_province : existing.venue_province;
+      let location_review = false;
+      if (patch.venue_lat === undefined && b.venue_name && patch.venue_city && (venueChanged || existing.venue_lat == null)
           && !(existing.venue_lat != null && existing.location_confidence >= 90)) {
-        const geo = await geocodeSA([b.venue_address, b.venue_name, b.venue_city, b.venue_province].filter(Boolean).join(', '));
-        if (geo) { patch.venue_lat = geo.lat; patch.venue_lon = geo.lon; patch.location_confidence = 80; }
+        const geo = await geocodeSA([b.venue_address, b.venue_name, patch.venue_city, patch.venue_province].filter(Boolean).join(', '));
+        if (geo) {
+          // A looked-up pin away from the town is dropped (the organiser didn't place it).
+          const chk = await checkPinVsTown(town, townProv, geo.lat, geo.lon);
+          if (chk.ok) { patch.venue_lat = geo.lat; patch.venue_lon = geo.lon; patch.location_confidence = chk.known ? 80 : 50; }
+          else { patch.venue_lat = null; patch.venue_lon = null; patch.location_confidence = 0; }
+        }
       }
       // Pin moved by the client, or town/province changed under an existing pin: the pin must be
-      // near the town. Skipped when the pin was just looked up from the new venue above.
-      const provChanged = b.venue_province !== undefined && (b.venue_province || null) !== (existing.venue_province || null);
-      const cityChanged = b.venue_city !== undefined && (b.venue_city || null) !== (existing.venue_city || null);
+      // near the town. A town we can't find holds the event for an admin to check (admins exempt).
+      const provChanged = 'venue_province' in patch && patch.venue_province !== provCode(existing.venue_province);
+      const cityChanged = 'venue_city' in patch && patch.venue_city !== (existing.venue_city || null);
       const pinLat = 'venue_lat' in patch ? patch.venue_lat : existing.venue_lat;
       const pinLon = 'venue_lon' in patch ? patch.venue_lon : existing.venue_lon;
-      const town = 'venue_city' in patch ? patch.venue_city : existing.venue_city;
       if ((clientPin || ((cityChanged || provChanged) && !('venue_lat' in patch))) && pinLat != null && pinLon != null && town) {
-        const chk = await checkPinVsTown(town, 'venue_province' in patch ? patch.venue_province : existing.venue_province, pinLat, pinLon);
+        const chk = await checkPinVsTown(town, townProv, pinLat, pinLon);
         if (!chk.ok) return res.status(400).json(pinTownError(chk));
-        if (!chk.known) patch.location_confidence = Math.min(clientPin ? patch.location_confidence : (existing.location_confidence ?? 50), 50);
+        if (!chk.known) {
+          patch.location_confidence = Math.min(clientPin ? patch.location_confidence : (existing.location_confidence ?? 50), 50);
+          if (auth.profile.role !== 'admin') { location_review = true; patch.approved = false; }
+        }
       }
       // Ticket tiers: [{ id?, name, price, capacity }]. Price is locked once a tier has sales,
       // capacity can't drop below what's sold, and a tier with sales can't be removed.
@@ -523,7 +549,7 @@ module.exports = async (req, res) => {
       }
       const { error } = await sb().from('events').update(patch).eq('id', editEvId);
       if (error) return res.status(400).json({ error: error.message });
-      return res.status(200).json({ success: true });
+      return res.status(200).json({ success: true, location_review });
     }
 
     /* ─── POST /events/:id/request-map — ask admins to put the event on the map ── */

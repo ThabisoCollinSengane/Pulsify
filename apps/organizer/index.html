@@ -111,7 +111,7 @@ select.inp option{background:#1C1140}
 .sqp-group{background:var(--surf2);border:1px solid var(--border);border-radius:14px;padding:13px 13px 14px;margin-bottom:12px}
 .sqp-group-label{font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--or);margin-bottom:10px}
 .sqp-fl{display:block;font-size:.66rem;font-weight:600;color:var(--mu2);margin-bottom:4px}
-.toast{position:fixed;bottom:calc(var(--bh) + 16px + env(safe-area-inset-bottom, 0px));box-shadow:0 4px 24px rgba(0,0,0,.5);left:50%;transform:translateX(-50%) translateY(12px);background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:10px 22px;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--tx);z-index:9999;opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap}
+.toast{position:fixed;bottom:calc(var(--bh) + 16px + env(safe-area-inset-bottom, 0px));box-shadow:0 4px 24px rgba(0,0,0,.5);left:50%;transform:translateX(-50%) translateY(12px);background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:10px 22px;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--tx);z-index:9999;opacity:0;transition:all .3s;pointer-events:none;white-space:normal;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.ok{border-color:rgba(198,255,74,.4);color:var(--li)}
 .toast.err{border-color:rgba(255,45,120,.4);color:var(--pk)}
@@ -2367,7 +2367,8 @@ async function submitEvent() {
     }
     if (showOnMap && !mapAsked) setTimeout(() => toast('Event saved, but the map pin request didn\'t go through', 'err'), 5200);
 
-    toast(showOnMap && mapAsked ? '🎉 Event submitted! Map pin request sent to admin.' : (isPremiumApproved ? '🎉 Event created and posted to feed!' : '🎉 Event submitted — pending admin approval before it goes live.'), 'ok');
+    if (evData.location_review) toast('We couldn\'t find ' + city + ' on the map, so our team will check the location before your event goes live.');
+    else toast(showOnMap && mapAsked ? '🎉 Event submitted! Map pin request sent to admin.' : (isPremiumApproved ? '🎉 Event created and posted to feed!' : '🎉 Event submitted — pending admin approval before it goes live.'), 'ok');
     document.getElementById('ev-name').value = '';
     document.getElementById('ev-date').value = '';
     document.getElementById('ev-venue').value = '';
@@ -2631,7 +2632,8 @@ async function saveEventEdit() {
   if (!editRes.ok) { toast('Could not save event: ' + (editData.error || 'unknown error'), 'err'); return; }
   if (_evMap[_editEvId]) { const { tiers: _t, ...evUpd } = upd; Object.assign(_evMap[_editEvId], evUpd); }
   closeOrgSheet('org-edit-event-sheet');
-  toast('Event updated ✅', 'ok');
+  if (editData.location_review) toast('We couldn\'t find ' + city + ' on the map, so our team will check the location before your event goes live.');
+  else toast('Event updated ✅', 'ok');
   const editSizaText = (document.getElementById('edit-siza-knowledge-text')?.value || '').trim();
   if (upd.siza_enabled && editSizaText) {
     fetch('/api/siza/ingest/' + _editEvId, {
