@@ -417,7 +417,7 @@ The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, sav
   (`localStorage.pf_vid`), page (allow-list; `/e/<id>` only if the event exists or `qkt_<n>`), referrer host, phone/desktop,
   OS + browser name (read from the user agent, which is not stored), area from Vercel geo headers, screen size.
   No IP, no user agent stored, Do Not Track respected. Snippet on home, signin, create-account, privacy, terms and the SEO
-  pages (keep the copies identical); not on dashboards. Home also sends in-app steps via `pfTrack(action, target)`
+  pages (keep those copies identical; home's copy is the exception, it adds `pfTrack`). Needs `db/page_views_details.sql` applied before deploy, or every insert fails; not on dashboards. Home also sends in-app steps via `pfTrack(action, target)`
   (`TRACK_ACTIONS` allow-list; target = id/tab name only; searches never send text; likes/RSVPs/saves/follows are NOT tracked, since the Likes tab names who did them and their times could unmask a visitor). Page views
   = rows with `action` null. `page_views` + `admin_visitor_stats(days)` / `admin_recent_visitors(n)` /
   `admin_visitor_journey(visitor)` service-role only (`db/page_views.sql`, `db/page_views_details.sql`), 90-day purge in
