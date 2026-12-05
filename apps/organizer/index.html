@@ -1328,7 +1328,7 @@ function openSizaStep() {
   document.getElementById('siza-sheet-body').innerHTML = `
     <div style="margin-bottom:18px">
       <p style="font-size:.82rem;color:var(--mu);line-height:1.5;margin-bottom:16px">
-        Lumi AI handles customer questions, explains your event details, and sells tickets — automatically, 24/7 on web and WhatsApp.
+        Lumi AI answers fan questions about your event, like the lineup, time, venue and ticket prices, automatically on web and WhatsApp. Tickets are sold by you, not by Pulsefy.
       </p>
       <label style="display:flex;align-items:center;gap:12px;cursor:pointer;margin-bottom:20px">
         <input type="checkbox" id="siza-toggle" ${enabled ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--or);cursor:pointer">
@@ -2094,6 +2094,56 @@ async function lumiDraft() {
     btn.disabled = false; btn.textContent = 'Fill the form for me';
   }
 }
+// ── Lumi rewords the description for fans (fills #ev-desc only; organiser previews and edits) ──
+function setCapStatus(msg, err, oldText) {
+  const el = document.getElementById('lumi-cap-status');
+  el.textContent = msg || '';
+  el.style.color = err ? 'var(--pk)' : 'var(--mu2)';
+  if (oldText == null) return;
+  const undo = document.createElement('button');
+  undo.type = 'button';
+  undo.textContent = 'Undo';
+  undo.style.cssText = 'background:none;border:none;padding:0 0 0 6px;color:var(--cy);font-size:inherit;text-decoration:underline;cursor:pointer';
+  undo.onclick = () => { document.getElementById('ev-desc').value = oldText; setCapStatus(''); };
+  el.appendChild(undo);
+}
+async function lumiCaption() {
+  const name = document.getElementById('ev-name').value.trim();
+  const desc = document.getElementById('ev-desc').value.trim();
+  if (!name && !desc) return setCapStatus('Add the event name or a few words about it first.', true);
+  const tiers = [];
+  document.querySelectorAll('.ev-tier-row').forEach(row => {
+    const inputs = row.querySelectorAll('input');
+    const tName = inputs[0]?.value?.trim();
+    if (tName) tiers.push({ name: tName, price: parseFloat(inputs[1]?.value) || 0 });
+  });
+  const btn = document.getElementById('lumi-cap-btn');
+  btn.disabled = true; btn.textContent = 'Lumi is writing…';
+  setCapStatus('');
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error('Session expired — please sign in again');
+    const r = await fetch('/api/events/caption', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
+      body: JSON.stringify({ fields: {
+        name, date_local: document.getElementById('ev-date').value, time_local: readOrgEvTime(),
+        venue_name: document.getElementById('ev-venue').value.trim(), venue_city: readEvCity(),
+        lineup: document.getElementById('ev-lineup').value.split(/[,\n]/).map(s => s.trim()).filter(Boolean).slice(0, 20),
+        genre: readEvGenres(), tiers, description: desc,
+      } }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.description) throw new Error(d.message || d.error || 'Lumi couldn\'t write that. Try again, or write it yourself.');
+    const old = document.getElementById('ev-desc').value;
+    document.getElementById('ev-desc').value = d.description;
+    setCapStatus('Check it and edit if you like, then tap Preview to see how it looks.', false, old);
+  } catch (e) {
+    setCapStatus(e.message || 'Lumi couldn\'t write that. Try again, or write it yourself.', true);
+  } finally {
+    btn.disabled = false; btn.textContent = '✨ Write it nicely with Lumi';
+  }
+}
 function fillEventForm(d, missing, file) {
   const set = (id, v) => { if (v) document.getElementById(id).value = v; };
   document.querySelectorAll('.lumi-miss').forEach(el => el.classList.remove('lumi-miss'));
@@ -2214,6 +2264,7 @@ async function submitEvent() {
   if (!date) return toast('Select a date', 'err');
   if (!venue) return toast('Enter a venue', 'err');
   if (!city)  return toast('Enter a city', 'err');
+  if (!time && !confirm('No start time set. Post without a time?')) return;
 
   const showOnMap = document.getElementById('ev-show-on-map')?.checked || false;
 
@@ -2326,6 +2377,7 @@ async function submitEvent() {
     resetEvGenres();
     resetOrgEvTime();
     document.getElementById('ev-desc').value = '';
+    setCapStatus('');
     document.getElementById('ev-img-file').value = '';
     document.getElementById('ev-img-preview').style.display = 'none';
     document.getElementById('ev-img-name').textContent = 'No file chosen';
