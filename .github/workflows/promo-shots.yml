@@ -1,0 +1,19 @@
+name: Promo screenshots
+# Takes phone screenshots of the live site for promo videos and commits them back to the branch.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['scripts/promo-shots/shots.mjs']
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - run: node scripts/promo-shots/shots.mjs
+      - run: |
+          git config user.name "promo-shots" && git config user.email "actions@users.noreply.github.com"
+          git add scripts/promo-shots/out && git commit -m "Promo screenshots" && git push || echo "nothing to commit"
