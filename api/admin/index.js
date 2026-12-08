@@ -430,7 +430,7 @@ module.exports = async (req, res) => {
 
       if (error) throw error;
 
-      // Last sign-in lives in Supabase Auth, not profiles. Best effort: the list still loads without it.
+      // Last sign-in lives in Supabase Auth, not profiles. Best effort: null = never, missing = lookup failed.
       const last = {};
       for (let page = 1; page <= 20; page++) {
         const { data: au, error: aErr } = await sb().auth.admin.listUsers({ page, perPage: 1000 });
@@ -438,7 +438,7 @@ module.exports = async (req, res) => {
         au.users.forEach(u => { last[u.id] = u.last_sign_in_at || null; });
         if (au.users.length < 1000) break;
       }
-      return res.status(200).json({ users: data.map(u => ({ ...u, last_sign_in_at: last[u.id] || null })) });
+      return res.status(200).json({ users: data.map(u => ({ ...u, last_sign_in_at: u.id in last ? last[u.id] : undefined })) });
     }
 
     /* ─── GET /admin/verifications ─────────────────────────── */
