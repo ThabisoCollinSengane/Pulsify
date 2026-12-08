@@ -256,11 +256,12 @@ tr:hover td{background:rgba(255,255,255,.02)}
             <th class="hide-mobile">Subscription</th>
             <th class="hide-mobile">Status</th>
             <th class="hide-mobile">Joined</th>
+            <th class="hide-mobile">Last signed in</th>
             <th>Actions</th>
           </tr>
         </thead>
         <tbody id="users-tbody">
-          <tr><td colspan="7" style="text-align:center;padding:24px;color:var(--mu)">Loading…</td></tr>
+          <tr><td colspan="8" style="text-align:center;padding:24px;color:var(--mu)">Loading…</td></tr>
         </tbody>
       </table>
     </div>
@@ -1540,7 +1541,7 @@ function showUserMsg(m, t) { const el=document.getElementById('msg-users'); el.i
 /* ══════════════════════════════════════════════════════════════════════════════════ */
 
 async function loadUsers() {
-  document.getElementById('users-tbody').innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--mu)">Loading…</td></tr>';
+  document.getElementById('users-tbody').innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--mu)">Loading…</td></tr>';
   try {
     const r = await fetch('/api/admin/users', { headers: { Authorization: 'Bearer ' + adminToken } });
     const json = await safeJson(r);
@@ -1587,7 +1588,7 @@ function renderUsersTable() {
   );
 
   if (!items.length) {
-    document.getElementById('users-tbody').innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--mu)">No users match this filter.</td></tr>';
+    document.getElementById('users-tbody').innerHTML = '<tr><td colspan="8" style="text-align:center;padding:20px;color:var(--mu)">No users match this filter.</td></tr>';
     return;
   }
 
@@ -1616,14 +1617,16 @@ function renderUsersTable() {
       : '<span class="status-badge s-ok">✅ Active</span>';
 
     const joined = new Date(u.created_at).toLocaleDateString();
+    const lastIn = u.last_sign_in_at ? _ago(u.last_sign_in_at) : u.last_sign_in_at === null ? 'never' : '–';
 
     return `<tr>
-      <td class="name-cell" title="${esc(u.display_name || 'No name')}">${esc(u.display_name || 'No name')}<div class="show-mobile" style="font-family:'DM Sans',sans-serif;font-weight:400;font-size:.68rem;color:var(--mu);overflow:hidden;text-overflow:ellipsis">${esc(u.email || '')}</div>${u.suspended ? '<div class="show-mobile" style="font-size:.66rem;color:var(--pk)">🚫 Suspended</div>' : ''}</td>
+      <td class="name-cell" title="${esc(u.display_name || 'No name')}">${esc(u.display_name || 'No name')}<div class="show-mobile" style="font-family:'DM Sans',sans-serif;font-weight:400;font-size:.68rem;color:var(--mu);overflow:hidden;text-overflow:ellipsis">${esc(u.email || '')}</div><div class="show-mobile" style="font-family:'DM Sans',sans-serif;font-weight:400;font-size:.66rem;color:var(--mu)">Joined ${esc(joined)} · last signed in ${esc(lastIn)}</div>${u.suspended ? '<div class="show-mobile" style="font-size:.66rem;color:var(--pk)">🚫 Suspended</div>' : ''}</td>
       <td class="hide-mobile" style="font-family:'JetBrains Mono',monospace;font-size:.72rem">${esc(u.email)}</td>
       <td>${roleBadge}</td>
       <td class="hide-mobile">${subBadge}</td>
       <td class="hide-mobile">${statusBadge}</td>
       <td class="hide-mobile" style="font-size:.72rem;color:var(--mu)">${joined}</td>
+      <td class="hide-mobile" style="font-size:.72rem;color:var(--mu)" title="${esc(u.last_sign_in_at || '')}">${esc(lastIn)}</td>
       <td>
         <details class="row-menu"><summary>Manage ▾</summary>
         <div class="user-actions">
