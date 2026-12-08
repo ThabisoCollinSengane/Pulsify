@@ -2676,14 +2676,15 @@ function _visRows(items, key, empty) {
   if (!items.length) return empty ? '<div class="vis-row"><span class="vis-k">' + esc(empty) + '</span></div>' : '';
   return items.map(x => '<div class="vis-row"><span class="vis-k">' + esc(x[key]) + '</span><span class="vis-v">' + esc(_num(x.visitors)) + '</span></div>').join('');
 }
-// Likely robot: a Linux computer (data-centre browsers) or, outside South Africa, a visit with no taps
+// Likely robot: no taps, and a Linux computer (data-centre browsers) or outside South Africa
 // (crawlers and link-preview bots). Automated browsers (navigator.webdriver) aren't counted since 8 Dec 2026.
 function _visBot(v) {
+  if (v.actions > 0) return false;   // robots don't tap around the app
   if (v.os === 'Linux' && v.device === 'desktop') return true;
   // Country code only when it's unambiguous: 'City, Region, CC' or 'CC' alone ('Cape Town, WC' could be a region).
   const parts = (v.area || '').split(', '), last = parts[parts.length - 1];
   const cc = (parts.length === 3 || parts.length === 1) && /^[A-Z]{2}$/.test(last) ? last : null;
-  return !!cc && cc !== 'ZA' && !(v.actions > 0);
+  return !!cc && cc !== 'ZA';
 }
 function _visRow(v, bot) {
   const id = /^[a-f0-9]{32}$/.test(v.visitor || '') ? v.visitor : '';
