@@ -425,6 +425,8 @@ The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, sav
   `admin_visitor_journey(visitor)` service-role only (`db/page_views.sql`, `db/page_views_details.sql`), 90-day purge in
   `lib/retention.js`. Admin 👁 Visitors tab (`GET /admin/visitors`, `/admin/visitors/:visitor`: recent visitors, tap for
   their timeline). Privacy policy says so.
+- Admin Users: `GET /admin/users` adds `last_sign_in_at` from Supabase Auth (`auth.admin.listUsers`, best effort); shown as
+  "Last signed in" (desktop column, and "Joined … · last in …" under the name on phones). Account data, kept apart from visits.
 - Admin ❤️ Likes tab (`GET /admin/likes`): `event_likes` + `reactions` type `like` (post/events/businesses), names via
   `profiles.username`. Privacy policy says staff can see who liked what.
 - Admins see the Organizer dashboard row on the Me tab. The owner's account (role admin) is admin + organiser + fan;
