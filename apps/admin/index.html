@@ -113,6 +113,8 @@ tr:hover td{background:rgba(255,255,255,.02)}
 .vr-h{display:block;width:100%;text-align:left;background:none;border:none;color:var(--mu2);font:inherit;font-size:.8rem;padding:10px 0;cursor:pointer;line-height:1.5}
 .vr-h b{color:var(--tx)}
 .vr-top{display:flex;justify-content:space-between;gap:10px}
+.vr-bot{font-size:.66rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--mu);margin-left:auto;margin-right:8px;white-space:nowrap}
+.vr-more{display:block;width:100%;min-height:44px;margin-top:8px;background:none;border:1px dashed var(--border);border-radius:10px;color:var(--mu2);font:inherit;font-size:.78rem;cursor:pointer}
 .vr-meta{font-size:.74rem;color:var(--mu);overflow-wrap:anywhere}
 .vr-steps{padding:0 0 10px 10px;border-left:2px solid var(--border2);margin:0 0 10px 4px}
 .vr-step{display:flex;gap:10px;font-size:.76rem;color:var(--mu2);padding:3px 0;line-height:1.45}
@@ -2651,6 +2653,7 @@ async function loadVisitors() {
   const pct = n => devTotal ? Math.round((n || 0) / devTotal * 100) + '%' : '0%';
   const dev = [['📱 Phone', dv.phone], ['💻 Computer', dv.desktop]].concat(dv.other ? [['Other', dv.other]] : [])
     .map(([k, n]) => '<div class="vis-row"><span class="vis-k">' + esc(k) + '</span><span class="vis-v">' + esc(_num(n) + ' · ' + pct(n)) + '</span></div>').join('');
+  const recent = d.recent || [], bots = recent.filter(_visBot), real = recent.filter(v => !_visBot(v));
   body.innerHTML =
     '<div class="vis-card"><div class="vis-h">Visitors per day</div><div class="vis-chart">' + bars + '</div>'
     + '<div class="vis-axis"><span>' + esc(list[0]?.day || '') + '</span><span>' + esc(list[list.length - 1]?.day || '') + '</span></div></div>'
@@ -2663,7 +2666,9 @@ async function loadVisitors() {
     + '<div class="vis-card"><div class="vis-h">Where they are (visitors)</div>' + _visRows(d.areas || [], 'area', 'Not known yet') + '</div>'
     + '</div>'
     + '<div class="vis-card" style="margin-top:12px"><div class="vis-h">Recent visitors (tap one to see what they did)</div><div id="vis-recent">'
-    + ((d.recent || []).map(_visRow).join('') || '<div class="vis-row"><span class="vis-k">No visitors yet</span></div>')
+    + (real.map(v => _visRow(v)).join('') || '<div class="vis-row"><span class="vis-k">No real visitors yet</span></div>')
+    + (bots.length ? '<button type="button" id="vis-bots-btn" class="vr-more" aria-expanded="false">Show ' + bots.length + ' likely robot' + (bots.length > 1 ? 's' : '') + '</button>'
+        + '<div id="vis-bots" hidden>' + bots.map(v => _visRow(v, true)).join('') + '</div>' : '')
     + '</div></div>';
 }
 // Lists counted in visitors (OS, browser, area). Empty label '' = show nothing.
@@ -2671,13 +2676,19 @@ function _visRows(items, key, empty) {
   if (!items.length) return empty ? '<div class="vis-row"><span class="vis-k">' + esc(empty) + '</span></div>' : '';
   return items.map(x => '<div class="vis-row"><span class="vis-k">' + esc(x[key]) + '</span><span class="vis-v">' + esc(_num(x.visitors)) + '</span></div>').join('');
 }
-function _visRow(v) {
+// Likely robot: a Linux computer (data-centre browsers) or, outside South Africa, a visit with no taps
+// (crawlers and link-preview bots). Automated browsers (navigator.webdriver) aren't counted since 8 Dec 2026.
+function _visBot(v) {
+  if (v.os === 'Linux' && v.device === 'desktop') return true;
+  return !!v.area && !/, ZA$/.test(v.area) && !(v.actions > 0);
+}
+function _visRow(v, bot) {
   const id = /^[a-f0-9]{32}$/.test(v.visitor || '') ? v.visitor : '';
   const ico = v.device === 'phone' ? '📱' : v.device === 'desktop' ? '💻' : '❔';
   const kit = [v.os, v.browser].filter(Boolean).join(' · ') || 'Device not known';
   return '<div class="vr"><button class="vr-h" type="button" data-visitor="' + esc(id) + '" aria-expanded="false">'
     + '<div class="vr-top"><span><b>Visitor ' + esc(id.slice(0, 4)) + '…</b> ' + ico + ' ' + esc(kit) + '</span>'
-    + '<span class="lk-t">' + esc(_ago(v.last_seen)) + '</span></div>'
+    + (bot ? ' <span class="vr-bot">likely robot</span>' : '') + '<span class="lk-t">' + esc(_ago(v.last_seen)) + '</span></div>'
     + '<div class="vr-meta">' + esc([v.area || 'Area not known', 'came from ' + (v.ref || 'Direct'),
         _num(v.views) + ' views · ' + _num(v.actions) + ' taps'].concat(v.screen ? ['screen ' + v.screen] : []).join(' · ')) + '</div>'
     + '</button><div class="vr-steps" hidden></div></div>';
@@ -2697,6 +2708,13 @@ function _visStep(s) {
     default: return s.action;
   }
 }
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('#vis-bots-btn');
+  if (!b) return;
+  const box = document.getElementById('vis-bots'), open = b.getAttribute('aria-expanded') === 'true';
+  box.hidden = open; b.setAttribute('aria-expanded', String(!open));
+  b.textContent = (open ? 'Show ' : 'Hide ') + box.children.length + ' likely robot' + (box.children.length > 1 ? 's' : '');
+});
 document.addEventListener('click', async e => {
   const btn = e.target.closest && e.target.closest('#vis-recent .vr-h');
   if (!btn) return;
