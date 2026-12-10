@@ -258,8 +258,9 @@ button.stat:active .stat-n{color:var(--or)}
   <div class="pv-bar"><span>Post</span><button type="button" class="pv-x" onclick="closePostView()" aria-label="Close">✕</button></div>
   <div class="pv-body" id="post-view-body" onclick="if(event.target===this)closePostView()"></div>
 </div>
-<!-- Same 5 tabs as the home app (index.html); ?tab= opens that tab there. "Me" lights up on your own profile. -->
-<nav class="bn">
+<!-- Same 5 tabs as the home app (index.html); ?tab= opens that tab there. "Me" lights up on your own profile.
+     Organiser/business accounts get Dashboard + Profile instead (loadUserData); hidden until that's decided. -->
+<nav class="bn" style="visibility:hidden">
   <a class="bb" href="/?tab=home"><svg viewBox="0 0 24 24"><path d="M12 3C12 3 4 9.5 4 15a8 8 0 0016 0C20 9.5 12 3 12 3Z"/><path d="M12 10v5M9.5 13h5"/></svg><span class="bl">Home</span></a>
   <a class="bb" href="/?tab=discover"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/></svg><span class="bl">Discover</span></a>
   <a class="bb" href="/?tab=map"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3M9 20V7m6 13l5.447-2.724A1 1 0 0021 16.382V5.618a1 1 0 00-1.447-.894L15 7m0 13V7M9 7l6-3"/></svg><span class="bl">Map</span></a>
@@ -346,6 +347,19 @@ async function loadUserData() {
     profileId = currentUser.id;
   }
 
+  // Organiser and business accounts live in their dashboard: never show them the fans' tab bar.
+  let _dash = '';
+  if (currentUser) {
+    const { data: me } = await sb.from('profiles').select('role').eq('id', currentUser.id).maybeSingle();
+    _dash = me?.role === 'organizer' ? '/organizer' : me?.role === 'business' ? '/business' : '';
+  }
+  const _bn = document.querySelector('nav.bn');
+  if (_dash) {
+    _bn.innerHTML = `<a class="bb" href="${_dash}"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M16 7v-.5a3.5 3.5 0 00-7 0V7"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span class="bl">Dashboard</span></a>` +
+      `<a class="bb" id="bn-me" href="/user-profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg><span class="bl">Profile</span></a>`;
+  }
+  _bn.style.visibility = '';
+
   if (!profileId) {
     showToast('Could not find user profile.', 'error');
     document.getElementById('pname').textContent = "User not found";
@@ -373,7 +387,7 @@ async function loadUserData() {
     document.getElementById('posts-tab').textContent = '📸 My Posts';
     document.getElementById('events-tab').textContent = '🎟 My Events';
     document.getElementById('saved-stat').hidden = false;   // Saved is private — own profile only
-    _mountPulseFab();
+    if (!_dash) _mountPulseFab();   // the Pulse menu links into the fan app
   } else {
     // Follow button logic
     const followBtn = document.createElement('button');
@@ -1278,7 +1292,7 @@ async function openFlList(type) {
   }
 }
 
-document.addEventListener('DOMContentLoaded', loadUserData);
+document.addEventListener('DOMContentLoaded', () => loadUserData().finally(() => { document.querySelector('nav.bn').style.visibility = ''; }));
 </script>
 </body>
 </html>

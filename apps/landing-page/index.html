@@ -6913,13 +6913,15 @@ async function loadNotifications(append) {
 
       const actorName = n.from_display_name || nameMap[n.from_user_id] || '';
       const rawMsg    = n.message || '';
+      // Photo + name open the person's profile; the rest of the row opens the post/event.
+      const toActor   = n.from_user_id ? ` onclick="event.stopPropagation();handleNotifClick('${n.id}',1)"` : '';
       let msgHtml;
       if (others > 0 && actorName) {
         // Grouped: "Sipho and N others …"
         const verb = rawMsg.startsWith(actorName) ? rawMsg.slice(actorName.length).trimStart() : rawMsg;
-        msgHtml = `<span style="font-weight:700;color:var(--tx)">${x(actorName)}</span><span style="color:var(--mu2)"> and ${others} other${others>1?'s':''} ${x(verb)}</span>`;
+        msgHtml = `<span${toActor} style="font-weight:700;color:var(--tx)">${x(actorName)}</span><span style="color:var(--mu2)"> and ${others} other${others>1?'s':''} ${x(verb)}</span>`;
       } else if (actorName && rawMsg.startsWith(actorName)) {
-        msgHtml = `<span style="font-weight:700;color:var(--tx)">${x(actorName)}</span><span style="color:var(--mu2)"> ${x(rawMsg.slice(actorName.length).trimStart())}</span>`;
+        msgHtml = `<span${toActor} style="font-weight:700;color:var(--tx)">${x(actorName)}</span><span style="color:var(--mu2)"> ${x(rawMsg.slice(actorName.length).trimStart())}</span>`;
       } else {
         msgHtml = `<span style="color:var(--mu2)">${x(rawMsg)}</span>`;
       }
@@ -6929,7 +6931,7 @@ async function loadNotifications(append) {
 
       return `
         <div onclick="handleNotifClick('${n.id}')" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--border);background:${n.read?'transparent':'rgba(176,38,255,.06)'};cursor:pointer;border-left:3px solid ${n.read?'transparent':bColor};transition:background .15s" onmouseenter="this.style.background='rgba(255,255,255,.04)'" onmouseleave="this.style.background='${n.read?'transparent':'rgba(176,38,255,.06)'}'">
-          <div style="position:relative;flex-shrink:0">
+          <div${toActor} style="position:relative;flex-shrink:0">
             ${avatarEl}
             <div style="position:absolute;bottom:0;right:-2px;width:20px;height:20px;border-radius:50%;background:${bColor};display:flex;align-items:center;justify-content:center;font-size:.65rem;border:2px solid var(--bg2)">${icoChar}</div>
           </div>
@@ -6959,11 +6961,11 @@ async function loadNotifications(append) {
 }
 
 // Click on a notification → mark read, close panel, route to the right thing.
-// - follow                 → /user-profile?id={actor}
+// - follow, or the photo/name tapped (toActor) → /user-profile?id={actor}
 // - like/comment on event  → openEv(entity_id)
 // - like/comment on post   → /feeds?pid={entity_id} (+ &cid for replies)
 // - reply                  → same as post/event but adds ?cid={comment_id}
-function handleNotifClick(id) {
+function handleNotifClick(id, toActor) {
   const n = _notifMap[id]; if (!n) return;
   // Mark this (and any grouped siblings) read, decrement the badge
   const ids = (n._group && n._group.length) ? n._group.map(g => g.id) : [id];
@@ -6974,7 +6976,7 @@ function handleNotifClick(id) {
   closeNotifPanel();
   const data = n.data || {};
   const actor = n.from_user_id || data.actor_id;
-  if (n.type === 'follow') {
+  if (n.type === 'follow' || (toActor && actor)) {
     if (actor) window.location.href = `/user-profile?id=${encodeURIComponent(actor)}`;
     return;
   }
