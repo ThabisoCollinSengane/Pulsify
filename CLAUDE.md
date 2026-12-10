@@ -439,7 +439,7 @@ The owner has no payment provider yet: **nothing on any page may link Pulsefy to
 - No Premium prices/upgrade sheets, no Payment Method / Payout Account / bank details (sign-up no longer collects them), no "Paystack" admin column. Leads templates make no Premium or payment promises.
 - Lumi (`lib/groq.js`, `api/siza/index.js` prompt) says Pulsefy takes no payments. `scripts/lumi-eval.js` checks it.
 - `vercel.json` CSP has no Paystack hosts; Permissions-Policy `payment=()`.
-- Privacy/terms say "Pulsefy doesn't take payments at the moment." Bank details given before 4 Dec 2026 are still stored (privacy policy says so) until the owner OKs deleting them.
+- Privacy/terms say "Pulsefy doesn't take payments." Bank details given before 4 Dec 2026 are still stored (privacy policy says so) until the owner OKs deleting them.
 - **Server payment code is left in place but off:** `api/payments`, `/ticket/init`, `/ticket/confirm`, webhooks, `lib/payouts.js` (paid routes return 503 while `feature_flags.paystack_live` is off). Bringing payments back = new provider, then re-add UI deliberately (git history before 4 Dec 2026).
 
 ### Terms v2.0 (10 Dec 2026) — keep them true
@@ -450,6 +450,8 @@ businesses, and **commission**: Pulsefy *may* earn commission from some links. P
 decides whether/where a listing shows, it costs the buyer nothing, and **any link that can earn commission is labelled
 next to it**. When affiliate links are added, add that label, and keep `/privacy` section 10 in step. Company details
 (registered name, reg no, address) are still only "Pulsefy (Pty) Ltd, South Africa": owner to supply.
+Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payments. Never "at the moment",
+"right now", "currently", "yet" or "if we ever" about ticket sales on public pages (v2.1 / privacy v1.2).
 
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
