@@ -2178,6 +2178,10 @@ window.addEventListener('popstate', e => {
   // Lightbox closed with ✕/Esc already hid itself and stepped back off its own entry
   if (window._bizLbSkipPop) { window._bizLbSkipPop = false; return; }
   if (window._locSkipPop) { window._locSkipPop = false; return; }
+  if (window._qrSkipPop) { window._qrSkipPop = false; return; }
+  // The big ticket QR pushed its own entry, so Back just closes it
+  const qrOv = document.getElementById('booking-qr-modal');
+  if (qrOv) { qrOv.remove(); return; }
   // Lumi opened from the Pulse button on /feeds: back returns there
   if (window._lumiReturn && document.getElementById('lumi-chat-sheet')?.style.display === 'flex') { location.href = window._lumiReturn; return; }
   // Priority 1 — close any open overlay/panel; keep user on current tab.
@@ -4245,25 +4249,31 @@ function _orderQrUrl(ref, size) {
 }
 
 function openBookingQrModal(qrData, eventName, bookingRef) {
-  document.getElementById('booking-qr-modal')?.remove();
+  const open = document.getElementById('booking-qr-modal');
+  if (open) open.remove();
+  else history.pushState({ tab: curTab, detail: false, qr: true }, '');   // Back closes it, not the page
   const ov = document.createElement('div');
   ov.id = 'booking-qr-modal';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:3200;background:rgba(0,0,0,.88);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px';
-  ov.onclick = e => { if (e.target === ov) ov.remove(); };
-  const qUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(qrData)}&bgcolor=090D1A&color=B026FF&margin=2`;
+  ov.style.cssText = 'position:fixed;inset:0;z-index:3200;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.onclick = e => { if (e.target === ov) closeBookingQr(); };
+  // Black on white, big: door scanners read it first time, even with the screen dimmed
+  const qUrl = `https://api.qrserver.com/v1/create-qr-code/?size=600x600&data=${encodeURIComponent(qrData)}&bgcolor=ffffff&color=000000&margin=1`;
   ov.innerHTML = `
-    <div style="width:100%;max-width:380px;background:var(--bg2);border-radius:22px;border:1px solid rgba(255,255,255,.1);padding:24px 20px 28px;text-align:center">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-        <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:.9rem">${esc(eventName) || 'Event Ticket'}</div>
-        <button onclick="document.getElementById('booking-qr-modal').remove()" style="background:rgba(255,255,255,.08);border:none;border-radius:50%;width:28px;height:28px;cursor:pointer;color:var(--tx);font-size:.8rem">✕</button>
+    <div style="width:100%;max-width:400px;background:#fff;color:#111;border-radius:22px;padding:18px 18px 22px;text-align:center">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+        <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x(eventName) || 'Event ticket'}</div>
+        <button aria-label="Close" onclick="closeBookingQr()" style="flex-shrink:0;background:#eee;border:none;border-radius:50%;width:34px;height:34px;cursor:pointer;color:#111;font-size:.95rem">✕</button>
       </div>
-      <div style="background:#090D1A;border:1px solid var(--border2);border-radius:16px;padding:16px;display:inline-block;margin-bottom:14px">
-        <img src="${qUrl}" width="260" height="260" alt="Ticket QR" style="display:block;border-radius:8px"/>
-      </div>
-      <div style="font-family:monospace;font-size:.72rem;color:var(--mu);margin-bottom:6px">Ref: ${esc(bookingRef)}</div>
-      <div style="font-size:.72rem;color:var(--mu)">Show this QR at the door to scan your ticket.</div>
+      <img src="${qUrl}" alt="Ticket QR code" style="display:block;width:min(82vw,340px);height:min(82vw,340px);margin:0 auto;background:#fff"/>
+      <div style="font-family:monospace;font-size:.85rem;margin:12px 0 4px">Ref: ${x(bookingRef)}</div>
+      <div style="font-size:.78rem;color:#555">Show this at the door. Turn your screen brightness up if it doesn't scan.</div>
     </div>`;
   document.body.appendChild(ov);
+}
+function closeBookingQr() {
+  document.getElementById('booking-qr-modal')?.remove();
+  // Closed with ✕ / backdrop: step back off its own entry (popstate skips it)
+  if (history.state && history.state.qr) { window._qrSkipPop = true; history.back(); }
 }
 function openOrderQrFromStore(ref) { const d=(window._pickupQrData||{})[ref]; if(d) openOrderQrModal(ref,d.bizName,d.itemsSummary,d.total); }
 function openOrderQrModal(orderRef, bizName, itemsSummary, total) {
@@ -6372,7 +6382,24 @@ function shareInviteLink() {
 /* ══════════════════════════════════════════════════
    BOOKINGS / SAVED
 ══════════════════════════════════════════════════ */
+// A ticket notification or the ticket email (/?tab=tickets&ref=…) opens the RSVPs tab on that ticket
+let _focusTicketRef = null;
+function goToTicket(ref) {
+  _focusTicketRef = ref || null;
+  showTab('tickets');
+  const rsvpTab = Array.from(document.querySelectorAll('#tab-tickets .stb')).find(t => /sp-bk/.test(t.getAttribute('onclick') || ''));
+  if (rsvpTab) switchST(rsvpTab, 'sp-bk');
+}
+function _focusTicket(ref) {
+  if (!ref) return;
+  const card = Array.from(document.querySelectorAll('#bookings-list .bk-card')).find(c => c.dataset.ref === ref);
+  if (!card) return;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.style.boxShadow = '0 0 0 2px var(--or)';
+  setTimeout(() => { card.style.boxShadow = ''; }, 2600);
+}
 async function renderBookings() {
+  const focusRef = _focusTicketRef; _focusTicketRef = null;   // used once, found or not
   const bl = document.getElementById('bookings-list');
   if (!bl) { renderSaved(); return; }
 
@@ -6397,7 +6424,7 @@ async function renderBookings() {
       const priceLabel = b.unit_price === 0 ? 'FREE' : `R${Number(b.total_paid).toFixed(2)}`;
       const qrUrl = b.qr_data ? `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(b.qr_data)}&bgcolor=090D1A&color=FF5C00&margin=2` : '';
       const checkedIn = b.checked_in ? `<div style="margin-top:8px;padding:5px 12px;background:rgba(198,255,74,.1);border:1px solid rgba(198,255,74,.3);border-radius:8px;font-size:.7rem;color:var(--li);text-align:center">✅ Checked in${b.checked_in_at ? ' · '+new Date(b.checked_in_at).toLocaleTimeString('en-ZA',{hour:'2-digit',minute:'2-digit'}) : ''}</div>` : '';
-      return `<div style="background:var(--bg2);border:1px solid var(--border2);border-radius:18px;margin-bottom:12px;overflow:hidden">
+      return `<div class="bk-card" data-ref="${esc(b.booking_ref)}" style="background:var(--bg2);border:1px solid var(--border2);border-radius:18px;margin-bottom:12px;overflow:hidden;transition:box-shadow .3s">
         ${ev.image_url ? `<img src="${esc(ev.image_url)}" style="width:100%;height:100px;object-fit:cover" loading="lazy"/>` : ''}
         <div style="padding:14px 16px">
           <div style="font-family:'Bebas Neue',sans-serif;font-size:1.2rem;margin-bottom:2px">${esc(ev.name||'Event')}</div>
@@ -6409,11 +6436,12 @@ async function renderBookings() {
               <div style="font-size:.65rem;color:var(--mu);font-family:monospace">Ref: ${esc(b.booking_ref)}</div>
               ${checkedIn}
             </div>
-            ${qrUrl ? `<div style="flex-shrink:0"><img src="${qrUrl}" width="80" height="80" style="border-radius:10px;background:var(--surf);cursor:pointer" loading="lazy" onclick="openBookingQrModal('${esc(b.qr_data||b.booking_ref)}',${jsStr(ev.name)},'${esc(b.booking_ref)}')"/></div>` : ''}
+            ${qrUrl ? `<button type="button" aria-label="Show the QR code full size" onclick="openBookingQrModal(${jsStr(b.qr_data||b.booking_ref)},${jsStr(ev.name)},${jsStr(b.booking_ref)})" style="flex-shrink:0;background:none;border:none;padding:0;cursor:pointer;text-align:center;color:var(--mu)"><img src="${qrUrl}" width="80" height="80" alt="" style="display:block;border-radius:10px;background:var(--surf)" loading="lazy"/><span style="display:block;font-size:.6rem;margin-top:4px">Tap to enlarge</span></button>` : ''}
           </div>
         </div>
       </div>`;
     }).join('');
+    _focusTicket(focusRef);
   } catch(e) {
     bl.innerHTML = _stateHtml('📡', "We couldn't load your RSVPs. Check your connection and try again.", 'Try again', 'renderBookings()');
   }
@@ -7072,6 +7100,10 @@ function handleNotifClick(id, toActor) {
   }
   if (n.entity_type === 'pickup_order' || n.type === 'order' || n.type === 'order_ready') {
     goToMyOrders();
+    return;
+  }
+  if (n.type === 'ticket') {
+    goToTicket(data.booking_ref);
     return;
   }
   if (n.entity_type === 'event' && n.entity_id) {
@@ -8305,7 +8337,9 @@ window.addEventListener('DOMContentLoaded', () => {
   sessionStorage.setItem('p_last_tab', _restoredTab);
   // ?open=friends (from the social feed's empty "Following" screen) opens friend search
   const _qOpen = new URLSearchParams(location.search).get('open');
-  if (_qTab !== null || _qOpen !== null) { const _u = new URL(location.href); _u.searchParams.delete('tab'); _u.searchParams.delete('open'); history.replaceState(history.state, '', _u.pathname + _u.search + _u.hash); }
+  const _qRef = _qTab === 'tickets' ? new URLSearchParams(location.search).get('ref') : null;
+  if (_qRef && /^[A-Za-z0-9-]{4,80}$/.test(_qRef)) _focusTicketRef = _qRef;
+  if (_qTab !== null || _qOpen !== null) { const _u = new URL(location.href); _u.searchParams.delete('tab'); _u.searchParams.delete('open'); if (_qRef !== null) _u.searchParams.delete('ref'); history.replaceState(history.state, '', _u.pathname + _u.search + _u.hash); }
   if (_qOpen === 'friends') setTimeout(() => { try { openSocialSheet('friends'); } catch (_) {} }, 600);
   // Installed app: a base sentinel under the first tab makes Back show "Exit Pulsefy?" (PWA exit prevention).
   // Only seeded on a fresh entry; in a browser tab there's no sentinel, so Back goes to the previous page.

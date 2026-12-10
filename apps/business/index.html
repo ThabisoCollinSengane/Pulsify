@@ -3029,8 +3029,11 @@ async function openSNPanel() {
         : `<div style="width:48px;height:48px;border-radius:50%;background:${c}1a;border:1px solid ${c}40;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0">${ico}</div>`;
       const ts = new Date(n.created_at).toLocaleDateString('en-ZA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
       // Tapping a notification from a person opens their profile.
+      // A ticket notification opens that ticket in My events.
       const uid = /^[0-9a-f-]{36}$/i.test(n.from_user_id || '') ? n.from_user_id : '';
-      return `<div ${uid ? `role="link" tabindex="0" onclick="location.href='/user-profile?id=${uid}'" onkeydown="if(event.key==='Enter')this.click()"` : ''} style="display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);border-left:3px solid ${n.read?'transparent':c};padding-left:${n.read?'0':'10px'};background:${n.read?'transparent':c+'0d'};cursor:${uid?'pointer':'default'}">
+      const tref = n.type === 'ticket' && /^[A-Za-z0-9-]{4,80}$/.test(n.data?.booking_ref || '') ? n.data.booking_ref : '';
+      const go = tref ? `/?tab=tickets&ref=${tref}` : uid ? `/user-profile?id=${uid}` : '';
+      return `<div ${go ? `role="link" tabindex="0" onclick="location.href='${go}'" onkeydown="if(event.key==='Enter')this.click()"` : ''} style="display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);border-left:3px solid ${n.read?'transparent':c};padding-left:${n.read?'0':'10px'};background:${n.read?'transparent':c+'0d'};cursor:${go?'pointer':'default'}">
         <div style="position:relative;flex-shrink:0">${avatarEl}<div style="position:absolute;bottom:0;right:-2px;width:20px;height:20px;border-radius:50%;background:${c};display:flex;align-items:center;justify-content:center;font-size:.62rem;border:2px solid var(--bg)">${ico}</div></div>
         <div style="flex:1;min-width:0"><div style="font-size:.8rem;line-height:1.42">${msgHtml}</div><div style="font-size:.64rem;color:${n.read?'var(--mu)':c};margin-top:3px;font-weight:${n.read?'400':'600'}">${ts}</div></div>
         ${!n.read?`<div style="width:9px;height:9px;border-radius:50%;background:${c};flex-shrink:0;box-shadow:0 0 6px ${c}"></div>`:''}
