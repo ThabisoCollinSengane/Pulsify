@@ -827,6 +827,13 @@ select.inp option{background:#1C1140}
       <textarea class="inp" id="edit-post-caption" placeholder="Write your update…" maxlength="1000" style="min-height:100px;resize:none"></textarea>
       <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:6px">Event Tag (optional)</div>
       <input class="inp" id="edit-post-event-tag" placeholder="Tag an event name"/>
+      <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:6px">Photo</div>
+      <div id="edit-post-photo-prev" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <label class="btn-sec" style="flex:1;text-align:center">📷 Change photo<input type="file" id="edit-post-photo" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="pickEditPostPhoto(this)"/></label>
+        <button class="btn-sec" id="edit-post-photo-rm" onclick="removeEditPostPhoto()">Remove photo</button>
+      </div>
+      <button class="btn-sec" id="edit-post-fix-ev" style="width:100%;margin-bottom:14px;display:none" onclick="editPostEvent()">📅 Fix the event's name, date or venue</button>
       <div style="display:flex;gap:10px;margin-top:4px">
         <button class="btn-sec" style="flex:1" onclick="closeOrgSheet('org-edit-post-sheet')">Cancel</button>
         <button class="btn-primary" style="flex:2" id="save-post-edit-btn" onclick="savePostEdit()">Save Changes ✅</button>
@@ -2439,7 +2446,7 @@ async function loadMyPosts() {
   const card = document.getElementById('my-posts-card');
   card.innerHTML = skelRows(3);
   try {
-    const { data: posts, error } = await sb.from('posts').select('id,caption,image_url,created_at,post_type,event_name').eq('user_id', currentUser.id).order('created_at', { ascending: false }).limit(30);
+    const { data: posts, error } = await sb.from('posts').select('id,caption,image_url,created_at,post_type,event_name,event_id').eq('user_id', currentUser.id).order('created_at', { ascending: false }).limit(30);
     if (error) throw error;
     if (!posts?.length) { card.innerHTML = emptyState('📢', 'No posts yet.', 'Share your first update above!'); return; }
     card.innerHTML = posts.map(p => {
@@ -2486,11 +2493,48 @@ async function deletePost(postId, btn) {
 let _editPostId = null, _editEvId = null;
 let _postDataMap = {};
 
+// Photo edits: null = keep the post's photos, [] = remove them, [files] = replace them
+let _editPostFiles = null;
+function _postImgs(v) {
+  if (!v) return [];
+  try { const a = JSON.parse(v); if (Array.isArray(a)) return a.filter(u => typeof u === 'string' && u); } catch (_) {}
+  return [v];
+}
+function _renderEditPostPhotos(urls) {
+  const prev = document.getElementById('edit-post-photo-prev');
+  prev.innerHTML = urls.length
+    ? urls.map(u => `<img src="${xe(u)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px;background:#111">`).join('')
+    : '<div style="font-size:.78rem;color:var(--mu)">No photo</div>';
+  document.getElementById('edit-post-photo-rm').style.display = urls.length ? '' : 'none';
+}
+function pickEditPostPhoto(input) {
+  const files = Array.from(input.files || []).slice(0, 5);
+  input.value = '';
+  if (!files.length) return;
+  _editPostFiles = files;
+  _renderEditPostPhotos(files.map(f => URL.createObjectURL(f)));
+}
+function removeEditPostPhoto() { _editPostFiles = []; _renderEditPostPhotos([]); }
+// Announcement posts: the wrong venue/date usually lives in the event itself
+async function editPostEvent() {
+  const id = _postDataMap[_editPostId]?.event_id; if (!id) return;
+  if (!_evMap[id]) {
+    const { data } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min').eq('id', id).eq('organiser_id', currentUser.id).maybeSingle();
+    if (!data) { toast("That event isn't one of yours", 'err'); return; }
+    _evMap[id] = data;
+  }
+  closeOrgSheet('org-edit-post-sheet');
+  openEditEventSheet(id);
+}
+
 function openEditPostSheet(postId) {
   _editPostId = postId;
   const p = _postDataMap[postId] || {};
   document.getElementById('edit-post-caption').value = p.caption || '';
   document.getElementById('edit-post-event-tag').value = p.event_name || '';
+  _editPostFiles = null;
+  _renderEditPostPhotos(_postImgs(p.image_url));
+  document.getElementById('edit-post-fix-ev').style.display = p.event_id ? '' : 'none';
   openOrgSheet('org-edit-post-sheet');
 }
 
@@ -2499,15 +2543,31 @@ async function savePostEdit() {
   const caption = document.getElementById('edit-post-caption').value.trim();
   const evTag   = document.getElementById('edit-post-event-tag').value.trim();
   const btn = document.getElementById('save-post-edit-btn');
+  const photoChanged = _editPostFiles !== null;
+  if (!caption && photoChanged && !_editPostFiles.length) { toast('Add a caption or keep a photo', 'err'); return; }
+  const body = { caption: caption || null, event_name: evTag || null };
   btn.disabled = true; btn.textContent = 'Saving…';
+  if (photoChanged) {
+    const urls = [];
+    for (const file of _editPostFiles) {
+      const up   = await compressImage(file);
+      const ext  = (up.name || 'image.jpg').split('.').pop() || 'jpg';
+      const path = currentUser.id + '/' + Date.now() + '_' + Math.random().toString(36).slice(2,7) + '.' + ext;
+      const { error: upErr } = await sb.storage.from('post-images').upload(path, up, { upsert: false, contentType: up.type });
+      if (upErr) { btn.disabled = false; btn.textContent = 'Save Changes ✅'; toast('Photo upload failed. Use a JPG, PNG or WebP under 5 MB', 'err'); return; }
+      urls.push(sb.storage.from('post-images').getPublicUrl(path).data.publicUrl);
+    }
+    body.image_url = urls.length === 1 ? urls[0] : urls.length > 1 ? JSON.stringify(urls) : null;
+  }
   const { data: { session: pEditSess } } = await sb.auth.getSession();
   const pEditRes = await fetch('/api/posts/' + _editPostId, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + pEditSess?.access_token },
-    body: JSON.stringify({ caption: caption || null, event_name: evTag || null }),
+    body: JSON.stringify(body),
   });
   btn.disabled = false; btn.textContent = 'Save Changes ✅';
-  if (!pEditRes.ok) { toast('Could not save', 'err'); return; }
+  if (!pEditRes.ok) { const e = await pEditRes.json().catch(() => ({})); toast(e.message || 'Could not save', 'err'); return; }
+  if (photoChanged) loadMyPosts();
   const capEl = document.getElementById('post-cap-' + _editPostId);
   if (capEl) capEl.textContent = caption || '(no caption)';
   if (_postDataMap[_editPostId]) { _postDataMap[_editPostId].caption = caption; _postDataMap[_editPostId].event_name = evTag; }
@@ -2858,8 +2918,11 @@ async function openSNPanel() {
 
       const ts = new Date(n.created_at).toLocaleDateString('en-ZA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
       // Tapping a notification from a person opens their profile.
+      // A ticket notification opens that ticket in My events.
       const uid = /^[0-9a-f-]{36}$/i.test(n.from_user_id || '') ? n.from_user_id : '';
-      return `<div ${uid ? `role="link" tabindex="0" onclick="location.href='/user-profile?id=${uid}'" onkeydown="if(event.key==='Enter')this.click()"` : ''} style="display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);border-left:3px solid ${n.read?'transparent':c};padding-left:${n.read?'0':'10px'};background:${n.read?'transparent':c+'0d'};cursor:${uid?'pointer':'default'}">
+      const tref = n.type === 'ticket' && /^[A-Za-z0-9-]{4,80}$/.test(n.data?.booking_ref || '') ? n.data.booking_ref : '';
+      const go = tref ? `/?tab=tickets&ref=${tref}` : uid ? `/user-profile?id=${uid}` : '';
+      return `<div ${go ? `role="link" tabindex="0" onclick="location.href='${go}'" onkeydown="if(event.key==='Enter')this.click()"` : ''} style="display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);border-left:3px solid ${n.read?'transparent':c};padding-left:${n.read?'0':'10px'};background:${n.read?'transparent':c+'0d'};cursor:${go?'pointer':'default'}">
         <div style="position:relative;flex-shrink:0">${avatarEl}<div style="position:absolute;bottom:0;right:-2px;width:20px;height:20px;border-radius:50%;background:${c};display:flex;align-items:center;justify-content:center;font-size:.62rem;border:2px solid var(--bg)">${ico}</div></div>
         <div style="flex:1;min-width:0"><div style="font-size:.8rem;line-height:1.42">${msgHtml}</div><div style="font-size:.64rem;color:${n.read?'var(--mu)':c};margin-top:3px;font-weight:${n.read?'400':'600'}">${ts}</div></div>
         ${!n.read?`<div style="width:9px;height:9px;border-radius:50%;background:${c};flex-shrink:0;box-shadow:0 0 6px ${c}"></div>`:''}

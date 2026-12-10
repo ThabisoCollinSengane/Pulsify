@@ -457,6 +457,12 @@ next to it**. When affiliate links are added, add that label, and keep `/privacy
 Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payments. Never "at the moment",
 "right now", "currently", "yet" or "if we ever" about ticket sales on public pages (v2.1 / privacy v1.2).
 
+### Tickets: links, QR, emails (10 Dec 2026)
+- A ticket = `/?tab=tickets&ref=<booking_ref>` (ref checked `^[A-Za-z0-9-]{4,80}$`): opens My events → RSVPs, scrolls to and outlines that card (`goToTicket`, `_focusTicketRef`, used once). Ticket notifications (`type='ticket'`, ref in `data.booking_ref`) go there from home, /feeds and both dashboards. `vercel.json` redirects the old email link `/tickets` → `/?tab=tickets`.
+- Tapping an RSVP's QR opens `openBookingQrModal`: big black-on-white code (scanners read it with the screen dimmed). It pushes its own history entry; Back or ✕ closes it (`closeBookingQr`, `_qrSkipPop`). It used to throw (`esc` only existed inside other functions), so nothing opened.
+- Emails (`lib/email.js`): one calm look, `shell()` = dark header + white card + one orange accent (`C` palette); no neon colours. Refs go through `refHtml()` (short spans + format-detection meta) so Gmail doesn't turn the number into a blue link. Escape every user/organiser value with `escapeHtml`.
+- Organiser Edit Post sheet can change/remove photos and, on announcement posts, opens the event editor ("Fix the event's name, date or venue"). No edit time limit. Free RSVPs aren't de-duplicated: the same person can RSVP twice.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
