@@ -181,6 +181,8 @@ Overlays must stack and close in descending z-index order.
 - `fl-overlay` (followers/following) **4000** → `comments-overlay` **3600** → `prof-overlay` **3500** → `friends-list-overlay` **3000** → `squad-invite-overlay` **2700** → `social-sheet-ov` **2600** → `notif-overlay` **2000** → `#map-panel` **400**.
 - The `popstate` handler's `styleOverlays` array must list overlays in this same descending order so the back button closes the topmost one first.
 - **PWA exit guard:** `DOMContentLoaded` seeds two history entries (`replaceState` base sentinel + `pushState` current). When `popstate` reaches the sentinel, `showExitConfirm()` shows an "Exit Pulsify?" dialog instead of letting the app close. `_exitConfirmed` flag lets the real exit through on the second back.
+- **Back + tabs (10 Dec 2026):** a tab tap that changes tab **pushes** a history entry (`showTab`), so Back returns to the previous tab, then the previous page. The base sentinel + "Exit Pulsefy?" exist **only in the installed app** (`_isPWA()`) and are seeded only on a fresh entry; returning to an entry we made earlier (Back from another page, reload) reopens `history.state.tab` without re-seeding. In a browser tab, popstate's exit branch returns early. Overlays that don't push their own entry restore the popped one with `_keepEntry()` (pushState) when Back closes them — never `replaceState`, which relabels the previous tab's entry; `biz-lb` and `loc-sheet` push their own entry and keep `replaceState`. A head script sets `html[data-boot-tab]` so `/?tab=map` (bottom nav on /feeds, /user-profile) doesn't flash Home first; `showTab` removes it.
+- **App-or-browser box (`#launch-ov`, `checkLaunchPref`):** asked at most once per visit, never when the referrer is pulsefy itself, and any saved answer (`p_launch_pref`, "Don't ask me again" ticked by default) means never again; a saved "app" no longer auto-reloads with `?pwa=1`. Logout (`profile-settings` `_clearAccountStorage`) keeps `p_launch_pref` and `p_pwa_installed`.
 
 ### Map marker positioning (CSS specificity — the big one)
 **Root cause:** the page `<style>` loads *after* `mapbox-gl.css` with equal specificity, so `.mp-dot { position:relative }` overrode Mapbox's required `.mapboxgl-marker { position:absolute; top:0; left:0 }`. This caused markers to drift (correct at max zoom, drifting to the ocean at low zoom — flow-offset that's tiny in pixels but huge in km when zoomed out).
@@ -439,7 +441,7 @@ The owner has no payment provider yet: **nothing on any page may link Pulsefy to
 - No Premium prices/upgrade sheets, no Payment Method / Payout Account / bank details (sign-up no longer collects them), no "Paystack" admin column. Leads templates make no Premium or payment promises.
 - Lumi (`lib/groq.js`, `api/siza/index.js` prompt) says Pulsefy takes no payments. `scripts/lumi-eval.js` checks it.
 - `vercel.json` CSP has no Paystack hosts; Permissions-Policy `payment=()`.
-- Privacy/terms say "Pulsefy doesn't take payments at the moment." Bank details given before 4 Dec 2026 are still stored (privacy policy says so) until the owner OKs deleting them.
+- Privacy/terms say "Pulsefy doesn't take payments." Bank details given before 4 Dec 2026 are still stored (privacy policy says so) until the owner OKs deleting them.
 - **Server payment code is left in place but off:** `api/payments`, `/ticket/init`, `/ticket/confirm`, webhooks, `lib/payouts.js` (paid routes return 503 while `feature_flags.paystack_live` is off). Bringing payments back = new provider, then re-add UI deliberately (git history before 4 Dec 2026).
 
 ### Terms v2.0 (10 Dec 2026) — keep them true
@@ -450,6 +452,8 @@ businesses, and **commission**: Pulsefy *may* earn commission from some links. P
 decides whether/where a listing shows, it costs the buyer nothing, and **any link that can earn commission is labelled
 next to it**. When affiliate links are added, add that label, and keep `/privacy` section 10 in step. Company details
 (registered name, reg no, address) are still only "Pulsefy (Pty) Ltd, South Africa": owner to supply.
+Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payments. Never "at the moment",
+"right now", "currently", "yet" or "if we ever" about ticket sales on public pages (v2.1 / privacy v1.2).
 
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
