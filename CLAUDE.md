@@ -442,6 +442,15 @@ The owner has no payment provider yet: **nothing on any page may link Pulsefy to
 - Privacy/terms say "Pulsefy doesn't take payments at the moment." Bank details given before 4 Dec 2026 are still stored (privacy policy says so) until the owner OKs deleting them.
 - **Server payment code is left in place but off:** `api/payments`, `/ticket/init`, `/ticket/confirm`, webhooks, `lib/payouts.js` (paid routes return 503 while `feature_flags.paystack_live` is off). Bringing payments back = new provider, then re-add UI deliberately (git history before 4 Dec 2026).
 
+### Terms v2.0 (10 Dec 2026) — keep them true
+`/terms` (apps/landing-page/terms.html) now spells out Pulsefy's boundaries: no ticket sales or payments, who is
+responsible for each listing source (organisers, ticket sellers' public listings, Pulsefy-made business listings,
+OpenStreetMap, user posts), buying elsewhere, organiser duties + indemnity (owner kept it), missions rewards given by
+businesses, and **commission**: Pulsefy *may* earn commission from some links. Promises made there: commission never
+decides whether/where a listing shows, it costs the buyer nothing, and **any link that can earn commission is labelled
+next to it**. When affiliate links are added, add that label, and keep `/privacy` section 10 in step. Company details
+(registered name, reg no, address) are still only "Pulsefy (Pty) Ltd, South Africa": owner to supply.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
