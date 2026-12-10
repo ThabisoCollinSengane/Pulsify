@@ -518,7 +518,12 @@ async function saveAll() {
   showToast('Changes saved ✓', 'ok');
 }
 
-async function logout() { await sb.auth.signOut(); localStorage.clear(); window.location.href = '/signin'; }
+// Signing out clears the account data on this device but keeps the device's app/browser choice.
+function _clearAccountStorage() {
+  const keep = {}; ['p_launch_pref', 'p_pwa_installed'].forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
+  localStorage.clear(); Object.entries(keep).forEach(([k, v]) => localStorage.setItem(k, v));
+}
+async function logout() { await sb.auth.signOut(); _clearAccountStorage(); window.location.href = '/signin'; }
 async function changePassword() {
   const { error } = await sb.auth.resetPasswordForEmail(currentUser.email, { redirectTo: location.origin + '/reset-password' });
   if (error) showToast(error.message, 'err');

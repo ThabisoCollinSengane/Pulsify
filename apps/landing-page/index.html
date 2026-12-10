@@ -15,7 +15,21 @@
     }
   } catch(e) {}
 })();
+// Opening on another tab (/?tab=map, Back from another page, reload): hide Home until that tab is shown,
+// so Home doesn't flash first. showTab() removes the flag; 4 s fallback in case the page errors.
+(function() {
+  try {
+    var q = new URLSearchParams(location.search).get('tab'), st = history.state;
+    if (!/^(home|discover|map|tickets|me)$/.test(q || '')) q = null;
+    var t = q || (st && !st.isBase && st.tab) || sessionStorage.getItem('p_last_tab');
+    if (/^(discover|map|tickets|me)$/.test(t || '')) {
+      document.documentElement.setAttribute('data-boot-tab', t);
+      setTimeout(function() { document.documentElement.removeAttribute('data-boot-tab'); }, 4000);
+    }
+  } catch(e) {}
+})();
 </script>
+<style>html[data-boot-tab] #tab-home{visibility:hidden}</style>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#160C32"/>
 <meta name="description" content="Pulsefy — South Africa's live event discovery platform. Find concerts, festivals, shisanyamas, hotels, restaurants and nightlife near you. Follow organisers, plan outings with your squad. Pulsefy doesn't sell tickets."/>
@@ -1607,7 +1621,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <div style="font-size:.8rem;color:var(--mu2);line-height:1.5;margin-bottom:22px">How would you like to continue?</div>
     <button id="launch-app-btn" onclick="launchInApp()" style="width:100%;padding:14px;border:none;border-radius:50px;background:linear-gradient(135deg,#B026FF,#CC4400);color:#fff;font-family:'Syne',sans-serif;font-size:.88rem;font-weight:700;cursor:pointer;margin-bottom:10px">📱 Open the app</button>
     <button onclick="continueInBrowser()" style="width:100%;padding:13px;border:1px solid var(--border2);border-radius:50px;background:var(--surf);color:var(--mu2);font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700;cursor:pointer">🌐 Continue in browser</button>
-    <label style="display:flex;align-items:center;justify-content:center;gap:7px;margin-top:16px;font-size:.72rem;color:var(--mu);cursor:pointer"><input type="checkbox" id="launch-remember" style="width:13px;height:13px"/> Remember my choice</label>
+    <label style="display:flex;align-items:center;justify-content:center;gap:7px;margin-top:16px;font-size:.72rem;color:var(--mu);cursor:pointer"><input type="checkbox" id="launch-remember" checked style="width:13px;height:13px"/> Don't ask me again</label>
   </div>
 </div>
 
@@ -2040,7 +2054,9 @@ function showTab(name, _noPush) {
   const panel = document.getElementById('tab-' + name);
   if (panel) { panel.classList.add('active'); panel.style.display = name === 'home' ? 'flex' : 'block'; panel.scrollTop = 0; }
   document.getElementById('back-btn').classList.remove('show');
-  if (!_noPush) history.replaceState({ tab: name, detail: false }, '');
+  // A tab tap adds a history step, so Back returns to the tab you were on.
+  if (!_noPush) { if (name !== prevTab) history.pushState({ tab: name, detail: false }, ''); else history.replaceState({ tab: name, detail: false }, ''); }
+  document.documentElement.removeAttribute('data-boot-tab');
   setTimeout(triggerRev, 80);
   if (name === 'me')      { renderProfile(); try { const _u = JSON.parse(localStorage.getItem('p_user') || '{}'); if (_u.id) startChecklist(_u.role, _u.id); } catch(_) {} }
   if (name === 'tickets') renderBookings();
@@ -2173,7 +2189,10 @@ window.addEventListener('popstate', e => {
   if (window._locSkipPop) { window._locSkipPop = false; return; }
   // Lumi opened from the Pulse button on /feeds: back returns there
   if (window._lumiReturn && document.getElementById('lumi-chat-sheet')?.style.display === 'flex') { location.href = window._lumiReturn; return; }
-  // Priority 1 — close any open overlay/panel; keep user on current tab
+  // Priority 1 — close any open overlay/panel; keep user on current tab.
+  // Most overlays add no history entry, so Back just popped the PREVIOUS entry: push the current
+  // view back on top (replacing would relabel the previous tab's entry and lose it).
+  const _keepEntry = () => history.pushState({ tab: curTab, detail: !!document.getElementById('back-btn')?.classList.contains('show') }, '');
   // Class-toggled panels
   const classOverlays = [
     ['biz-page-overlay', 'open', closeBizPage],
@@ -2182,7 +2201,7 @@ window.addEventListener('popstate', e => {
   for (const [id, cls, fn] of classOverlays) {
     if (document.getElementById(id)?.classList.contains(cls)) {
       fn();
-      history.replaceState({ tab: curTab, detail: false }, '');
+      _keepEntry();
       return;
     }
   }
@@ -2202,8 +2221,9 @@ window.addEventListener('popstate', e => {
     const el = document.getElementById(id);
     if (el && el.style.display !== '' && el.style.display !== 'none') {
       fn();
-      // The lightbox pushed its own entry, so the one we land on is the business page itself
-      history.replaceState({ tab: curTab, detail: id === 'biz-lb' }, '');
+      // The lightbox and the location sheet pushed their own entry, so the one we land on is the view underneath
+      if (id === 'biz-lb' || id === 'loc-sheet') history.replaceState({ tab: curTab, detail: id === 'biz-lb' }, '');
+      else _keepEntry();
       return;
     }
   }
@@ -2211,7 +2231,7 @@ window.addEventListener('popstate', e => {
   const locHelp = document.getElementById('loc-help-overlay');
   if (locHelp) {
     locHelp.remove();
-    history.replaceState({ tab: curTab, detail: false }, '');
+    _keepEntry();
     return;
   }
 
@@ -2221,6 +2241,8 @@ window.addEventListener('popstate', e => {
     if (s.detail) showDetailTab(s.tab, true);
     else showTab(s.tab, true);
   } else {
+    // In a browser tab there is no sentinel: the browser's own Back leaves the page.
+    if (!_isPWA()) return;
     // Reached the base sentinel (or no state) — user wants to leave the app.
     if (_exitConfirmed) {
       _exitConfirmed = false;
@@ -8209,15 +8231,20 @@ window.addEventListener('DOMContentLoaded', () => {
   // Restore the last active tab (survives navigating away and coming back within the session).
   // A ?tab= link (bottom nav on /feeds and /user-profile) wins over the restored tab.
   const _qTab = new URLSearchParams(location.search).get('tab');
-  const _restoredTab = (['home','discover','map','tickets','me'].includes(_qTab) && _qTab) || sessionStorage.getItem('p_last_tab') || 'home';
+  const _TABS = ['home','discover','map','tickets','me'], _st = history.state;
+  // Back from another page / reload lands on an entry we made earlier: reopen the tab it was on.
+  const _restoredTab = (_TABS.includes(_qTab) && _qTab) || (_st && !_st.isBase && _TABS.includes(_st.tab) && _st.tab) || sessionStorage.getItem('p_last_tab') || 'home';
   sessionStorage.setItem('p_last_tab', _restoredTab);
   // ?open=friends (from the social feed's empty "Following" screen) opens friend search
   const _qOpen = new URLSearchParams(location.search).get('open');
   if (_qTab !== null || _qOpen !== null) { const _u = new URL(location.href); _u.searchParams.delete('tab'); _u.searchParams.delete('open'); history.replaceState(history.state, '', _u.pathname + _u.search + _u.hash); }
   if (_qOpen === 'friends') setTimeout(() => { try { openSocialSheet('friends'); } catch (_) {} }, 600);
-  // Push a base sentinel so the back button is always interceptable (PWA exit prevention)
-  history.replaceState({ tab: '__base__', isBase: true }, '');
-  history.pushState({ tab: _restoredTab, detail: false }, '');
+  // Installed app: a base sentinel under the first tab makes Back show "Exit Pulsefy?" (PWA exit prevention).
+  // Only seeded on a fresh entry; in a browser tab there's no sentinel, so Back goes to the previous page.
+  if (_st && _st.isBase) history.pushState({ tab: _restoredTab, detail: false }, '');
+  else if (_st && _st.tab) history.replaceState({ tab: _restoredTab, detail: false }, '');
+  else if (_isPWA()) { history.replaceState({ tab: '__base__', isBase: true }, ''); history.pushState({ tab: _restoredTab, detail: false }, ''); }
+  else history.replaceState({ tab: _restoredTab, detail: false }, '');
   // Apply ?genre= / ?city= / ?ev= URL params from Lumi links
   (function() {
     try {
@@ -9670,15 +9697,17 @@ const OB_STEPS = [
 ];
 // ── PWA launch chooser ──
 window.addEventListener('appinstalled', () => { try { localStorage.setItem('p_pwa_installed', '1'); } catch (_) {} });
+function _isPWA() { return window.matchMedia('(display-mode: standalone)').matches || !!navigator.standalone; }
 function checkLaunchPref() {
-  // Already inside the PWA — nothing to do
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
-  if (isStandalone) return;
-  const pref = localStorage.getItem('p_launch_pref');
-  if (pref === 'browser') return; // user chose to stay in browser
-  if (pref === 'app') { _doLaunchApp(); return; }
-  if (!localStorage.getItem('p_pwa_installed')) return; // no app installed here — nothing to open
-  // No saved pref — show the chooser after a short delay
+  if (_isPWA()) return; // already inside the app
+  try {
+    if (localStorage.getItem('p_launch_pref')) return;      // answered before (app or browser): never ask again
+    if (!localStorage.getItem('p_pwa_installed')) return;  // no app installed here — nothing to open
+    if (sessionStorage.getItem('p_launch_asked')) return;  // at most once per visit
+    // Moving between Pulsefy's own pages (sign-in, profile, feed…) — don't interrupt
+    if (document.referrer && new URL(document.referrer).origin === location.origin) return;
+    sessionStorage.setItem('p_launch_asked', '1');
+  } catch (_) { return; }
   setTimeout(() => {
     const ov = document.getElementById('launch-ov');
     if (ov) ov.style.display = 'flex';
