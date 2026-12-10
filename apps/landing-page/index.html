@@ -582,26 +582,16 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 /* Legend toggle */
 #map-legend-toggle{cursor:pointer;-webkit-tap-highlight-color:transparent}
 #map-legend-body{transition:all .25s}
-/* Enhanced glowing marker */
-.mp-dot{
-  width:calc(26px * var(--mz, 1));
-  height:calc(26px * var(--mz, 1));
-  border-radius:50%;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  font-size:.72rem;
-  border:2px solid rgba(255,255,255,.5);
-  cursor:pointer;
-  position:absolute;
-  top:0;
-  left:0;
-}
-.mp-dot:active{filter:brightness(1.1) saturate(1.1)}
-.mp-dot::after{display:none}
-.mp-dot.mp-approx{border-style:dashed!important;border-color:rgba(255,255,255,.75)!important}
-.mp-dot-ev{width:calc(32px * var(--mz, 1));height:calc(32px * var(--mz, 1));font-size:.85rem;border-width:2.5px}
-.mp-dot-img{width:calc(40px * var(--mz, 1));height:calc(40px * var(--mz, 1));border-width:2.5px}
+.mp-pin:active{filter:brightness(1.1) saturate(1.1)}
+/* Map pins (10 Dec 2026): teardrop shape with the tip on the spot (Marker anchor 'bottom').
+   Only the child .mp-shape is rotated: never transform the marker element itself (Mapbox owns it). */
+.mp-pin{position:absolute;top:0;left:0;width:var(--pw);height:calc(var(--pw) * 1.207);cursor:pointer}
+.mp-shape{position:absolute;top:0;left:0;width:var(--pw);height:var(--pw);box-sizing:border-box;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid rgba(255,255,255,.92)}
+.mp-pin.mp-approx .mp-shape{border-style:dashed}
+.mp-head{position:absolute;top:0;left:0;width:var(--pw);height:var(--pw);display:flex;align-items:center;justify-content:center;pointer-events:none}
+.mp-head svg{width:calc(var(--pw) * .44);height:calc(var(--pw) * .44)}
+.mp-photo{width:calc(var(--pw) - 7px);height:calc(var(--pw) - 7px);border-radius:50%;background-size:cover;background-position:center}
+.mp-count{position:absolute;top:-4px;right:-7px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#fff;color:#160C32;font:800 .56rem/17px 'Syne',sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.6);pointer-events:none}
 /* marker labels: smaller, and hidden when zoomed out to avoid overlap */
 .mp-label{transition:opacity .2s ease}
 #mc.mk-nolabel .mp-label{opacity:0}
@@ -1028,10 +1018,11 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
   </div>
   <!-- Search bar — hidden, expands below header when 🔍 tapped -->
   <div id="map-search-bar" style="display:none;position:absolute;top:calc(var(--th) + var(--tk) + 52px);left:0;right:0;z-index:51;padding:6px 10px;background:rgba(5,8,15,.96);backdrop-filter:blur(14px);border-bottom:1px solid rgba(0,229,255,.18);align-items:center;gap:8px">
-    <input id="map-search-input" type="text" placeholder="Search places in South Africa..." onkeydown="if(event.key==='Enter')doMapSearch(this.value);else if(event.key==='Escape')showMapSearch()" style="flex:1;background:rgba(255,255,255,.09);border:1px solid rgba(0,229,255,.3);border-radius:50px;padding:7px 14px;color:#fff;font-family:'DM Sans',sans-serif;font-size:.82rem;outline:none;min-width:0"/>
-    <button onclick="doMapSearch(document.getElementById('map-search-input')?.value)" style="width:32px;height:32px;border-radius:50%;background:rgba(0,229,255,.15);border:1px solid rgba(0,229,255,.4);color:var(--cy);font-size:.88rem;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center">🔍</button>
+    <input id="map-search-input" type="search" autocomplete="off" placeholder="Search events, places or areas…" oninput="_mapSearchInput(this.value)" onkeydown="if(event.key==='Enter')_mapSearchEnter(this.value);else if(event.key==='Escape')showMapSearch()" style="flex:1;background:rgba(255,255,255,.09);border:1px solid rgba(0,229,255,.3);border-radius:50px;padding:7px 14px;color:#fff;font-family:'DM Sans',sans-serif;font-size:.82rem;outline:none;min-width:0"/>
+    <button onclick="_mapSearchEnter(document.getElementById('map-search-input')?.value)" aria-label="Search" style="width:32px;height:32px;border-radius:50%;background:rgba(0,229,255,.15);border:1px solid rgba(0,229,255,.4);color:var(--cy);font-size:.88rem;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center">🔍</button>
     <button onclick="showMapSearch()" style="width:28px;height:28px;border-radius:50%;background:transparent;border:none;color:var(--mu);font-size:1rem;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center">✕</button>
   </div>
+  <div id="map-search-results" hidden role="listbox" aria-label="Search results" style="position:absolute;top:calc(var(--th) + var(--tk) + 100px);left:10px;right:10px;z-index:52;max-height:52vh;overflow-y:auto;border-radius:14px;background:rgba(14,8,34,.98);border:1px solid rgba(0,229,255,.25);box-shadow:0 10px 30px rgba(0,0,0,.6)"></div>
   <!-- Filter chips — floats over map, below header -->
   <div style="position:absolute;top:calc(var(--th) + var(--tk) + 52px);left:0;right:0;z-index:49;display:flex;gap:6px;padding:6px 10px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none;background:linear-gradient(180deg,rgba(5,8,15,.45) 0%,rgba(5,8,15,0) 100%);backdrop-filter:blur(3px)">
     <select id="map-city-jump" onchange="jumpToCity(this.value)" title="Jump to city" style="flex-shrink:0;background:rgba(5,8,15,.7);border:1px solid rgba(255,255,255,.18);border-radius:50px;padding:0 12px;height:32px;color:#fff;font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;cursor:pointer;backdrop-filter:blur(8px);-webkit-appearance:none;appearance:none">
@@ -1051,15 +1042,15 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <button class="mcb" onclick="setMapFilter('outdoors',this)">🏖 Outdoors</button>
   </div>
   <!-- Explored mode bar (🧭) — fog over the map, clear where you've been (place_visits) -->
-  <div id="explore-bar" hidden style="position:absolute;top:calc(var(--th) + var(--tk) + 114px);left:10px;right:10px;z-index:48;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;border-radius:14px;background:rgba(22,12,50,.92);border:1px solid rgba(0,238,255,.35);backdrop-filter:blur(12px);box-shadow:0 6px 20px rgba(0,0,0,.45)">
-    <div style="flex:1;min-width:0">
-      <div id="explore-title" style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Explored</div>
-      <div id="explore-sub" style="font-size:.68rem;color:var(--mu2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
-      <div style="height:4px;border-radius:4px;background:rgba(255,255,255,.1);margin-top:5px;overflow:hidden"><div id="explore-meter" style="height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--li));border-radius:4px;transition:width .4s"></div></div>
+  <div id="explore-bar" hidden style="position:absolute;top:calc(var(--th) + var(--tk) + 110px);left:10px;z-index:48;display:flex;align-items:center;gap:5px;max-width:calc(100% - 20px);padding:3px 3px 3px 10px;border-radius:50px;background:rgba(22,12,50,.9);border:1px solid rgba(0,238,255,.35);backdrop-filter:blur(12px);box-shadow:0 3px 10px rgba(0,0,0,.4)">
+    <div style="min-width:0;max-width:120px">
+      <div id="explore-title" style="font-family:'Syne',sans-serif;font-size:.62rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Explored</div>
+      <div id="explore-sub" hidden></div>
+      <div style="height:3px;border-radius:3px;background:rgba(255,255,255,.1);margin-top:2px;overflow:hidden"><div id="explore-meter" style="height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--li));border-radius:3px;transition:width .4s"></div></div>
     </div>
-    <button id="explore-missions" onclick="showMissionsPanel()" aria-label="Missions" style="flex-shrink:0;height:40px;padding:0 10px;border-radius:50px;background:rgba(255,200,0,.12);border:1px solid rgba(255,200,0,.45);color:#FFC800;font-family:'Syne',sans-serif;font-size:.74rem;font-weight:800;cursor:pointer">🎯 <span id="explore-mcount">0</span></button>
-    <button id="explore-checkin" onclick="exploreCheckIn()" style="flex-shrink:0;height:40px;padding:0 12px;border-radius:50px;background:var(--cy);border:none;color:#05080F;font-family:'Syne',sans-serif;font-size:.74rem;font-weight:800;cursor:pointer">📍 I'm here</button>
-    <button onclick="toggleExplore(false)" aria-label="Close explored map" style="flex-shrink:0;width:32px;height:40px;background:none;border:none;color:var(--mu2);font-size:.9rem;cursor:pointer">✕</button>
+    <button id="explore-missions" onclick="showMissionsPanel()" aria-label="Missions" style="flex-shrink:0;height:26px;padding:0 7px;border-radius:50px;background:rgba(255,200,0,.12);border:1px solid rgba(255,200,0,.45);color:#FFC800;font-family:'Syne',sans-serif;font-size:.62rem;font-weight:800;cursor:pointer">🎯 <span id="explore-mcount">0</span></button>
+    <button id="explore-checkin" onclick="exploreCheckIn()" style="flex-shrink:0;height:26px;padding:0 9px;border-radius:50px;background:var(--cy);border:none;color:#05080F;font-family:'Syne',sans-serif;font-size:.62rem;font-weight:800;cursor:pointer">📍 I'm here</button>
+    <button onclick="toggleExplore(false)" aria-label="Close explored map" style="flex-shrink:0;width:24px;height:26px;background:none;border:none;color:var(--mu2);font-size:.72rem;cursor:pointer">✕</button>
   </div>
 
   <!-- Map canvas — truly full screen; all overlays float on top -->
@@ -4483,7 +4474,9 @@ async function loadDiscover(cat, append) {
       .order('rating', { ascending: false, nullsFirst: false }).limit(nearMeActive ? 200 : 20);
     if (cat && cat !== 'all') bq = bq.eq('category', cat);
     if (!nearMeActive && feedCity && feedCity !== 'all') bq = bq.ilike('city', `%${feedCity}%`);
-    if (q) bq = bq.or(`name.ilike.%${q}%,suburb.ilike.%${q}%,city.ilike.%${q}%,tagline.ilike.%${q}%`);
+    // Commas, brackets and wildcards would break the or() filter (e.g. "Mzala (The Prophecy EP)")
+    const qf = q.replace(/[,()%*"\\]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (qf) bq = bq.or(`name.ilike.%${qf}%,suburb.ilike.%${qf}%,city.ilike.%${qf}%,tagline.ilike.%${qf}%`);
 
     let eq = sb.from('events')
       .select('id,name,date_local,image_url,genre,is_free,price_min,venue_city,venue_lat,venue_lon')
@@ -4496,7 +4489,7 @@ async function loadDiscover(cat, append) {
       .range(_discPage * PAGE_SIZE, _discPage * PAGE_SIZE + PAGE_SIZE - 1);
     if (discGenre && discGenre !== 'all') eq = eq.ilike('genre', `%${discGenre}%`);
     if (!nearMeActive && feedCity && feedCity !== 'all') eq = eq.ilike('venue_city', `%${feedCity}%`);
-    if (q) eq = eq.or(`name.ilike.%${q}%,venue_city.ilike.%${q}%,genre.ilike.%${q}%`);
+    if (qf) eq = eq.or(`name.ilike.%${qf}%,venue_city.ilike.%${qf}%,genre.ilike.%${qf}%`);
 
     // Quicket events too (first page only) — the same list the home feed shows
     const qk = new URLSearchParams({
@@ -5157,31 +5150,37 @@ function _weekendDates() {
 function _isApproxLoc(ev) { return ev.location_confidence != null && Number(ev.location_confidence) < 80; }
 
 function _makeMarkerEl(s, isEv, labelText, countBadge, imgUrl) {
+  // Teardrop pin (.mp-pin). Events with a picture keep it inside the pin's head.
   const useImg = !!(imgUrl && isEv && !countBadge);
+  const pw = useImg ? 42 : isEv ? 34 : 28;
   const el = document.createElement('div');
-  el.className = isEv ? (useImg ? 'mp-dot mp-dot-img' : 'mp-dot mp-dot-ev') : 'mp-dot';
+  el.className = 'mp-pin';
   // position:absolute;top:0;left:0 set INLINE so Mapbox positioning can never be overridden
-
+  el.style.cssText = `position:absolute;top:0;left:0;--pw:calc(${pw}px * var(--mz, 1));color:${s.dark ? '#000' : '#fff'};`;
+  const shape = document.createElement('div');
+  shape.className = 'mp-shape';
+  shape.style.background = s.grad || s.bg;
+  shape.style.boxShadow = `0 0 10px rgba(${s.sh},.55),0 2px 8px rgba(0,0,0,.85)`;
+  el.appendChild(shape);
+  const head = document.createElement('div');
+  head.className = 'mp-head';
   if (useImg) {
-    el.style.cssText = `position:absolute;top:0;left:0;border:2.5px solid rgba(255,255,255,.82);box-shadow:0 0 0 1px rgba(${s.sh},.2),0 3px 10px rgba(0,0,0,.8),0 0 12px rgba(${s.sh},.2);`;
-    const imgDiv = document.createElement('div');
-    imgDiv.style.cssText = `position:absolute;top:0;left:0;width:100%;height:100%;border-radius:50%;background-color:${s.bg};background-size:cover;background-position:center;pointer-events:none;`;
-    imgDiv.style.backgroundImage = `url(${JSON.stringify(imgUrl)})`;
-    el.appendChild(imgDiv);
+    const photo = document.createElement('div');
+    photo.className = 'mp-photo';
+    photo.style.backgroundColor = s.bg;
+    photo.style.backgroundImage = `url(${JSON.stringify(imgUrl)})`;
+    head.appendChild(photo);
   } else {
-    el.style.cssText = `position:absolute;top:0;left:0;background:${s.grad||s.bg};color:${s.dark?'#000':'#fff'};box-shadow:0 0 8px rgba(${s.sh},.75),0 0 22px rgba(${s.sh},.32),0 2px 8px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.2);`;
-    el.style.fontSize = `calc(${isEv ? '.72rem' : '.62rem'} * var(--mz, 1))`;
-    const iconHtml = countBadge
-      ? `<span style="display:flex;align-items:center;justify-content:center;pointer-events:none;font-family:'Syne',sans-serif;font-size:calc(.65rem * var(--mz,1));font-weight:900">${countBadge}</span>`
-      : `<span style="display:flex;align-items:center;justify-content:center;pointer-events:none">${s.ico}</span>`;
-    el.insertAdjacentHTML('afterbegin', iconHtml);
+    head.innerHTML = s.ico;
   }
+  el.appendChild(head);
+  if (countBadge) el.insertAdjacentHTML('beforeend', `<span class="mp-count">${Number(countBadge) || ''}</span>`);
 
-  // Ring scales with the marker via the shared --mz zoom variable.
-  const ringSize = useImg ? 52 : (isEv ? 38 : 30);
+  // Ring around the pin's head; scales with the marker via the shared --mz zoom variable.
+  const ringSize = Math.round(pw * 1.3);
   const ring = document.createElement('div');
   ring.className = 'mp-ring';
-  ring.style.cssText = `position:absolute;width:calc(${ringSize}px * var(--mz,1));height:calc(${ringSize}px * var(--mz,1));top:50%;left:50%;margin-top:calc(-${ringSize/2}px * var(--mz,1));margin-left:calc(-${ringSize/2}px * var(--mz,1));border-radius:50%;border:1.5px solid ${s.bg};animation:gring ${useImg?'2.6s':isEv?'2s':'3s'} ease-out infinite;pointer-events:none;opacity:.5;`;
+  ring.style.cssText = `position:absolute;width:calc(${ringSize}px * var(--mz,1));height:calc(${ringSize}px * var(--mz,1));top:calc(var(--pw) / 2);left:50%;margin-top:calc(-${ringSize/2}px * var(--mz,1));margin-left:calc(-${ringSize/2}px * var(--mz,1));border-radius:50%;border:1.5px solid ${s.bg};animation:gring ${useImg?'2.6s':isEv?'2s':'3s'} ease-out infinite;pointer-events:none;opacity:.5;`;
   el.appendChild(ring);
 
   el.addEventListener('mouseenter', () => { el.style.zIndex='1000'; el.style.filter='brightness(1.08)'; });
@@ -5261,7 +5260,7 @@ function placeMapMarkers() {
     el.addEventListener('click', _open);
     el.addEventListener('touchend', _open, { passive: false });
 
-    mapMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'center' }).setLngLat([lon, lat]).addTo(mapObj));
+    mapMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lon, lat]).addTo(mapObj));
     geoFeatures.push({
       type: 'Feature',
       properties: {
@@ -5293,7 +5292,7 @@ function placeMapMarkers() {
     el.addEventListener('click', _open);
     el.addEventListener('touchend', _open, { passive: false });
 
-    mapMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'center' }).setLngLat([lon, lat]).addTo(mapObj));
+    mapMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lon, lat]).addTo(mapObj));
     geoFeatures.push({
       type: 'Feature',
       properties: { type: 'biz', is_free: false, genre_color: s.bg, venue_key: key, count: 1 },
@@ -5449,14 +5448,14 @@ function placePoisOnMap() {
     if (lat < -35 || lat > -22 || lon < 16 || lon > 33) return;
     const cfg = _POI_CAT[poi.category] || _POI_CAT.other;
     const el = document.createElement('div');
-    el.className = 'mp-dot';
-    // position set inline (bulletproof against low-zoom drift); size kept small to avoid clutter
-    el.style.cssText = `position:absolute;top:0;left:0;width:15px;height:15px;border-radius:50%;background:rgba(5,8,15,.92);border:1.5px solid ${cfg.bg};display:flex;align-items:center;justify-content:center;font-size:.46rem;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.8);`;
-    el.innerHTML = `<span style="pointer-events:none;line-height:1">${cfg.emoji}</span>`;
+    el.className = 'mp-pin';
+    // Small pin, same shape as events/places; position set inline (bulletproof against low-zoom drift)
+    el.style.cssText = `position:absolute;top:0;left:0;--pw:calc(22px * var(--mz, 1));`;
+    el.innerHTML = `<div class="mp-shape" style="background:${cfg.bg};border-width:1.5px;box-shadow:0 1px 5px rgba(0,0,0,.8)"></div><div class="mp-head" style="font-size:calc(.6rem * var(--mz, 1));line-height:1">${cfg.emoji}</div>`;
     const _open = e => { e.stopPropagation(); if (e.cancelable) e.preventDefault(); if (window._mapMarkerTapped) window._mapMarkerTapped(); showPoiPanel(poi, cfg); };
     el.addEventListener('click', _open);
     el.addEventListener('touchend', _open, { passive: false });
-    poiMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'center' }).setLngLat([lon, lat]));
+    poiMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lon, lat]));
   });
   _poiMarkersVisible = null;
   _togglePoiMarkersForZoom();
@@ -5627,7 +5626,7 @@ function _updateExploreBar() {
   const t = document.getElementById('explore-title'), sub = document.getElementById('explore-sub'), meter = document.getElementById('explore-meter'), ci = document.getElementById('explore-checkin');
   if (!t || !mapObj) return;
   if (!currentUser) {
-    t.textContent = 'Light up the places you go';
+    t.textContent = 'Explored';
     sub.textContent = 'Sign in — tickets, photos and check-ins clear the fog';
     meter.style.width = '0'; ci.textContent = 'Sign in'; ci.onclick = () => { location.href = '/signin'; };
     return;
@@ -5636,7 +5635,7 @@ function _updateExploreBar() {
   const mc = document.getElementById('explore-mcount'); if (mc) mc.textContent = String((_missions || []).length);
   if (_myVisits === null) { t.textContent = 'Explored'; sub.textContent = 'Loading your places…'; return; }
   const st = _exploreStats();
-  t.textContent = `${st.pct}% of ${st.city} explored`;
+  t.textContent = `${st.pct}% of ${st.city}`;
   sub.textContent = st.total
     ? `${st.places} ${st.places === 1 ? 'place' : 'places'} here · ${st.total} in total`
     : 'Scan a ticket, post a photo or check in to clear the fog';
@@ -5816,6 +5815,75 @@ function showMapSearch() {
   bar.style.display = open ? 'none' : 'flex';
   if (btn) btn.style.background = open ? 'rgba(5,8,15,.65)' : 'rgba(0,229,255,.18)';
   if (!open) { const inp = document.getElementById('map-search-input'); if (inp) { inp.value = ''; inp.focus(); } }
+  const res = document.getElementById('map-search-results'); if (res) { res.hidden = true; res.innerHTML = ''; }
+  _mapSearchGen++; clearTimeout(_mapSearchTimer); _mapSearchHits = { evs: [], places: [] };
+}
+
+// Map search finds events and places by name first (loaded pins at once, then all events in SA:
+// DB + Quicket, like the home search), then offers the typed words as an area.
+let _mapSearchTimer = 0, _mapSearchGen = 0, _mapSearchHits = { evs: [], places: [] };
+function _mapSearchInput(v) {
+  clearTimeout(_mapSearchTimer);
+  const q = String(v || '').trim().slice(0, 80);
+  const box = document.getElementById('map-search-results');
+  if (q.length < 2) { _mapSearchGen++; _mapSearchHits = { evs: [], places: [] }; if (box) { box.hidden = true; box.innerHTML = ''; } return; }
+  _mapSearchRun(q, false);
+  _mapSearchTimer = setTimeout(() => _mapSearchRun(q, true), 250);
+}
+async function _mapSearchRun(q, remote) {
+  const gen = ++_mapSearchGen;
+  const words = _fold(q).split(/\s+/).filter(Boolean);
+  const seen = new Set(), evs = [];
+  const add = ev => { const fp = _evFp(ev); if (!seen.has(fp)) { seen.add(fp); evs.push(ev); } };
+  eventsForMap.filter(ev => _evMatches(ev, words)).forEach(add);
+  const places = bizForMap.filter(b => { const t = _fold([b.name, b.suburb, b.city, b.category].join(' ')); return words.every(w => t.includes(w)); }).slice(0, 6);
+  _renderMapSearch(q, evs, places, remote ? 'loading' : 'local');
+  if (!remote) return;
+  const qk = new URLSearchParams({ q, city: 'all', province: 'all', limit: '40' });
+  const [db, quicket] = await Promise.all([
+    Api.get('/events/search?q=' + encodeURIComponent(q) + '&limit=20').then(j => j.results || [], () => []),
+    fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + qk, { signal: _timeoutSignal(15000) })
+      .then(r => r.ok ? r.json() : {}).then(j => j.events || [], () => []),
+  ]);
+  if (gen !== _mapSearchGen) return;   // typed more since
+  db.forEach(add); quicket.forEach(add);
+  _renderMapSearch(q, evs, places, 'done');
+}
+function _renderMapSearch(q, evs, places, state) {
+  const box = document.getElementById('map-search-results'); if (!box) return;
+  _mapSearchHits = { evs: evs.slice(0, 15), places };
+  const row = (kind, i, img, ico, title, sub) => `<button type="button" role="option" onclick="_mapSearchPick('${kind}',${i})" style="display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;background:none;border:none;border-bottom:1px solid rgba(255,255,255,.06);color:var(--tx);text-align:left;cursor:pointer">` +
+    (img ? `<img src="${x(img)}" alt="" loading="lazy" style="width:40px;height:40px;border-radius:8px;object-fit:cover;flex-shrink:0">`
+         : `<span style="width:40px;height:40px;border-radius:8px;background:rgba(255,255,255,.07);display:flex;align-items:center;justify-content:center;flex-shrink:0">${ico}</span>`) +
+    `<span style="min-width:0;flex:1"><span style="display:block;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x(title)}</span>` +
+    `<span style="display:block;font-size:.66rem;color:var(--mu2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x(sub)}</span></span></button>`;
+  const evDate = ev => { const d = (ev.date_local || '').slice(0, 10); try { return d ? new Date(d + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }) : ''; } catch (_) { return d; } };
+  let html = _mapSearchHits.evs.map((ev, i) => row('ev', i, ev.image_url, '🎟', ev.name, [evDate(ev), ev.venue_name, ev.venue_city].filter(Boolean).join(' · '))).join('');
+  html += places.map((b, i) => row('pl', i, b.cover_image_url, '📍', b.name, [b.category, b.suburb || b.city].filter(Boolean).join(' · '))).join('');
+  if (state === 'loading') html += `<div style="padding:9px 12px;font-size:.68rem;color:var(--mu2)">Searching all events…</div>`;
+  else if (state === 'done' && !evs.length && !places.length) html += `<div style="padding:9px 12px;font-size:.7rem;color:var(--mu2)">No events or places called "${x(q)}"</div>`;
+  html += `<button type="button" onclick="doMapSearch(document.getElementById('map-search-input').value)" style="display:block;width:100%;padding:11px 12px;background:none;border:none;color:var(--cy);font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;text-align:left;cursor:pointer">🗺 Go to the area "${x(q)}"</button>`;
+  box.innerHTML = html;
+  box.hidden = false;
+}
+function _mapSearchEnter(v) {
+  if (_mapSearchHits.evs.length) return _mapSearchPick('ev', 0);
+  if (_mapSearchHits.places.length) return _mapSearchPick('pl', 0);
+  doMapSearch(v);
+}
+function _mapSearchPick(kind, i) {
+  const it = kind === 'ev' ? _mapSearchHits.evs[i] : _mapSearchHits.places[i];
+  if (!it) return;
+  showMapSearch();   // close the bar + list
+  // Search results from the server may come without a pin: use the loaded pin for the same event
+  const pin = kind === 'ev' ? (eventsForMap.find(e => e.id === it.id) || it) : it;
+  const lat = parseFloat(kind === 'ev' ? pin.venue_lat : pin.lat), lon = parseFloat(kind === 'ev' ? pin.venue_lon : pin.lon);
+  if (mapObj && lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33) {
+    mapObj.flyTo({ center: [lon, lat], zoom: 15, duration: 900, essential: true });
+    _mapFitDone = true;
+  } else showToast('This event has no map pin yet');
+  const type = kind === 'ev' ? 'event' : 'biz';
+  showMapPanel(it, type, _ms(it, type));
 }
 
 async function doMapSearch(q) {
@@ -6094,7 +6162,7 @@ function addPulseAnimation() {
       50%       { filter: brightness(1.35) saturate(1.4); }
     }
 
-    .mp-dot:hover {
+    .mp-pin:hover {
       animation: mapPulse 0.5s ease-in-out;
     }
   `;
