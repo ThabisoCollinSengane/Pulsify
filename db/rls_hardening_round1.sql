@@ -218,12 +218,19 @@ CREATE POLICY uploads_owner_delete ON storage.objects FOR DELETE TO authenticate
   bucket_id = 'uploads' AND (owner = auth.uid() OR public.is_admin()));
 
 -- 14. Squads: joining a private squad needs an invite (the API joins with the service key)
+-- can_join_squad() is SECURITY DEFINER so the squad/invite lookups bypass RLS: a plain
+-- subquery over squads inside the policy would re-enter squads_read → squad_members →
+-- sm_select → squads_read … and raise "infinite recursion detected in policy".
+CREATE OR REPLACE FUNCTION public.can_join_squad(p_squad_id uuid, p_user_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (SELECT 1 FROM squads s WHERE s.id = p_squad_id AND (s.is_public OR s.creator_id = p_user_id))
+      OR EXISTS (SELECT 1 FROM squad_invites i WHERE i.squad_id = p_squad_id AND i.invitee_id = p_user_id
+                 AND coalesce(i.status, 'pending') IN ('pending', 'accepted'));
+$$;
+GRANT EXECUTE ON FUNCTION public.can_join_squad(uuid, uuid) TO anon, authenticated, service_role;
 DROP POLICY IF EXISTS sm_insert ON public.squad_members;
 CREATE POLICY sm_insert ON public.squad_members FOR INSERT WITH CHECK (
-  user_id = auth.uid() AND (
-    EXISTS (SELECT 1 FROM squads s WHERE s.id = squad_id AND (s.is_public OR s.creator_id = auth.uid()))
-    OR EXISTS (SELECT 1 FROM squad_invites i WHERE i.squad_id = squad_members.squad_id
-               AND i.invitee_id = auth.uid() AND coalesce(i.status, 'pending') IN ('pending', 'accepted'))));
+  user_id = auth.uid() AND public.can_join_squad(squad_id, auth.uid()));
 DROP POLICY IF EXISTS squad_invites_insert ON public.squad_invites;
 CREATE POLICY squad_invites_insert ON public.squad_invites FOR INSERT WITH CHECK (
   inviter_id = auth.uid() AND public.is_squad_member(squad_id, auth.uid()));
