@@ -502,6 +502,29 @@ dated today (SA; yesterday's still count until 06:00), photo or text, **up to 5 
   change `image_url`, `event_id` or `event_name`; counters + `user_id` stay locked (`db/posts_via_api_only.sql`, applied
   11 Dec 2026). The business dashboard's caption-only edit still works.
 - Not covered: Quicket-only events (not in `events`), so fans there can post only if a listed place is nearby.
+- Organisers/businesses/admins also start at "Are you at an event?" (a picked place tags their post), with "Not at an
+  event? Post an announcement or update instead →" (`skipPlace`) to post from anywhere.
+- Map "📍 I'm here" → the button becomes **"📸 Post here"** for 30 min (`_checkedIn`, `postFromCheckIn`) →
+  `/feeds?compose=1&at=event:<id>|place:<id>` → the composer checks the location again and picks that place.
+  `/visits/checkin` returns `place: { kind, id, name }`.
+- Explored % showed 0 on reopen: it's lit cells ÷ cells with places on the map (`_exploreStats`), and right after launch
+  the map's places hadn't loaded (0 cells → 0%) and nothing recomputed it. Now `placeMapMarkers` re-runs
+  `_updateExploreBar`; visits are also kept on the device (`p_visits_<uid>`, full rows) for an instant first paint, and
+  missions load separately so they never hold the % up.
+- A fan's first test post never sent (11 Dec 2026): after "Yes" the place list didn't look tappable, so they tapped
+  "Yes" again (5 `/posts/nearby`, no `POST /posts`). Now "Yes" picks the nearest place at once (or the `at=` one) and goes
+  straight to photos + caption; "Change" shows the list (rows with ›). Sharing with nothing typed and no photo posts
+  "📍 I'm here!" at that place.
+- Map: round selfie-camera button `#map-post-fab` (bottom-right, above the Map key) opens `#map-post-menu`
+  (`toggleMapPostMenu`, `mapPostAction`): "📸 Post from here" → `/feeds?compose=1` ("Are you at an event?"), or the
+  checked-in place for 30 min after a check-in; "📍 I'm here" → `exploreCheckIn()` without opening the Explored bar.
+  Signed out → `/signin`.
+
+### Squads RLS recursion (11 Dec 2026, `db/fix_squad_rls_recursion.sql`)
+`squads_read` looked into `squad_members` and `sm_select` looked into `squads`, so every signed-in read of
+`squad_members` failed (42P17 infinite recursion): squads and squad missions didn't load. `squads_read` now uses the
+definer helper `in_my_squad(id)` (caller's own membership only). Never point a policy on one of these two tables at the
+other table directly; use a definer helper.
 
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
