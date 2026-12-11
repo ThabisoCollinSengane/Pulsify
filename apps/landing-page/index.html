@@ -238,6 +238,9 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 @keyframes railshim{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.rail-skel>i{animation:none}}
 .bc{flex-shrink:0;width:164px;background:var(--surf);border:1px solid var(--border);border-radius:18px;overflow:hidden;cursor:pointer;transition:transform .22s,border-color .22s;-webkit-tap-highlight-color:transparent;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+/* place cards (buildBizCard): one-line name, bottom row pinned so there's no blank gap */
+.bc.biz{display:flex;flex-direction:column}.bc.biz .bt{flex-shrink:0}.bc.biz .bn2{display:block;white-space:nowrap;text-overflow:ellipsis}
+.bc.biz .bi{flex:1;display:flex;flex-direction:column}.bc.biz .bf{gap:6px;margin-top:auto}
 .bc:active{transform:scale(.97)}.bc.ft{border-color:rgba(255,92,0,.5);box-shadow:0 0 20px rgba(255,92,0,.1)}
 .bt{height:108px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:2rem}
 .bt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -249,6 +252,11 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .bm{font-size:.64rem;color:var(--mu);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bdist{color:var(--li);font-weight:600;margin-left:6px}
 .bf{display:flex;align-items:center;justify-content:space-between}
+.bgo{flex-shrink:0;font-family:'Syne',sans-serif;font-size:.62rem;font-weight:700;color:var(--or)}
+.wx-chip{margin-left:auto;display:inline-flex;flex-direction:column;align-items:flex-end;padding:5px 10px;border-radius:12px;background:rgba(0,229,255,.07);border:1px solid rgba(0,229,255,.22);line-height:1.2}
+.wx-chip b{font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;color:var(--tx);white-space:nowrap}
+.wx-chip small{font-size:.52rem;color:var(--mu)}
+.wx-chip.rain{background:rgba(80,140,255,.14);border-color:rgba(80,140,255,.45)}
 .brat{font-size:.64rem;color:var(--li);font-family:'Syne',sans-serif;font-weight:700}
 .bpr{font-size:.6rem;color:var(--mu)}
 .hi{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
@@ -3203,7 +3211,7 @@ async function loadFrontline() {
 }
 
 function buildBizCard(b) {
-  return `<div class="bc ${b.is_frontline ? 'ft' : ''}" onclick="openBiz('${x(b.id)}')">
+  return `<div class="bc biz ${b.is_frontline ? 'ft' : ''}" onclick="openBiz('${x(b.id)}')">
     <div class="bt" style="background:transparent">
       ${b.cover_image_url ? `<img src="${x(iU(b.cover_image_url, 600))}" alt="${x(b.name || '')}" loading="lazy" onerror="this.style.display='none'"/>` : '<span>' + ce(b.category) + '</span>'}
       <div class="btg"></div>
@@ -3213,7 +3221,7 @@ function buildBizCard(b) {
     <div class="bi">
       <div class="bn2">${x(b.name)}</div>
       <div class="bm">${x(b.suburb || b.city || '')}${_bizDist(b)}</div>
-      <div class="bf"><span class="brat">${b.rating ? '★' + b.rating : ''}</span><span class="bpr">${x(_bizPrice(b))}</span></div>
+      <div class="bf"><span>${b.rating ? '<span class="brat">★' + x(b.rating) + '</span> ' : ''}<span class="bpr">${x(_bizPrice(b))}</span></span><span class="bgo">View →</span></div>
     </div>
   </div>`;
 }
@@ -3502,6 +3510,7 @@ async function openEv(evId) {
         <div class="ig">
           <div class="ib2"><div class="il">Date</div><div class="iv">${fdate(ev.date_local)}</div></div>
           <div class="ib2"><div class="il">Time</div><div class="iv">${ft(ev.time_local) || '-'}</div></div>
+          <div class="ib2 w" id="ev-wx" style="display:none"></div>
           <div class="ib2 w"><div class="il">Venue</div><div class="iv">${x(ev.venue_name || '')}<br/><span style="font-size:.73rem;color:var(--mu)">${x(ev.venue_address || ev.venue_city || '')}</span></div></div>
           <div class="ib2 w"><div class="il">Lineup</div><div class="iv" style="font-size:.8rem">${lineup.length ? lineup.map(a => '<span style="display:inline-block;background:rgba(255,92,0,.1);border:1px solid rgba(255,92,0,.25);border-radius:50px;padding:2px 10px;margin:2px;font-size:.72rem;color:var(--or)">' + x(a) + '</span>').join('') : '<span style="color:var(--mu);font-size:.75rem;font-style:italic">No lineup added by organizer</span>'}</div></div>
           ${ev.dress_code ? `<div class="ib2"><div class="il">Dress code</div><div class="iv" style="font-size:.78rem">${x(ev.dress_code)}</div></div>` : ''}
@@ -3535,6 +3544,12 @@ async function openEv(evId) {
     triggerRev();
     loadSimilarEvents(ev);
     _loadEvInteractionState(ev.id);
+    _wxGet(ev.venue_lat, ev.venue_lon, ev.date_local, ev.time_local).then(f => {
+      const el = document.getElementById('ev-wx');
+      if (!f || !el || String(activeEvId) !== String(ev.id)) return;
+      el.innerHTML = `<div class="il">Weather at the event</div><div class="iv">${_wxIcon(f.symbol)} ${x(f.temp)}°${f.label ? ' · ' + x(f.label) : ''}${f.rain_mm ? ` <span style="font-size:.74rem;color:var(--mu)">(${x(f.rain_mm)} mm)</span>` : ''}<div style="font-size:.66rem;color:var(--mu);margin-top:3px">Forecast by MET Norway · it can change</div></div>`;
+      el.style.display = '';
+    });
   } catch(err) {
     document.getElementById('ev-detail').innerHTML = `<div style="padding:40px;text-align:center;color:var(--mu)">Could not load event. <button onclick="goBack()" style="color:var(--or);background:none;border:none;cursor:pointer;font-family:'Syne',sans-serif;font-weight:700">Go back</button></div>`;
   }
@@ -4448,9 +4463,9 @@ function _discEvSkel() {
 function _discEvCard(ev, today) {
   const isTonight = ev.date_local === today;
   const badge = isTonight
-    ? `<span style="position:absolute;top:8px;left:8px;background:#FF6B00;color:#fff;font-family:'Syne',sans-serif;font-size:.6rem;font-weight:900;padding:2px 7px;border-radius:50px;letter-spacing:.04em">🔥 TONIGHT</span>`
+    ? `<span style="position:absolute;top:8px;right:8px;background:#FF6B00;color:#fff;font-family:'Syne',sans-serif;font-size:.6rem;font-weight:900;padding:2px 7px;border-radius:50px;letter-spacing:.04em">🔥 TONIGHT</span>`
     : ev.is_free
-    ? `<span style="position:absolute;top:8px;left:8px;background:#6EFF47;color:#000;font-family:'Syne',sans-serif;font-size:.6rem;font-weight:900;padding:2px 7px;border-radius:50px;letter-spacing:.04em">🎟 FREE</span>`
+    ? `<span style="position:absolute;top:8px;right:8px;background:#6EFF47;color:#000;font-family:'Syne',sans-serif;font-size:.6rem;font-weight:900;padding:2px 7px;border-radius:50px;letter-spacing:.04em">🎟 FREE</span>`
     : '';
   return `<div class="de" onclick="openEv(${jsStr(ev.id)})">
       <div class="det" style="background:${gg(ev.genre)};position:relative">${ev.image_url ? `<img src="${x(ev.image_url)}" alt="${x(ev.name || '')}" loading="lazy" decoding="async" onerror="this.style.display='none'"/>` : ge(ev.genre)}<span class="ddb">${fdate(ev.date_local)}</span>${badge}</div>
@@ -6040,6 +6055,37 @@ function goToMyLocation(silent) {
   window._geoCtrl.trigger();
 }
 
+// Weather at an event's place and start time (server asks MET Norway, cached 3 h per ~1 km).
+// Only for dates the forecast reaches (~9 days); anything else shows nothing.
+const _wxCache = {};
+function _wxGet(lat, lon, date, time) {
+  lat = parseFloat(lat); lon = parseFloat(lon);
+  if (!(lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33) || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return Promise.resolve(null);
+  const days = (Date.parse(date + 'T23:59:00+02:00') - Date.now()) / 864e5;
+  if (days < 0 || days > 9.5) return Promise.resolve(null);
+  const tm = String(time || '').slice(0, 5);
+  const k = [lat.toFixed(2), lon.toFixed(2), date, tm].join('|');
+  if (!_wxCache[k]) _wxCache[k] = Api.get(`/events/weather?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}&date=${date}&time=${encodeURIComponent(tm)}`)
+    .then(d => (d && d.forecast) || null, () => { delete _wxCache[k]; return null; });
+  return _wxCache[k];
+}
+function _wxIcon(sym) {
+  const s = String(sym || ''), night = /_night$/.test(s);
+  if (/thunder/.test(s)) return '⛈';
+  if (/^lightrain/.test(s)) return '🌦';
+  if (/rain/.test(s)) return '🌧';
+  if (/sleet/.test(s)) return '🌨';
+  if (/snow/.test(s)) return '❄️';
+  if (/^fog/.test(s)) return '🌫';
+  if (/^cloudy/.test(s)) return '☁️';
+  if (/^(fair|partlycloudy)/.test(s)) return night ? '☁️' : '⛅';
+  return night ? '🌙' : '☀️';
+}
+const _wxRain = f => /rain|sleet|snow|thunder/.test(f.symbol || '');
+function _wxChip(f) {
+  return `<span class="wx-chip${_wxRain(f) ? ' rain' : ''}"><b>${_wxIcon(f.symbol)} ${x(f.temp)}°${f.label ? ' · ' + x(f.label) : ''}</b><small>Forecast · MET Norway</small></span>`;
+}
+
 function showMapPanel(item, type, s) {
   const panel = document.getElementById('map-panel');
   const mp    = document.getElementById('mp-content');
@@ -6068,6 +6114,7 @@ function showMapPanel(item, type, s) {
 
   const approxLine = isEv && _isApproxLoc(item) ? '<span style="color:var(--mu)">⚠️ Approximate location</span>' : '';
   const infoRows = [dateLine, phoneLine, approxLine].filter(Boolean);
+  const wxTok = mp._wxTok = {};
 
   mp.innerHTML = `
     <div class="mp-hero-wrap" style="background:${s.grad||s.bg}">
@@ -6084,6 +6131,7 @@ function showMapPanel(item, type, s) {
       ${infoRows.length || priceLabel ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:11px">
         ${infoRows.map(r => `<span style="font-size:.72rem;color:var(--mu2)">${r}</span>`).join('')}
         ${priceLabel ? `<span style="padding:4px 10px;border-radius:50px;background:rgba(198,255,74,.12);border:1px solid rgba(198,255,74,.35);color:var(--li);font-family:'Syne',sans-serif;font-size:.62rem;font-weight:700;text-transform:uppercase">${x(priceLabel)}</span>` : ''}
+        ${isEv ? '<span id="mp-wx" style="margin-left:auto"></span>' : ''}
       </div>` : ''}
       <button onclick="${isEv ? `openEv('${x(item.id)}');closeMapPanel()` : `openBiz('${x(item.id)}');closeMapPanel()`}" style="width:100%;padding:13px;border:none;border-radius:12px;background:linear-gradient(135deg,rgba(${s.sh},.95),rgba(${s.sh},.65));color:${s.dark?'#000':'#fff'};font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;cursor:pointer;box-shadow:0 0 18px rgba(${s.sh},.35),0 4px 14px rgba(0,0,0,.5);letter-spacing:.04em">
         View Details →
@@ -6091,6 +6139,10 @@ function showMapPanel(item, type, s) {
     </div>`;
 
   panel.classList.add('open');
+  if (isEv) _wxGet(item.venue_lat, item.venue_lon, item.date_local, item.time_local).then(f => {
+    const el = document.getElementById('mp-wx');
+    if (f && el && mp._wxTok === wxTok) el.outerHTML = _wxChip(f);   // still the same card
+  });
 }
 
 function closeMapPanel() {
