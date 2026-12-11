@@ -1815,6 +1815,11 @@ async function loadPendingEvents() {
   } catch(e) { showEvtMsg('Error: ' + e.message, 'err'); }
 }
 
+const PENDING_REASONS = {
+  location: "We couldn't find the town on the map, so check the pin is really there",
+  location_changed: 'The pin, town or province of a live event was changed, so check the new location',
+  new_event: 'New event from an account whose events need approval',
+};
 function renderEventsList() {
   if (!ALL_EVENTS.length) {
     document.getElementById('events-list').innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No events to show.</div>';
@@ -1831,6 +1836,7 @@ function renderEventsList() {
           <div style="font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800">${esc(ev.name)}</div>
           <div style="font-size:.72rem;color:var(--mu2);margin-top:3px">${esc(ev.venue_name || '—')} · ${esc(ev.venue_city || '—')} · ${date}</div>
           <div style="font-size:.72rem;color:var(--mu2);margin-top:2px">Genre: ${esc(ev.genre || '—')} · Organizer: ${esc(ev.organiser_name || ev.organiser_id || '—')}</div>
+          ${!ev.approved ? `<div style="font-size:.74rem;color:#FFB020;margin-top:6px">Why it's waiting: ${esc(PENDING_REASONS[ev.pending_reason] || 'Not recorded (pending before 11 Dec 2026, or rejected)')}</div>` : ''}
         </div>
         ${approvedBadge}
       </div>

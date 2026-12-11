@@ -3912,13 +3912,17 @@ async function initPay(evId) {
   // Pulsefy takes no payments: only free tickets are booked here
   if (!isFree && amount > 0) return showToast('Tickets for this event are sold by the organiser', 'err');
 
-  // Free ticket — book directly
+  // Free ticket — book directly (one RSVP per person: the API returns the existing one)
+  if (initPay._busy) return;
+  initPay._busy = true;
   showToast('Processing…');
   try {
     const data = await Api.post('/ticket/purchase', { event_id: evId, tier_id: selTier?.id || null, quantity: selQty, buyer_name: name, buyer_email: email }, { auth: 'optional' });
-    showTicketConfirm({ ...data, quantity: selQty });
+    showTicketConfirm(data.already ? data : { ...data, quantity: selQty });
+    if (data.already) showToast("You've already RSVP'd. Here's your ticket.");
     renderBookings();
-  } catch(err) { showToast('RSVP failed: ' + err.message, 'err'); }
+  } catch(err) { showToast(/^You've already/.test(err.message) ? err.message : 'RSVP failed: ' + err.message, 'err'); }
+  finally { initPay._busy = false; }
 }
 
 /* ══════════════════════════════════════════════════

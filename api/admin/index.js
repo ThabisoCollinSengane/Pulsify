@@ -477,7 +477,7 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
       const filter = req.query?.filter || 'pending';
-      let query = sb().from('events').select('id,name,venue_name,venue_city,date_local,genre,organiser_id,organiser_name,approved,created_at').order('created_at', { ascending: false });
+      let query = sb().from('events').select('id,name,venue_name,venue_city,date_local,genre,organiser_id,organiser_name,approved,pending_reason,created_at').order('created_at', { ascending: false });
       if (filter === 'pending') query = query.eq('approved', false);
       const { data, error } = await query;
       if (error) return res.status(400).json({ error: error.message });

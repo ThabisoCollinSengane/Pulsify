@@ -155,9 +155,12 @@ async function doRefresh(): Promise<any[]> {
   const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => fetchPage(i + 2)));
   const today = saToday();
   const horizon = new Date(Date.parse(today) + HORIZON_DAYS * 864e5).toISOString().slice(0, 10);
+  // Yesterday's events stay in the stored list (every list request filters >= today) so fans
+  // at last night's party can still post from it until 06:00 (api/index.js findNearbyPlaces).
+  const yesterday = new Date(Date.parse(today) - 864e5).toISOString().slice(0, 10);
   const seen = new Set<string>(), events: any[] = [];
   for (const item of [first, ...rest].flatMap(p => p.results)) {
-    const ev = normalize(item, today, horizon);
+    const ev = normalize(item, yesterday, horizon);
     if (!ev || seen.has(ev.id)) continue;
     seen.add(ev.id);
     events.push(ev);

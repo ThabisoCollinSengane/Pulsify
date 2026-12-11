@@ -208,26 +208,62 @@ function distanceM(lat1, lon1, lat2, lon2) {
   return 2 * 6371000 * Math.asin(Math.sqrt(a));
 }
 
+// Quicket events (qkt_<n>) aren't rows in `events`; quicket-proxy keeps the list in
+// quicket_cache (service role only). Kept 10 min per instance, like Lumi's copy.
+let _qktCache = { at: 0, events: [] };
+async function quicketCached() {
+  if (Date.now() - _qktCache.at < 10 * 60e3) return _qktCache.events;
+  const { data, error } = await sb().from('quicket_cache').select('events').eq('key', 'all').maybeSingle();
+  if (error) { console.error('[posts] quicket cache:', error.message); return _qktCache.events; }
+  _qktCache = { at: Date.now(), events: Array.isArray(data?.events) ? data.events : [] };
+  return _qktCache.events;
+}
+
 async function findNearbyPlaces(lat, lon) {
   const b = haverBox(lat, lon, PHOTO_RADIUS_M / 1000); // R=111 km/deg → box slightly wider than 150 m
   const saDay = (daysAgo) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' })
     .format(new Date(Date.now() - daysAgo * 86400000)); // SA has no DST
   const lateNight = new Date(Date.now() + 2 * 3600000).getUTCHours() < 6;   // before 06:00 SA: last night's events still count
-  const [ev, biz] = await Promise.all([
+  const from = saDay(lateNight ? 1 : 0), to = saDay(0);
+  const [ev, biz, qkt] = await Promise.all([
     sb().from('events').select('id,name,venue_name,venue_lat,venue_lon').eq('is_active', true).eq('approved', true)
-      .gte('date_local', saDay(lateNight ? 1 : 0)).lte('date_local', saDay(0))
+      .gte('date_local', from).lte('date_local', to)
       .gte('venue_lat', b.minLat).lte('venue_lat', b.maxLat)
       .gte('venue_lon', b.minLon).lte('venue_lon', b.maxLon),
     sb().from('businesses').select('id,name,category,lat,lon').eq('is_active', true)
       .gte('lat', b.minLat).lte('lat', b.maxLat)
       .gte('lon', b.minLon).lte('lon', b.maxLon),
+    quicketCached(),
   ]);
   if (ev.error || biz.error) throw new Error((ev.error || biz.error).message);
   const near = (rows, la, lo) => (rows || [])
     .map(r => ({ ...r, dist_m: distanceM(lat, lon, r[la], r[lo]) }))
     .filter(r => r.dist_m <= PHOTO_RADIUS_M)
     .sort((x, y) => x.dist_m - y.dist_m);
-  return { events: near(ev.data, 'venue_lat', 'venue_lon'), businesses: near(biz.data, 'lat', 'lon') };
+  // Quicket events today, unless the same event is already on Pulsefy (same name)
+  const ours = new Set((ev.data || []).map(e => String(e.name).trim().toLowerCase()));
+  const qktToday = qkt.filter(e => e.date_local >= from && e.date_local <= to && e.venue_lat != null
+    && e.venue_lat >= b.minLat && e.venue_lat <= b.maxLat && e.venue_lon >= b.minLon && e.venue_lon <= b.maxLon
+    && !ours.has(String(e.name).trim().toLowerCase()))
+    .map(e => ({ id: e.id, name: e.name, venue_name: e.venue_name || null, venue_city: e.venue_city || null, venue_lat: e.venue_lat, venue_lon: e.venue_lon }));
+  return {
+    events: near([...(ev.data || []), ...qktToday], 'venue_lat', 'venue_lon'),
+    businesses: near(biz.data, 'lat', 'lon'),
+  };
+}
+
+// Explored-map visit for a verified nearby place (an entry of findNearbyPlaces' events, or a
+// business id). Quicket events go through record_quicket_visit with the pin from the list.
+function recordVisit(userId, ev, businessId, source) {
+  if (ev && String(ev.id).startsWith('qkt_')) {
+    return sb().rpc('record_quicket_visit', {
+      p_user: userId, p_id: ev.id, p_name: ev.name, p_venue: ev.venue_name || null, p_city: ev.venue_city || null,
+      p_lat: ev.venue_lat, p_lon: ev.venue_lon, p_source: source,
+    });
+  }
+  return sb().rpc('record_place_visit', {
+    p_user: userId, p_event_id: ev ? ev.id : null, p_business_id: ev ? null : (businessId || null), p_source: source,
+  });
 }
 
 // Shared by POST /posts and PATCH /posts/:id → { reject: {status, body} } or { places }
@@ -843,9 +879,7 @@ module.exports = async (req, res) => {
       }
       const ev = loc.places.events[0], biz = loc.places.businesses[0];
       const useBiz = biz && (!ev || biz.dist_m <= ev.dist_m);
-      const { error } = await sb().rpc('record_place_visit', {
-        p_user: user.id, p_event_id: useBiz ? null : ev.id, p_business_id: useBiz ? biz.id : null, p_source: 'checkin',
-      });
+      const { error } = await recordVisit(user.id, useBiz ? null : ev, useBiz ? biz.id : null, 'checkin');
       if (error) { console.error('[visits/checkin]', error.message); return res.status(500).json({ error: 'CHECKIN_FAILED' }); }
       return res.status(200).json({ success: true, place: useBiz ? { kind: 'place', id: biz.id, name: biz.name } : { kind: 'event', id: ev.id, name: ev.name } });
     }
@@ -923,7 +957,20 @@ module.exports = async (req, res) => {
         }
         if (biz) { event_id = null; event_name = biz.name; }
         else ({ event_id, event_name } = placeTag(loc.places, event_id));
-        visit = { p_user: user.id, p_event_id: event_id || null, p_business_id: event_id ? null : (biz?.id || loc.places.businesses[0]?.id || null), p_source: image_url ? 'photo' : 'checkin' };
+        const visitEv = event_id ? loc.places.events.find(e => String(e.id) === String(event_id)) : null;
+        visit = [visitEv, visitEv ? null : (biz?.id || loc.places.businesses[0]?.id || null), image_url ? 'photo' : 'checkin'];
+      } else if (!ownEvent && (event_id || (req.body?.business_id && String(req.body.business_id) !== user.id))) {
+        // Organisers/businesses/admins may post from anywhere, but a picked event or place
+        // (someone else's) is still checked: they must be there, like fans.
+        const loc = await checkPhotoLocation(req.body);
+        if (loc.reject) return res.status(loc.reject.status).json(loc.reject.body);
+        const bizId = req.body?.business_id;
+        const ev = event_id ? loc.places.events.find(e => String(e.id) === String(event_id)) : null;
+        const biz = bizId ? loc.places.businesses.find(b => String(b.id) === String(bizId)) : null;
+        if ((event_id && !ev) || (bizId && !biz)) {
+          return res.status(403).json({ error: 'NOT_AT_VENUE', message: "You're not at that event or place right now. Post an announcement instead." });
+        }
+        if (ev) { event_id = ev.id; event_name = ev.name; } else { event_id = null; event_name = biz.name; }
       }
 
       const { data: post, error } = await sb().from('posts').insert({
@@ -935,7 +982,7 @@ module.exports = async (req, res) => {
       if (error) return res.status(400).json({ error: error.message });
 
       if (visit) {
-        const { error: vErr } = await sb().rpc('record_place_visit', visit);
+        const { error: vErr } = await recordVisit(user.id, ...visit);
         if (vErr) console.warn('[posts] place visit not recorded:', vErr.message);
       }
 
@@ -1130,8 +1177,6 @@ module.exports = async (req, res) => {
       // paid event booked without a tier — must go through /ticket/init → Paystack.
       if ((tier && Number(tier.price) > 0) || (!tier && (paidTiers > 0 || Number(ev.price_min) > 0)))
         return res.status(402).json({ error: 'This ticket must be paid for at checkout' });
-      if (tier?.capacity != null && (tier.sold || 0) + qty > tier.capacity)
-        return res.status(409).json({ error: 'Not enough tickets left' });
       const unit_price  = 0;
       const subtotal    = unit_price * qty;
       const commission  = unit_price > 0 ? +(subtotal * 0.08).toFixed(2) : 0;
@@ -1142,6 +1187,34 @@ module.exports = async (req, res) => {
       // The buyer's account comes from their login token, never from the request body.
       const purchaseToken = tokenFrom(req);
       const buyerId = purchaseToken ? (await verifyToken(purchaseToken).catch(() => null))?.id || null : null;
+
+      // One free RSVP per person per event (same email, or same signed-in account). Bring a
+      // friend = quantity. The ticket is shown again only to its own signed-in owner; anyone
+      // else typing that email learns nothing but "already booked".
+      const freeRsvp = () => sb().from('bookings').select('booking_ref,user_id,buyer_email,quantity,qr_data,created_at')
+        .eq('event_id', event_id).eq('status', 'confirmed').eq('total_paid', 0)
+        .order('created_at', { ascending: true }).limit(1);
+      // PostgREST also reads * as a wildcard in ilike, and a probe like a*@gmail.com would reveal who RSVP'd
+      if (String(buyer_email).includes('*')) return res.status(400).json({ error: 'Enter a valid email address' });
+      const likeExact = String(buyer_email).trim().replace(/[\\%_]/g, m => '\\' + m);   // case-insensitive, no wildcards
+      const [byEmail, byUser] = await Promise.all([
+        freeRsvp().ilike('buyer_email', likeExact),
+        buyerId ? freeRsvp().eq('user_id', buyerId) : { data: [] },
+      ]);
+      const had = byUser.data?.[0] || byEmail.data?.[0];
+      if (had) {
+        if (buyerId && had.user_id === buyerId) {
+          return res.status(200).json({
+            success: true, already: true, booking_ref: had.booking_ref, total_paid: 0,
+            buyer_email: had.buyer_email, buyer_name, is_free: true, qr_data: had.qr_data,
+            event_name: ev.name, event_date: ev.date_local, venue_name: ev.venue_name, venue_city: ev.venue_city,
+            tier_name: null, quantity: had.quantity,
+          });
+        }
+        return res.status(409).json({ code: 'ALREADY_RSVPD', error: "You've already RSVP'd to this event with that email. Check that inbox for the ticket." });
+      }
+      if (tier?.capacity != null && (tier.sold || 0) + qty > tier.capacity)
+        return res.status(409).json({ error: 'Not enough tickets left' });
 
       const qr_sig    = signQr(booking_ref, event_id);
       const qr_data   = `PULSIFY:${booking_ref}:${event_id}:${qr_sig}`;

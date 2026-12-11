@@ -97,6 +97,8 @@ DROP POLICY IF EXISTS events_insert_own ON public.events;
 CREATE POLICY events_insert_own ON public.events FOR INSERT WITH CHECK (
   organiser_id = (SELECT auth.uid())
   AND EXISTS (SELECT 1 FROM profiles WHERE id = (SELECT auth.uid()) AND role IN ('organizer', 'business', 'admin')));
+-- SUPERSEDED: the live guard_event_write is in db/event_pending_reason.sql. Don't re-run this
+-- older body (it drops the location, pending-reason and counter protections).
 CREATE OR REPLACE FUNCTION public.guard_event_write() RETURNS trigger
 LANGUAGE plpgsql SET search_path = public AS $$
 BEGIN

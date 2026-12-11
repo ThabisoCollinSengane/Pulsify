@@ -406,8 +406,10 @@ The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, sav
   UPDATE changes `venue_lat/lon/city/province` (placed after the 42501 approval check). Client INSERTs were already
   pending. So a business editing an approved event's location needs re-approval.
 - 🚩 Report has `wrong_location` (DB CHECK, API allow-list, admin label).
-- Limit: a consistent lie (town and pin both Durban) still passes — reports and admin review are the next layer. Admin
-  Pending doesn't yet show *why* an event is pending (location review vs new business event).
+- Limit: a consistent lie (town and pin both Durban) still passes — reports and admin review are the next layer.
+- Admin Pending shows *why* (11 Dec 2026, `db/event_pending_reason.sql`): `events.pending_reason` = `location` (API: town
+  not found), `location_changed` (client moved a live event's pin/town, set by `guard_event_write`), `new_event` (no
+  trial/premium, or a client INSERT). Clients can't set it (the trigger keeps OLD); approving clears it.
 
 ### Lumi writes the write-up; admin Visitors + Likes (5 Dec 2026)
 - `POST /events/caption` (api/events/index.js): organiser/admin, 6/min, shares the 30/day `lumi_draft_log` cap. Writes a
@@ -461,7 +463,11 @@ Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payme
 - A ticket = `/?tab=tickets&ref=<booking_ref>` (ref checked `^[A-Za-z0-9-]{4,80}$`): opens My events → RSVPs, scrolls to and outlines that card (`goToTicket`, `_focusTicketRef`, used once). Ticket notifications (`type='ticket'`, ref in `data.booking_ref`) go there from home, /feeds and both dashboards. `vercel.json` redirects the old email link `/tickets` → `/?tab=tickets`.
 - Tapping an RSVP's QR opens `openBookingQrModal`: big black-on-white code (scanners read it with the screen dimmed). It pushes its own history entry; Back or ✕ closes it (`closeBookingQr`, `_qrSkipPop`). It used to throw (`esc` only existed inside other functions), so nothing opened.
 - Emails (`lib/email.js`): one calm look, `shell()` = dark header + white card + one orange accent (`C` palette); no neon colours. Refs go through `refHtml()` (short spans + format-detection meta) so Gmail doesn't turn the number into a blue link. Escape every user/organiser value with `escapeHtml`.
-- Organiser Edit Post sheet can change/remove photos and, on announcement posts, opens the event editor ("Fix the event's name, date or venue"). No edit time limit. Free RSVPs aren't de-duplicated: the same person can RSVP twice.
+- Organiser Edit Post sheet can change/remove photos and, on announcement posts, opens the event editor ("Fix the event's name, date or venue"). No edit time limit.
+- One free RSVP per person per event (11 Dec 2026): `/ticket/purchase` finds a confirmed R0 booking with the same email
+  (case-insensitive) or the same signed-in account. Its signed-in owner gets the same ticket back (`already: true`);
+  anyone else gets 409 "already RSVP'd" and no ticket details (else typing someone's email would show their QR).
+  More people = quantity. Older duplicates were left as they are.
 
 ### Weather at events (11 Dec 2026) — MET Norway
 - `GET /api/events/weather?lat&lon&date&time` (api/events/index.js, before `/events/:id`): forecast at the event's place and
@@ -501,7 +507,14 @@ dated today (SA; yesterday's still count until 06:00), photo or text, **up to 5 
 - DB: `guard_post_photo_write` now refuses **every** client INSERT on `posts` (`POSTS_VIA_API`) and client UPDATEs that
   change `image_url`, `event_id` or `event_name`; counters + `user_id` stay locked (`db/posts_via_api_only.sql`, applied
   11 Dec 2026). The business dashboard's caption-only edit still works.
-- Not covered: Quicket-only events (not in `events`), so fans there can post only if a listed place is nearby.
+- Quicket events count too (11 Dec 2026): `findNearbyPlaces` adds today's `quicket_cache` events with a pin within
+  300 m (`quicketCached`, 10 min per instance; skipped when a DB event today has the same name). Their visits go
+  through `record_quicket_visit` (service role, `db/quicket_visits.sql`: same-named listed business nearby, else the
+  `qkt_` event itself) via `recordVisit`. quicket-proxy now keeps yesterday's events in the stored list (every list
+  request filters >= today) so last night's events still count until 06:00. Multi-day Quicket events only count on
+  their start day (the list has no end date).
+- Organisers/businesses/admins who post from anywhere: tagging someone else's event or a place (`event_id` /
+  `business_id`) still needs the 300 m check; their own events and typed announcement labels don't.
 - Organisers/businesses/admins also start at "Are you at an event?" (a picked place tags their post), with "Not at an
   event? Post an announcement or update instead →" (`skipPlace`) to post from anywhere.
 - Map "📍 I'm here" → the button becomes **"📸 Post here"** for 30 min (`_checkedIn`, `postFromCheckIn`) →
