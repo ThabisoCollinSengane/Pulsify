@@ -149,6 +149,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .ps-nm{font-weight:700;font-size:.9rem}.ps-sb{font-size:.74rem;color:var(--mu2)}
 .ps-none{margin-top:14px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:.8rem;color:var(--mu2);line-height:1.55}
 .ps-none b{color:var(--tx)}
+.ps-skip{display:block;width:100%;margin-top:14px;min-height:44px;background:none;border:1px solid var(--border2);border-radius:50px;color:var(--mu2);font-size:.78rem;font-weight:700;cursor:pointer}
 .ps-map{display:block;margin-top:10px;color:var(--or);font-weight:700;text-decoration:none}
 .ps-chosen{align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.25);font-size:.8rem;margin-bottom:12px}
 .ps-chosen button{background:none;border:none;color:var(--or);font-weight:700;font-size:.78rem;cursor:pointer;min-height:36px;flex-shrink:0}
@@ -289,6 +290,7 @@ textarea.ff-c{resize:none;height:80px;line-height:1.55}
         <div class="ps-sub">You can post from events and places on Pulsefy, so everything here is real. We check your location once and don't save it.</div>
         <button type="button" class="post-btn" id="ps-check" onclick="findPostPlaces()">📍 Yes, I'm at an event or place</button>
         <div id="ps-list"></div>
+        <button type="button" class="ps-skip" id="ps-skip" style="display:none" onclick="skipPlace()">Not at an event? Post an announcement or update instead →</button>
       </div>
 
       <div id="compose-fields">
@@ -1237,22 +1239,33 @@ let _postPlace = null;      // fan's verified pick { kind: 'event'|'place', id, 
 let _postGeo = null;        // { lat, lon, accuracy, at } — only for the server's check, never stored
 const _isOrgPoster = () => ['organizer','business','admin'].includes(_session?.role);
 
-function openCompose() {
+// Everyone starts at "Are you at an event?" for a new post. Organisers, businesses and admins can
+// also skip it ("Post an announcement instead") and post from anywhere, as before.
+function openCompose(at) {
   if (!_uid) { window.location.href='/signin'; return; }
   const isOrg = _isOrgPoster();
-  const fanNew = !isOrg && !_editingPostId;
+  const isNew = !_editingPostId, fanNew = !isOrg && isNew;
   document.getElementById('organizer-text-section').style.display = isOrg ? 'block' : 'none';
   document.getElementById('post-event-name').style.display = isOrg ? '' : 'none';
   document.getElementById('user-posting-note').style.display = fanNew ? 'block' : 'none';
+  document.getElementById('ps-skip').style.display = isOrg ? 'block' : 'none';
   document.getElementById('post-caption').placeholder = isOrg
     ? "What's the vibe? Share a photo, update or anything on your mind…"
     : "What's the vibe here? (optional with photos)";
-  document.getElementById('place-step').style.display = fanNew ? 'block' : 'none';
-  document.getElementById('compose-fields').style.display = fanNew ? 'none' : 'block';
-  if (fanNew) { _postPlace = null; _renderPlaceStep(); }
+  document.getElementById('place-step').style.display = isNew ? 'block' : 'none';
+  document.getElementById('compose-fields').style.display = isNew ? 'none' : 'block';
+  if (isNew) { _postPlace = null; _renderPlaceStep(); }
   _renderChosenPlace();
   renderPhotos();
   document.getElementById('compose-modal').classList.add('open');
+  if (isNew && at) findPostPlaces(at);   // from the map's "📸 Post here": check again and pick that place
+}
+// Organisers/businesses/admins: post without a place (announcements, updates)
+function skipPlace() {
+  _postPlace = null;
+  document.getElementById('place-step').style.display = 'none';
+  document.getElementById('compose-fields').style.display = 'block';
+  _renderChosenPlace();
 }
 function closeCompose() {
   document.getElementById('compose-modal').classList.remove('open');
@@ -1273,7 +1286,7 @@ function _renderPlaceStep(html) {
   const b = document.getElementById('ps-check');
   b.disabled = false; b.textContent = "📍 Yes, I'm at an event or place";
 }
-async function findPostPlaces() {
+async function findPostPlaces(autoPick) {
   const b = document.getElementById('ps-check');
   b.disabled = true; b.textContent = 'Finding where you are…';
   try {
@@ -1291,6 +1304,8 @@ async function findPostPlaces() {
       ...(data.places || []).map(p => ({ kind: 'place', id: p.id, name: p.name, sub: '📍 ' + (p.category || 'Place'), d: p.dist_m })),
     ];
     window._psRows = rows;
+    const want = typeof autoPick === 'string' ? rows.findIndex(r => r.kind + ':' + r.id === autoPick) : -1;
+    if (want >= 0) { _renderPlaceStep(); choosePlace(want); return; }
     if (!rows.length) {
       _renderPlaceStep('<div class="ps-none"><b>No event or place on Pulsefy near you right now.</b><br>Posts come from events and places, so everything here is real. Find one on the map, then post when you get there.'
         + '<a class="ps-map" href="/?tab=map">Open the map →</a></div>');
@@ -1311,7 +1326,7 @@ function choosePlace(i) {
   _renderChosenPlace();
 }
 function changePlace() {
-  _postPlace = null;
+  _postPlace = null; _renderPlaceStep();
   document.getElementById('compose-fields').style.display = 'none';
   document.getElementById('place-step').style.display = 'block';
   _renderChosenPlace();
@@ -1425,8 +1440,8 @@ async function submitPost() {
     if (!sb || !_uid) throw new Error('Sign in to post');
     // Location before uploading: fans always (fresh within 5 min); others only with new photos (the server decides)
     let geo = null;
-    if (fanNew || (!isOrg && newFiles)) {
-      if (fanNew && _postGeo && Date.now() - _postGeo.at < 300000) geo = { lat: _postGeo.lat, lon: _postGeo.lon, accuracy: _postGeo.accuracy };
+    if (fanNew || (!isOrg && newFiles) || (_postPlace && !_editingPostId)) {
+      if (_postPlace && _postGeo && Date.now() - _postGeo.at < 300000) geo = { lat: _postGeo.lat, lon: _postGeo.lon, accuracy: _postGeo.accuracy };
       else { btn.textContent = "Checking you're there…"; geo = await _postLocation(); }
     } else if (isOrg && newFiles) {
       try { geo = await _postLocation(); } catch (e) { /* pages/organisers may be exempt */ }
@@ -1469,7 +1484,7 @@ async function submitPost() {
       showToast('✓ Post updated', 'ok');
     } else {
       const body = { caption: finalCap, image_url: imageUrl, post_type, ...(geo || {}) };
-      if (isOrg) body.event_name = evName || null;
+      if (isOrg) body.event_name = evName || (_postPlace ? _postPlace.name : null);
       if (_postPlace) body[_postPlace.kind === 'event' ? 'event_id' : 'business_id'] = _postPlace.id;
       const res = await fetch('/api/posts', {
         method: 'POST',
@@ -1524,8 +1539,9 @@ async function initFeed() {
   const pid = qp.get('pid'), cid = qp.get('cid');
   if (pid) scrollToPostAndComment(pid, cid);
   if (qp.get('compose') === '1') {
+    const at = /^(event|place):[A-Za-z0-9_.:-]{1,120}$/.test(qp.get('at') || '') ? qp.get('at') : null;
     history.replaceState(null, '', '/feeds');
-    setTimeout(openCompose, 300);
+    setTimeout(() => openCompose(at), 300);
   }
 }
 

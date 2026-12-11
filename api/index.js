@@ -847,7 +847,7 @@ module.exports = async (req, res) => {
         p_user: user.id, p_event_id: useBiz ? null : ev.id, p_business_id: useBiz ? biz.id : null, p_source: 'checkin',
       });
       if (error) { console.error('[visits/checkin]', error.message); return res.status(500).json({ error: 'CHECKIN_FAILED' }); }
-      return res.status(200).json({ success: true, place: { name: useBiz ? biz.name : ev.name } });
+      return res.status(200).json({ success: true, place: useBiz ? { kind: 'place', id: biz.id, name: biz.name } : { kind: 'event', id: ev.id, name: ev.name } });
     }
 
     /* ─── POST /posts/nearby — "Are you at an event?" before a fan posts ───

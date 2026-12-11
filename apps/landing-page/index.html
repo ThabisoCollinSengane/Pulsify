@@ -5342,6 +5342,7 @@ function placeMapMarkers() {
 
   const cntEl = document.getElementById('map-cnt');
   if (cntEl) cntEl.textContent = mapMarkers.length;
+  if (_exploreOn) _updateExploreBar();   // the % counts places on the map, which may have just arrived
 
   if (!_mapFitDone && mapMarkers.length > 0) {
     _mapFitDone = true;
@@ -5559,12 +5560,16 @@ const _EXPLORE_CITIES = [   // [west, south, east, north]
   { name: 'Cape Town',    b: [18.3, -34.2, 18.9, -33.7] },
   { name: 'Gqeberha',     b: [25.4, -34.1, 25.75, -33.85] },
 ];
+// Saved on this device too, so the % shows at once when the app reopens (refreshed from the DB right after).
+const _visitsKey = () => currentUser ? 'p_visits_' + currentUser.id : null;
+function _cachedVisits() { try { const k = _visitsKey(); const a = k && JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(a) ? a : null; } catch (e) { return null; } }
 async function _loadMyVisits() {
   const sb = getSB(); if (!sb || !currentUser) { _myVisits = []; return; }
   const { data, error } = await sb.from('place_visits').select('place_type,place_id,name,city,lat,lon,visits,last_visited_at')
     .order('last_visited_at', { ascending: false }).limit(1000);
-  if (error) console.warn('[Explore]', error.message);
+  if (error) { console.warn('[Explore]', error.message); if (_myVisits === null) _myVisits = _cachedVisits() || []; return; }
   _myVisits = (data || []).filter(v => v.lat >= -35 && v.lat <= -22 && v.lon >= 16 && v.lon <= 33);
+  try { localStorage.setItem(_visitsKey(), JSON.stringify(_myVisits)); } catch (e) {}
 }
 async function toggleExplore(force) {
   const on = typeof force === 'boolean' ? force : !_exploreOn;
@@ -5581,8 +5586,11 @@ async function toggleExplore(force) {
     mapObj.getCanvas().insertAdjacentElement('afterend', _fogCanvas);   // above the map, below markers
   }
   _FOG_EVENTS.forEach(ev => mapObj.on(ev, _queueFog));
-  _myVisits = null; _updateExploreBar();
-  await Promise.all([_loadMyVisits(), _loadMissions()]);   // fresh each time (sign-in may have changed, new visits)
+  _myVisits = _cachedVisits(); _updateExploreBar(); _queueFog();
+  // Fresh each time (sign-in may have changed, new visits). Missions load on their own so a slow
+  // or failed missions query never holds up the % (it used to sit on "Explored" until both finished).
+  _loadMissions().then(() => { _updateExploreBar(); _queueFog(); }, e => console.warn('[Missions]', e?.message));
+  await _loadMyVisits();
   _updateExploreBar(); _queueFog();
 }
 function _queueFog() { if (!_fogRaf) _fogRaf = requestAnimationFrame(() => { _fogRaf = 0; _drawFog(); }); }
@@ -5656,7 +5664,8 @@ function _updateExploreBar() {
     meter.style.width = '0'; ci.textContent = 'Sign in'; ci.onclick = () => { location.href = '/signin'; };
     return;
   }
-  ci.textContent = "📍 I'm here"; ci.onclick = exploreCheckIn;
+  if (_checkedIn && _checkedIn.uid === currentUser.id && Date.now() - _checkedIn.at < 30 * 60e3) { ci.textContent = '📸 Post here'; ci.onclick = postFromCheckIn; }
+  else { ci.textContent = "📍 I'm here"; ci.onclick = exploreCheckIn; }
   const mc = document.getElementById('explore-mcount'); if (mc) mc.textContent = String((_missions || []).length);
   if (_myVisits === null) { t.textContent = 'Explored'; sub.textContent = 'Loading your places…'; return; }
   const st = _exploreStats();
@@ -5807,6 +5816,13 @@ async function claimMission(id, btn) {
   showMissionsPanel(); _queueFog();
 }
 
+// After "I'm here" the button becomes "📸 Post here" (30 min): /feeds opens the composer with that place
+// picked (it checks the location again there, like every fan post).
+let _checkedIn = null;   // { kind: 'event'|'place', id, name, at, uid }
+function postFromCheckIn() {
+  if (!_checkedIn) return;
+  location.href = '/feeds?compose=1&at=' + encodeURIComponent(_checkedIn.kind + ':' + _checkedIn.id);
+}
 async function exploreCheckIn() {
   if (!currentUser) { location.href = '/signin'; return; }
   const btn = document.getElementById('explore-checkin');
@@ -5815,14 +5831,16 @@ async function exploreCheckIn() {
   navigator.geolocation.getCurrentPosition(async pos => {
     try {
       const d = await Api.post('/visits/checkin', { lat: pos.coords.latitude, lon: pos.coords.longitude }, { auth: true });
-      await Promise.all([_loadMyVisits(), _loadMissions()]); _updateExploreBar(); _queueFog();
-      showToast(`Checked in at ${d.place?.name || 'this place'} ✓`);
-      if (window.PulseMascot?.celebrate) PulseMascot.celebrate('New place explored!');
+      const before = (_myVisits || []).length;
+      if (d.place?.id) _checkedIn = { kind: d.place.kind, id: d.place.id, name: d.place.name, at: Date.now(), uid: currentUser.id };
+      await Promise.all([_loadMyVisits(), _loadMissions()]); _queueFog();
+      showToast(`Checked in at ${d.place?.name || 'this place'} ✓ Tap 📸 Post here to share it`);
+      if ((_myVisits || []).length > before && window.PulseMascot?.celebrate) PulseMascot.celebrate('New place explored!');
     } catch (e) {
       showToast(e?.message === 'NOT_AT_VENUE' ? "You're not at a place listed on Pulsefy yet — check in within 300 m of one."
         : e?.message === 'LOCATION_REQUIRED' ? 'Turn on location to check in' : "Couldn't check you in", 'err');
-    } finally { btn.disabled = false; btn.textContent = "📍 I'm here"; }
-  }, () => { btn.disabled = false; btn.textContent = "📍 I'm here"; showToast('Turn on location to check in', 'err'); },
+    } finally { btn.disabled = false; _updateExploreBar(); }
+  }, () => { btn.disabled = false; _updateExploreBar(); showToast('Turn on location to check in', 'err'); },
   { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
 }
 
