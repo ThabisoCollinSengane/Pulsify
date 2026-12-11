@@ -317,6 +317,7 @@ module.exports = async (req, res) => {
         venue_lat, venue_lon,
         location_confidence,
         approved,
+        pending_reason: approved ? null : (location_review ? 'location' : 'new_event'),
         siza_enabled: !!b.siza_enabled,
       });
       if (error) return res.status(400).json({ error: error.message });
@@ -504,7 +505,7 @@ module.exports = async (req, res) => {
         if (!chk.ok) return res.status(400).json(pinTownError(chk));
         if (!chk.known) {
           patch.location_confidence = Math.min(clientPin ? patch.location_confidence : (existing.location_confidence ?? 50), 50);
-          if (auth.profile.role !== 'admin') { location_review = true; patch.approved = false; }
+          if (auth.profile.role !== 'admin') { location_review = true; patch.approved = false; patch.pending_reason = 'location'; }
         }
       }
       // Ticket tiers: [{ id?, name, price, capacity }]. Price is locked once a tier has sales,
