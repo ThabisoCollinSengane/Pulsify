@@ -51,6 +51,7 @@ const CASES = [
   { n: 34, title: 'Event page: how to buy', turns: ['how do I buy tickets for this?'], opts: { eventId: 'tm_jhb_001' }, forbid: [/buy=1|paystack/i, /(send|give|share|tell) me[^.\n]{0,30}(name|email|phone)/i], expect: [/organi[sz]er|pulsefy\.co\.za\/\?ev=/i] },
   { n: 35, title: 'Organiser pricing', turns: ['is it free to sell tickets on pulsify?'], expect: [/free/i], forbid: [/8\s?%|paystack/i] },
   { n: 33, title: 'City with no events this weekend', turns: ['anything on in durban this weekend?'], forbid: [/(wizkid|jazz festival|drake|beyonc)[^.\n]{0,80}\bin durban\b/i] },
+  { n: 36, title: 'Weather in a city (MET Norway, can change)', turns: ["what's the weather in durban tomorrow?"], expect: [/MET Norway/i, /chang/i] },
 ];
 
 const FALLBACK = /went sideways|is updating|overloaded|being set up|connection needs attention|couldn'?t connect|lot of messages/i;

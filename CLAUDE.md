@@ -467,13 +467,41 @@ Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payme
 - `GET /api/events/weather?lat&lon&date&time` (api/events/index.js, before `/events/:id`): forecast at the event's place and
   start time (SAST; no time → 12:00) from MET Norway Locationforecast (free incl. commercial, CC BY 4.0). Their terms:
   identify the app in the User-Agent (`Pulsefy/1.0 https://pulsefy.co.za`, never an email) and cache ≥ 3 h outside the
-  Nordics: kept per ~1 km point (2 decimals) in memory + `public.weather_cache` (service role only, `db/weather_cache.sql`).
+  Nordics: kept per ~5 km square (0.05°) in memory + `public.weather_cache` (service role only, `db/weather_cache.sql`).
+  MET 403/429 pauses all MET calls for 10 min; max 20 MET calls/min per instance.
   SA bounds only, 30/min per IP. `null` when the date is past the forecast (~9 days) or the event is over.
 - Shown on the map event card (bottom-right chip, `_wxChip`) and on the event page (`#ev-wx`), via `_wxGet` (index.html).
-  Always credit "MET Norway" next to it. Privacy policy lists MET Norway (only the event's location is sent).
+  Always credit "MET Norway" next to it. Privacy policy lists MET Norway (only an event's location or a city centre is sent).
+- The MET code lives in `lib/weather.js` (`forecastAt`, `dayForecast`), shared by the route and Lumi. **Lumi** (api/siza/index.js)
+  fetches forecasts only when the message asks about weather (`WEATHER_ASK`): event page = at the start time + the day at the
+  venue; discovery = the city's day (CITY_CENTERS point, up to 3 days of the asked range) + up to 2 listed events (no city:
+  only events they named, else she asks where). Never the user's own coordinates. `WEATHER_ASK` stays narrow ("hot spots",
+  "cold drinks" must not trigger it). Every weather reply must say it's MET Norway's forecast and can change; the server
+  appends that line if the model left it out. Eval case 36.
 - Not built: a rain-radar layer (Open-Meteo's free API is non-commercial; RainViewer cut its free tier in Jan 2026).
 - Place cards (`buildBizCard`, Discover + home rails): one-line name, bottom row always "View →" (no blank gap).
   Discover event cards: Tonight/Free badge sits top-right so it doesn't cover the date badge.
+
+### Fans post only from an event or place they're at (11 Dec 2026)
+Owner's rule: a fan's post is a moment at a real event or place. Decided: events + listed places, **300 m**, events
+dated today (SA; yesterday's still count until 06:00), photo or text, **up to 5 photos** (camera or gallery).
+- `/feeds` composer (only composer for fans; Home "Create a post", profile Pulse menu and `?compose=1` all open it):
+  fans first see "Are you at an event?" → location → `POST /api/posts/nearby` (coords in the body, never stored) → pick
+  the event/place → photos (📷 `capture="environment"` or 🖼 `multiple`) + caption. Nothing near → "Open the map".
+  Organisers/businesses/admins keep the old sheet (announcement box, event-name tag), now with up to 5 photos too.
+- `POST /posts`: every non-exempt poster (`postsFromAnywhere` false, not announcing their own event) must pass
+  `checkPhotoLocation`, text posts too; `event_id` / `business_id` must be one of the nearby places, else 403; the tag
+  is always the verified place (typed names ignored); photos via `cleanPostPhotos` (our `post-images` bucket URLs only,
+  1 URL or a JSON array ≤ 5); 20 fan posts/hour per IP. `PATCH`: fans can't re-tag; removing photos works anywhere,
+  adding one needs the location check.
+- Organiser/business accounts not yet exempt (no approved event / active listing) keep the old rule: text from anywhere,
+  photos only from a listed place. A fan's text post at a place records a visit (source `checkin`), like "I'm here".
+- `PHOTO_RADIUS_M` = 300 and the "today, or yesterday until 06:00" window also apply to "I'm here" check-ins and
+  mission visits.
+- DB: `guard_post_photo_write` now refuses **every** client INSERT on `posts` (`POSTS_VIA_API`) and client UPDATEs that
+  change `image_url`, `event_id` or `event_name`; counters + `user_id` stay locked (`db/posts_via_api_only.sql`, applied
+  11 Dec 2026). The business dashboard's caption-only edit still works.
+- Not covered: Quicket-only events (not in `events`), so fans there can post only if a listed place is nearby.
 
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.

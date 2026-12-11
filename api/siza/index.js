@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { sb, sbAs, corsHeaders, verifyToken, rateLimited, captureError, validate, flagEnabled } = require('../../lib/shared');
 const { groqChat, groqEmbed, groqVisionModels, buildLumiSystemPrompt, buildPartnerPrompt, lastGroqModel } = require('../../lib/groq');
+const { forecastAt, dayForecast } = require('../../lib/weather');
 
 /* ─── Lumi context helpers ─────────────────────────────────── */
 // Dates are handled as SA-local YYYY-MM-DD strings (events.date_local is too).
@@ -142,7 +143,7 @@ async function findEvents({ city, genres, range, free }, limit = 10) {
 
 async function findDbEvents({ city, genres, range, free }, limit) {
   let q = sb().from('events')
-    .select('id,name,genre,venue_name,venue_city,date_local,time_local,is_free,price_min,description,lineup,attendance_count,hype_score')
+    .select('id,name,genre,venue_name,venue_city,venue_lat,venue_lon,date_local,time_local,is_free,price_min,description,lineup,attendance_count,hype_score')
     .eq('is_active', true).eq('approved', true)
     .gte('date_local', range?.from || saToday())
     .order('date_local', { ascending: true })
@@ -272,7 +273,7 @@ async function findTypedEvents(texts) {
   const today = saToday();
   const [{ data, error }, qkt] = await Promise.all([
     sb().from('events')
-      .select('id,name,genre,venue_name,venue_city,date_local,time_local,is_free,price_min,description,lineup,attendance_count,hype_score')
+      .select('id,name,genre,venue_name,venue_city,venue_lat,venue_lon,date_local,time_local,is_free,price_min,description,lineup,attendance_count,hype_score')
       .eq('is_active', true).eq('approved', true).gte('date_local', today)
       .order('date_local', { ascending: true }).limit(300),
     quicketEvents(),
@@ -281,6 +282,13 @@ async function findTypedEvents(texts) {
   const pool = [...(data || []), ...qkt.filter(e => e.date_local >= today && inSA(e))];
   return firstHit(texts, t => { const m = matchTyped(t, pool); return m.length ? m : null; }) || [];
 }
+
+// Weather (MET Norway, lib/weather.js) — only fetched when they ask about it.
+const WEATHER_ASK = /\b(weather|forecast|rain(s|y|ing|ed)?|showers|thunderstorms?|storms?|sunny|umbrella|jacket|temperature|degrees|(hot|cold|warm|windy) (outside|out there|day|night|weather))\b/;
+const WX_HEAD = '\n\nWEATHER FORECAST (from MET Norway, the Norwegian weather service. A forecast, not a promise: it can change):\n';
+const wxRain = mm => mm == null ? '' : Number(mm) > 0 ? ', rain expected' : ', no rain expected';
+const wxDayText = d => d.points.map(p => `${p.hh} ${p.temp}°C${p.label ? ' ' + p.label.toLowerCase() : ''}${wxRain(p.rain_mm)}`).join('; ')
+  + (d.low != null ? ` (low ${d.low}°C, high ${d.high}°C)` : '');
 
 
 module.exports = async (req, res) => {
@@ -503,7 +511,7 @@ ${text.slice(0, 4000)}`;
       let event = null;
       if (eventId) {
         const { data: ev } = await sb().from('events')
-          .select('id,name,genre,organiser_id,organiser_name,description,date_local,time_local,end_date_local,end_time_local,venue_name,venue_address,venue_city,is_free,lineup,dress_code,age_restriction,attendance_count')
+          .select('id,name,genre,organiser_id,organiser_name,description,date_local,time_local,end_date_local,end_time_local,venue_name,venue_address,venue_city,venue_lat,venue_lon,is_free,lineup,dress_code,age_restriction,attendance_count')
           .eq('id', eventId).single();
         if (!ev) return res.status(404).json({ error: 'Event not found' });
         event = ev;
@@ -608,6 +616,8 @@ ${text.slice(0, 4000)}`;
       const allowedEvents = new Map(); // id -> name of events Lumi may link to
       const altLines = []; // real events to fall back on if the guard strips invented ones
       let nearCity = null;  // city we inferred (not typed) and found nothing in
+      const wantsWeather = WEATHER_ASK.test(userTextsAll[0]);
+      let wxContext = '', wxGiven = false;
       let ageUnknown = false;
       if (eventId) {
         allowedEvents.set(event.id, event.name);
@@ -630,12 +640,23 @@ ${text.slice(0, 4000)}`;
           e.attendance_count > 0 && `${e.attendance_count} people on Pulsify are going`,
           e.description && `About: ${clip(e.description, 600)}`,
         ].filter(Boolean);
+        if (wantsWeather) {
+          const [atStart, day] = e.venue_lat != null && e.date_local
+            ? await Promise.all([forecastAt(e.venue_lat, e.venue_lon, e.date_local, e.time_local), dayForecast(e.venue_lat, e.venue_lon, e.date_local)])
+            : [null, null];
+          const lines = [
+            atStart && `- At the venue when it starts (${fmtDay(e.date_local)} ${e.time_local ? String(e.time_local).slice(0, 5) : 'midday'}): ${atStart.temp}°C${atStart.label ? ', ' + atStart.label.toLowerCase() : ''}${wxRain(atStart.rain_mm)}`,
+            day && day.points.length && `- Through the day at the venue: ${wxDayText(day)}`,
+          ].filter(Boolean);
+          if (lines.length) { wxGiven = true; wxContext = WX_HEAD + lines.join('\n'); }
+          else wxContext = '\n\nWEATHER: no forecast for this event (no map pin, more than about 9 days away, or already over). Say you don\'t have a forecast for it yet, and that the event page shows MET Norway\'s forecast from about 9 days before.';
+        }
         systemPrompt = buildLumiSystemPrompt(event, channel, { city: e.venue_city, genres: [e.genre], topics })
           + '\nEVENT FACTS (from Pulsify — reliable):\n' + facts.join('\n')
-          + knowledgeContext + todayLine() + personLine
+          + knowledgeContext + wxContext + todayLine() + personLine
           + (channel === 'web' ? `\nTICKETS: Pulsefy doesn't sell tickets or take payments right now. Paid tickets are bought from the organiser or their ticket partner — send them to the event page https://pulsefy.co.za/?ev=${e.id} for the details or to contact the organiser. Free events can be RSVP'd on that page. Never ask for their name, email or phone in chat.` : '')
           + '\nEVENT-PAGE RULES (these override any general knowledge above):'
-          + '\n- Answer ONLY from EVENT FACTS and the KNOWLEDGE BASE (the organiser\'s own info). The city guide, genre notes and dress-code knowledge are general background, never this event\'s rules.'
+          + '\n- Answer ONLY from EVENT FACTS, the KNOWLEDGE BASE (the organiser\'s own info) and any WEATHER FORECAST lines. The city guide, genre notes and dress-code knowledge are general background, never this event\'s rules.'
           + '\n- If something isn\'t in them (food or drink rules, what you may bring, directions, parking, dress code, security, refunds, age limit), say plainly it isn\'t listed and suggest they contact the organiser (Contact Organiser). Never guess what is "usual" or "typical".'
           + '\n- Directions: give only the listed venue and address, and suggest they open it in their maps app or find the event on the Pulsefy map. Never describe roads, landmarks or how to spot the venue.'
           + '\n- If they want to report this event, tell them to tap 🚩 Report on the event page: the Pulsefy team reviews reports (not the organiser).';
@@ -725,6 +746,26 @@ ${text.slice(0, 4000)}`;
           }
         }
 
+        if (wantsWeather) {
+          const days = [];
+          for (let d = range?.from || saToday(); days.length < 3 && d <= (range?.to || range?.from || saToday()); d = new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10)) days.push(d);
+          const c = city && Object.hasOwn(CITY_CENTERS, city) ? CITY_CENTERS[city] : null;
+          // No city known: only events they named (else ask where, rather than give a random event's weather)
+          const picks = (c ? [...typed, ...events] : typed).filter(e => e.venue_lat != null && e.date_local).slice(0, 2);
+          const [cityDays, evWx] = await Promise.all([
+            c ? Promise.all(days.map(d => dayForecast(c[0], c[1], d))) : [],
+            Promise.all(picks.map(e => forecastAt(e.venue_lat, e.venue_lon, e.date_local, e.time_local))),
+          ]);
+          const lines = [
+            ...cityDays.map((d, i) => d && d.points.length && `- ${city}${citySource !== 'what they said' ? ` (from ${citySource}; they can name another place)` : ''} on ${fmtDay(days[i])}: ${wxDayText(d)}`),
+            ...evWx.map((f, i) => f && `- At ${picks[i].name} (${fmtDay(picks[i].date_local)} ${picks[i].time_local ? String(picks[i].time_local).slice(0, 5) : 'midday'}): ${f.temp}°C${f.label ? ', ' + f.label.toLowerCase() : ''}${wxRain(f.rain_mm)}`),
+          ].filter(Boolean);
+          if (lines.length) { wxGiven = true; wxContext = WX_HEAD + lines.join('\n'); }
+          else wxContext = c || picks.length
+            ? '\n\nWEATHER: no forecast for that (more than about 9 days away, or the forecast is unavailable). Say you don\'t have one yet.'
+            : '\n\nWEATHER: you don\'t know which place they mean. Ask which city or event, then you can share the forecast.';
+        }
+
         const areaLine = (citySource !== 'what they said' || /\b(where|which|what (place|city|area))\b/.test(userTexts[0])) ? await eventsByArea() : '';
         const qs = [genre && `genre=${encodeURIComponent(genre)}`, city && `city=${encodeURIComponent(city)}`].filter(Boolean).join('&');
         const browseLine = `Browse more: https://pulsefy.co.za${qs ? '/?' + qs : ''}`;
@@ -753,7 +794,7 @@ ${text.slice(0, 4000)}`;
           + '\n10. Never say which province, region or city a town is in unless the event data shows it — never guess geography. If they name a town with nothing in the list, say you have nothing listed there yet.'
           + (areaLine ? `\n\nEVENTS ON PULSIFY PER PROVINCE, RANKED (next 3 months): ${areaLine}` : '')
           + (eventsContext || '\n\nNO UPCOMING EVENTS FOUND on Pulsify for this right now.')
-          + bizContext
+          + bizContext + wxContext
           + '\n\n' + browseLine
           + todayLine() + personLine;
       }
@@ -762,7 +803,8 @@ ${text.slice(0, 4000)}`;
       systemPrompt += '\n\nBEFORE YOU ANSWER — CHECK:'
         + '\n- Only events, dates, weekdays, times, venues, prices, age limits, dress codes and lineups that appear in the data above. If a detail isn\'t there, say you don\'t have it — never guess.'
         + '\n- Never describe a price as cheap, modest, affordable, early-bird or expensive unless an actual price is listed.'
-        + '\n- You have no live data: no weather, traffic, load-shedding schedules or news. Say you can\'t check that and suggest a weather/traffic app — never make it up.'
+        + '\n- You have no live traffic, load-shedding schedules or news: say you can\'t check those, never make them up.'
+        + '\n- Weather: use ONLY the WEATHER FORECAST lines above, never your own idea of the weather. Whenever you give weather, say plainly that it\'s a forecast from MET Norway and can change, so they should check again closer to the time. Mention rain or storms and suggest an umbrella or jacket only when the forecast shows them. Without forecast lines, say you don\'t have a forecast for that.'
         + '\n- Clubs, bars and restaurants from the city guide or spots list are places, not events: never give them a day, time, lineup or "tonight" — only events from the event list have dates.'
         + '\n- Give dates as listed (e.g. "Sat 17 Oct"). Only say "tonight", "tomorrow" or "this Saturday" when the date really is that, counting from today.'
         + '\n- Don\'t re-ask anything already answered in this conversation.'
@@ -814,6 +856,8 @@ ${text.slice(0, 4000)}`;
           }
           return l;
         }).join('\n');
+        if (wxGiven && /°|\b(weather|forecast|rain|sunny|cloud|storm|thunder)/i.test(reply) && !(/MET Norway/i.test(reply) && /chang/i.test(reply)))
+          reply += '\n\nWeather is a forecast by MET Norway and can change, so check again closer to the time.';
         if (nearCity && !reply.toLowerCase().includes(nearCity.toLowerCase())) {
           reply = `Nothing's listed near you in ${nearCity} right now — here's the closest on Pulsify.\n\n` + reply;
           if (!/pulsefy\.co\.za\/\?\S*\bev=/.test(reply) && altLines.length) reply += '\n\n' + altLines.slice(0, 2).join('\n');

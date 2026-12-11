@@ -140,10 +140,36 @@ function haverBox(lat, lon, km) {
   return { minLat: lat - d, maxLat: lat + d, minLon: lon - dl, maxLon: lon + dl };
 }
 
-// Photo posts: regular users must be within 150 m of an active business or of the
-// venue of an active event dated yesterday/today (SA time). Roles below post from anywhere.
+// Fan posts (photo or text), "I'm here" check-ins: regular users must be within 300 m of an
+// active business or of the venue of an active event dated today (SA time; yesterday's
+// events too until 06:00, for late nights). Roles below post from anywhere.
 // The user's coordinates are only used for this check — never stored.
-const PHOTO_RADIUS_M = 150;
+const PHOTO_RADIUS_M = 300;
+const MAX_POST_PHOTOS = 5;
+
+// Fan posts may only show photos uploaded to our post-images bucket: one URL or a JSON
+// array of up to 5, in the poster's own folder (`keep` = URLs already on the post, allowed as
+// they are). Returns the cleaned value (string), null for none, or false if invalid.
+function cleanPostPhotos(image_url, uid, keep = new Set()) {
+  if (image_url == null || image_url === '') return null;
+  let list = image_url;
+  if (typeof list === 'string') {
+    if (list.trim().startsWith('[')) { try { list = JSON.parse(list); } catch { return false; } }
+    else list = [list];
+  }
+  if (!Array.isArray(list) || !list.length || list.length > MAX_POST_PHOTOS) return false;
+  const origin = new URL(SUPA_URL).origin;
+  const own = new RegExp('^/storage/v1/object/public/post-images/' + String(uid).replace(/[^A-Za-z0-9-]/g, '') + '/[A-Za-z0-9._-]+$');
+  const ok = u => {
+    if (keep.has(u)) return true;
+    if (typeof u !== 'string' || u.length > 500) return false;
+    try { const x = new URL(u); return x.origin === origin && !x.search && !x.hash && own.test(x.pathname) && !x.pathname.includes('..') && u === x.href; }
+    catch { return false; }
+  };
+  if (!list.every(ok)) return false;
+  return list.length === 1 ? list[0] : JSON.stringify(list);
+}
+const photoList = v => { if (!v) return []; try { const a = JSON.parse(v); if (Array.isArray(a)) return a; } catch {} return [v]; };
 
 // Tickets only for live, approved events that haven't passed (SA date)
 function ticketsOnSale(ev) {
@@ -186,12 +212,13 @@ async function findNearbyPlaces(lat, lon) {
   const b = haverBox(lat, lon, PHOTO_RADIUS_M / 1000); // R=111 km/deg → box slightly wider than 150 m
   const saDay = (daysAgo) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' })
     .format(new Date(Date.now() - daysAgo * 86400000)); // SA has no DST
+  const lateNight = new Date(Date.now() + 2 * 3600000).getUTCHours() < 6;   // before 06:00 SA: last night's events still count
   const [ev, biz] = await Promise.all([
-    sb().from('events').select('id,name,venue_lat,venue_lon').eq('is_active', true).eq('approved', true)
-      .gte('date_local', saDay(1)).lte('date_local', saDay(0))
+    sb().from('events').select('id,name,venue_name,venue_lat,venue_lon').eq('is_active', true).eq('approved', true)
+      .gte('date_local', saDay(lateNight ? 1 : 0)).lte('date_local', saDay(0))
       .gte('venue_lat', b.minLat).lte('venue_lat', b.maxLat)
       .gte('venue_lon', b.minLon).lte('venue_lon', b.maxLon),
-    sb().from('businesses').select('id,name,lat,lon').eq('is_active', true)
+    sb().from('businesses').select('id,name,category,lat,lon').eq('is_active', true)
       .gte('lat', b.minLat).lte('lat', b.maxLat)
       .gte('lon', b.minLon).lte('lon', b.maxLon),
   ]);
@@ -211,7 +238,7 @@ async function checkPhotoLocation(body) {
   }
   const places = await findNearbyPlaces(lat, lon);
   if (!places.events.length && !places.businesses.length) {
-    return { reject: { status: 403, body: { error: 'NOT_AT_VENUE', message: "You can only share photos when you're at a venue or event listed on Pulsefy." } } };
+    return { reject: { status: 403, body: { error: 'NOT_AT_VENUE', message: "You can only post when you're at an event or place listed on Pulsefy (within 300 m)." } } };
   }
   return { places };
 }
@@ -801,7 +828,7 @@ module.exports = async (req, res) => {
     }
 
     /* ─── POST /visits/checkin — "I'm here" on the map (Explored mode) ───
-       Same 150 m check as photo posts; records the nearest listed place.
+       Same 300 m check as fan posts; records the nearest listed place.
        The user's own coordinates are only compared, never stored. */
     if (url === '/visits/checkin' && req.method === 'POST') {
       if (rateLimited(req, res, { key: 'checkin', limit: 10, windowMs: 600000 })) return;
@@ -810,7 +837,7 @@ module.exports = async (req, res) => {
       const loc = await checkPhotoLocation(req.body);
       if (loc.reject) {
         const body = loc.reject.body.error === 'NOT_AT_VENUE'
-          ? { error: 'NOT_AT_VENUE', message: "You're not at a place listed on Pulsefy yet. Check in when you're within 150 m of one." }
+          ? { error: 'NOT_AT_VENUE', message: "You're not at a place listed on Pulsefy yet. Check in when you're within 300 m of one." }
           : loc.reject.body;
         return res.status(loc.reject.status).json(body);
       }
@@ -823,15 +850,35 @@ module.exports = async (req, res) => {
       return res.status(200).json({ success: true, place: { name: useBiz ? biz.name : ev.name } });
     }
 
+    /* ─── POST /posts/nearby — "Are you at an event?" before a fan posts ───
+       Events (today) and listed places within 300 m. Coordinates come in the body so they
+       never land in URL logs; they are only compared, never stored. */
+    if (url === '/posts/nearby' && req.method === 'POST') {
+      if (rateLimited(req, res, { key: 'postnear', limit: 20, windowMs: 600000 })) return;
+      const user = await verifyToken(tokenFrom(req));
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const loc = await checkPhotoLocation(req.body);
+      if (loc.reject) {
+        if (loc.reject.body.error === 'NOT_AT_VENUE') return res.status(200).json({ events: [], places: [] });
+        return res.status(loc.reject.status).json(loc.reject.body);
+      }
+      const m = d => Math.round(d / 10) * 10;
+      return res.status(200).json({
+        events: loc.places.events.slice(0, 5).map(e => ({ id: e.id, name: e.name, venue: e.venue_name || null, dist_m: m(e.dist_m) })),
+        places: loc.places.businesses.slice(0, 5).map(b => ({ id: b.id, name: b.name, category: b.category || null, dist_m: m(b.dist_m) })),
+      });
+    }
+
     /* ─── POST /posts ─────────────────────────────────────── */
     if (url === '/posts' && req.method === 'POST') {
       const token = tokenFrom(req);
       const user  = await verifyToken(token);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-      const { caption, image_url } = req.body || {};
-      let { event_id, event_name } = req.body || {};
+      const { caption } = req.body || {};
+      let { image_url, event_id, event_name } = req.body || {};
       if (!caption && !image_url) return res.status(400).json({ error: 'caption or image_url required' });
+      if (caption != null && String(caption).length > 1000) return res.status(400).json({ error: 'Caption is too long (max 1000 characters)' });
 
       const { data: poster } = await sb().from('profiles').select('role,subscription_type').eq('id', user.id).single();
       // Page post types only for that account type (they notify every follower)
@@ -855,16 +902,28 @@ module.exports = async (req, res) => {
         if (count >= 5) return res.status(403).json({ error: 'POST_LIMIT_REACHED', limit: 5, used: count, message: "You've used all 5 free posts this month. You can post again next month." });
       }
 
-      // Photo posts from regular users: must be at a listed venue / event right now
+      // Fans post only from a listed event or place they're at right now (photo or text).
+      // Organiser/business accounts not yet exempt (no approved event / active listing) keep
+      // the old rule: text from anywhere, photos only from a listed place.
+      // The tag is the verified place they picked; typed event names aren't trusted.
       let visit = null;   // the verified place → Explored map (recorded once the post saves)
-      if (image_url && !ownEvent && !(await postsFromAnywhere(user.id, poster?.role))) {
+      const pageAccount = ['organizer', 'business', 'admin'].includes(poster?.role);
+      if (!ownEvent && (!pageAccount || image_url) && !(await postsFromAnywhere(user.id, poster?.role))) {
+        if (rateLimited(req, res, { key: 'fanpost', limit: 20, windowMs: 3600000 })) return;
+        const photos = cleanPostPhotos(image_url, user.id);
+        if (photos === false) return res.status(400).json({ error: 'BAD_PHOTOS', message: `Add up to ${MAX_POST_PHOTOS} photos uploaded here.` });
+        image_url = photos;
+        if (!caption && !image_url) return res.status(400).json({ error: 'caption or image_url required' });
         const loc = await checkPhotoLocation(req.body);
         if (loc.reject) return res.status(loc.reject.status).json(loc.reject.body);
-        if (event_id && !loc.places.events.some(e => String(e.id) === String(event_id))) {
-          return res.status(403).json({ error: 'NOT_AT_VENUE', message: "You're not at that event's venue." });
+        const bizId = req.body?.business_id;
+        const biz = bizId ? loc.places.businesses.find(b => String(b.id) === String(bizId)) : null;
+        if ((event_id && !loc.places.events.some(e => String(e.id) === String(event_id))) || (bizId && !biz)) {
+          return res.status(403).json({ error: 'NOT_AT_VENUE', message: "You're not at that event or place right now." });
         }
-        ({ event_id, event_name } = placeTag(loc.places, event_id));
-        visit = { p_user: user.id, p_event_id: event_id || null, p_business_id: event_id ? null : (loc.places.businesses[0]?.id || null), p_source: 'photo' };
+        if (biz) { event_id = null; event_name = biz.name; }
+        else ({ event_id, event_name } = placeTag(loc.places, event_id));
+        visit = { p_user: user.id, p_event_id: event_id || null, p_business_id: event_id ? null : (biz?.id || loc.places.businesses[0]?.id || null), p_source: image_url ? 'photo' : 'checkin' };
       }
 
       const { data: post, error } = await sb().from('posts').insert({
@@ -906,7 +965,7 @@ module.exports = async (req, res) => {
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
       // Ownership check — only the author can edit
-      const { data: existing } = await sb().from('posts').select('user_id,image_url').eq('id', editPostId).single();
+      const { data: existing } = await sb().from('posts').select('user_id,image_url,caption,event_id,event_name').eq('id', editPostId).single();
       if (!existing) return res.status(404).json({ error: 'Post not found' });
       if (existing.user_id !== user.id) return res.status(403).json({ error: 'Not your post' });
 
@@ -917,20 +976,30 @@ module.exports = async (req, res) => {
       if (event_name !== undefined) patch.event_name = event_name || null;
       if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to update' });
 
-      // Photo posts by regular users: new photos need the location check, and the
-      // place tag stays the verified one (no free-text re-tagging).
-      const newPhoto = patch.image_url && patch.image_url !== existing.image_url;
-      if (newPhoto || (patch.event_name !== undefined && (patch.image_url ?? existing.image_url))) {
-        const { data: me } = await sb().from('profiles').select('role').eq('id', user.id).single();
-        if (!(await postsFromAnywhere(user.id, me?.role))) {
-          delete patch.event_name;
-          if (newPhoto) {
+      // Fans: the place tag stays the verified one (no re-tagging). Removing photos is fine
+      // from anywhere; adding a photo needs the location check, at the post's own place.
+      // Organiser/business accounts not yet exempt may still re-tag text-only posts (old rule).
+      const { data: me } = await sb().from('profiles').select('role').eq('id', user.id).single();
+      if (!(await postsFromAnywhere(user.id, me?.role))) {
+        const pageAccount = ['organizer', 'business', 'admin'].includes(me?.role);
+        if (!pageAccount || (patch.image_url ?? existing.image_url)) delete patch.event_name;
+        if (patch.image_url !== undefined) {
+          const had = new Set(photoList(existing.image_url));
+          const photos = cleanPostPhotos(patch.image_url, user.id, had);
+          if (photos === false) return res.status(400).json({ error: 'BAD_PHOTOS', message: `Add up to ${MAX_POST_PHOTOS} photos uploaded here.` });
+          patch.image_url = photos;
+          if (photoList(photos).some(u => !had.has(u))) {
             const loc = await checkPhotoLocation(req.body);
             if (loc.reject) return res.status(loc.reject.status).json(loc.reject.body);
-            Object.assign(patch, placeTag(loc.places));
+            const here = existing.event_id ? loc.places.events.some(e => String(e.id) === String(existing.event_id))
+              : !existing.event_name || loc.places.businesses.some(b => b.name === existing.event_name);
+            if (!here) return res.status(403).json({ error: 'NOT_AT_VENUE', message: "Add photos while you're at the place this post is from." });
           }
-          if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to update' });
         }
+        if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to update' });
+        const capAfter = patch.caption !== undefined ? patch.caption : existing.caption;
+        const imgAfter = patch.image_url !== undefined ? patch.image_url : existing.image_url;
+        if (!capAfter && !imgAfter) return res.status(400).json({ error: 'A post needs a photo or some text' });
       }
 
       const { data: post, error } = await sb().from('posts').update(patch).eq('id', editPostId).select().single();
