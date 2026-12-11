@@ -467,10 +467,17 @@ Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payme
 - `GET /api/events/weather?lat&lon&date&time` (api/events/index.js, before `/events/:id`): forecast at the event's place and
   start time (SAST; no time → 12:00) from MET Norway Locationforecast (free incl. commercial, CC BY 4.0). Their terms:
   identify the app in the User-Agent (`Pulsefy/1.0 https://pulsefy.co.za`, never an email) and cache ≥ 3 h outside the
-  Nordics: kept per ~1 km point (2 decimals) in memory + `public.weather_cache` (service role only, `db/weather_cache.sql`).
+  Nordics: kept per ~5 km square (0.05°) in memory + `public.weather_cache` (service role only, `db/weather_cache.sql`).
+  MET 403/429 pauses all MET calls for 10 min; max 20 MET calls/min per instance.
   SA bounds only, 30/min per IP. `null` when the date is past the forecast (~9 days) or the event is over.
 - Shown on the map event card (bottom-right chip, `_wxChip`) and on the event page (`#ev-wx`), via `_wxGet` (index.html).
-  Always credit "MET Norway" next to it. Privacy policy lists MET Norway (only the event's location is sent).
+  Always credit "MET Norway" next to it. Privacy policy lists MET Norway (only an event's location or a city centre is sent).
+- The MET code lives in `lib/weather.js` (`forecastAt`, `dayForecast`), shared by the route and Lumi. **Lumi** (api/siza/index.js)
+  fetches forecasts only when the message asks about weather (`WEATHER_ASK`): event page = at the start time + the day at the
+  venue; discovery = the city's day (CITY_CENTERS point, up to 3 days of the asked range) + up to 2 listed events (no city:
+  only events they named, else she asks where). Never the user's own coordinates. `WEATHER_ASK` stays narrow ("hot spots",
+  "cold drinks" must not trigger it). Every weather reply must say it's MET Norway's forecast and can change; the server
+  appends that line if the model left it out. Eval case 36.
 - Not built: a rain-radar layer (Open-Meteo's free API is non-commercial; RainViewer cut its free tier in Jan 2026).
 - Place cards (`buildBizCard`, Discover + home rails): one-line name, bottom row always "View →" (no blank gap).
   Discover event cards: Tonight/Free badge sits top-right so it doesn't cover the date badge.
