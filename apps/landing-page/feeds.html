@@ -146,6 +146,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .ps-lab{font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--mu2);margin:16px 0 8px}
 .ps-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;background:rgba(255,255,255,.04);border:1px solid var(--border2);border-radius:14px;padding:12px 14px;margin-bottom:8px;color:var(--tx);cursor:pointer;min-height:44px}
 .ps-row:active{border-color:var(--or)}
+.ps-row{position:relative;padding-right:36px}.ps-row:after{content:'›';position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:1.3rem;color:var(--or)}
 .ps-nm{font-weight:700;font-size:.9rem}.ps-sb{font-size:.74rem;color:var(--mu2)}
 .ps-none{margin-top:14px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:.8rem;color:var(--mu2);line-height:1.55}
 .ps-none b{color:var(--tx)}
@@ -1251,7 +1252,7 @@ function openCompose(at) {
   document.getElementById('ps-skip').style.display = isOrg ? 'block' : 'none';
   document.getElementById('post-caption').placeholder = isOrg
     ? "What's the vibe? Share a photo, update or anything on your mind…"
-    : "What's the vibe here? (optional with photos)";
+    : "What's the vibe here? (optional: leave it empty to just say you're here)";
   document.getElementById('place-step').style.display = isNew ? 'block' : 'none';
   document.getElementById('compose-fields').style.display = isNew ? 'none' : 'block';
   if (isNew) { _postPlace = null; _renderPlaceStep(); }
@@ -1304,16 +1305,15 @@ async function findPostPlaces(autoPick) {
       ...(data.places || []).map(p => ({ kind: 'place', id: p.id, name: p.name, sub: '📍 ' + (p.category || 'Place'), d: p.dist_m })),
     ];
     window._psRows = rows;
-    const want = typeof autoPick === 'string' ? rows.findIndex(r => r.kind + ':' + r.id === autoPick) : -1;
-    if (want >= 0) { _renderPlaceStep(); choosePlace(want); return; }
     if (!rows.length) {
       _renderPlaceStep('<div class="ps-none"><b>No event or place on Pulsefy near you right now.</b><br>Posts come from events and places, so everything here is real. Find one on the map, then post when you get there.'
         + '<a class="ps-map" href="/?tab=map">Open the map →</a></div>');
       return;
     }
-    _renderPlaceStep('<div class="ps-lab">Where are you?</div>' + rows.map((r, i) =>
-      '<button type="button" class="ps-row" onclick="choosePlace(' + i + ')"><span class="ps-nm">' + x(r.name) + '</span>'
-      + '<span class="ps-sb">' + x(r.sub) + ' · ' + (r.d < 50 ? 'right here' : x(r.d) + ' m') + '</span></button>').join(''));
+    // Straight on to the photos with the one they asked for, else the nearest event (events come first);
+    // "Change" shows the whole list. (A list to tap read like a loading screen: people kept tapping "Yes".)
+    const want = typeof autoPick === 'string' ? rows.findIndex(r => r.kind + ':' + r.id === autoPick) : -1;
+    _renderPlaceStep(); choosePlace(want >= 0 ? want : 0);
   } catch (e) {
     _renderPlaceStep('<div class="ps-none">' + x(e.message) + '</div>');
   }
@@ -1325,8 +1325,13 @@ function choosePlace(i) {
   document.getElementById('compose-fields').style.display = 'block';
   _renderChosenPlace();
 }
+function _placeListHtml() {
+  return '<div class="ps-lab">Where are you? Tap one</div>' + (window._psRows || []).map((r, i) =>
+    '<button type="button" class="ps-row" onclick="choosePlace(' + i + ')"><span class="ps-nm">' + x(r.name) + '</span>'
+    + '<span class="ps-sb">' + x(r.sub) + ' · ' + (r.d < 50 ? 'right here' : x(r.d) + ' m') + '</span></button>').join('');
+}
 function changePlace() {
-  _postPlace = null; _renderPlaceStep();
+  _postPlace = null; _renderPlaceStep(_placeListHtml());
   document.getElementById('compose-fields').style.display = 'none';
   document.getElementById('place-step').style.display = 'block';
   _renderChosenPlace();
@@ -1425,8 +1430,9 @@ async function submitPost() {
   const finalCap = caption || textOnly;
   const fanNew   = !isOrg && !_editingPostId;
 
-  if (!_cPhotos.length && !finalCap) return showToast('Add a photo or write something first', 'err');
   if (fanNew && !_postPlace) return showToast("Tell us where you are first", 'err');
+  if (!_cPhotos.length && !finalCap && !(_postPlace && !_editingPostId)) return showToast('Add a photo or write something first', 'err');
+  const postCap = finalCap || (_postPlace && !_editingPostId && !_cPhotos.length ? "📍 I'm here!" : finalCap);
 
   const btn = document.getElementById('post-submit');
   btn.disabled = true; btn.textContent = _editingPostId ? 'Saving…' : 'Sharing…';
@@ -1483,7 +1489,7 @@ async function submitPost() {
       _page = 1; render();
       showToast('✓ Post updated', 'ok');
     } else {
-      const body = { caption: finalCap, image_url: imageUrl, post_type, ...(geo || {}) };
+      const body = { caption: postCap, image_url: imageUrl, post_type, ...(geo || {}) };
       if (isOrg) body.event_name = evName || (_postPlace ? _postPlace.name : null);
       if (_postPlace) body[_postPlace.kind === 'event' ? 'event_id' : 'business_id'] = _postPlace.id;
       const res = await fetch('/api/posts', {
@@ -1496,7 +1502,7 @@ async function submitPost() {
       if (!res.ok || !data.post) throw new Error(data.message || data.error || ('HTTP ' + res.status));
       _posts.unshift({ id: data.post.id, user_id: _uid, username: uname, display_name: name,
         role: _session?.role||'user', avatar_url: _profile?.avatar_url||null,
-        event_name: data.post.event_name ?? (evName||null), image_url: imageUrl, caption: finalCap,
+        event_name: data.post.event_name ?? (evName||null), image_url: imageUrl, caption: postCap,
         likes:[], comments:[], reposts:[], ts: data.post.created_at });
       closeCompose();
       _page = 1; render();
