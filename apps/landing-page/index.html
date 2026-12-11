@@ -1076,7 +1076,11 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 
   <!-- Legend — collapsible, bottom-left, floats above the list sheet -->
   <!-- 📸 Post from where you are: opens /feeds' "Are you at an event?" step -->
-  <button id="map-post-fab" onclick="location.href=currentUser?'/feeds?compose=1':'/signin'" aria-label="Post from where you are" title="Post from where you are" style="position:absolute;right:12px;bottom:calc(var(--bh) + 128px);z-index:100;width:54px;height:54px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:linear-gradient(135deg,#B026FF,#FF6B00);box-shadow:0 6px 18px rgba(0,0,0,.45),0 0 18px rgba(255,107,0,.35);display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8.5" cy="10" r="3"/><path d="M3 21c0-3.3 2.5-5.8 5.5-5.8 1.7 0 3.2.8 4.2 2"/><path d="M11.5 15.5l3.2-4"/><rect x="14.5" y="2.5" width="6.5" height="9.5" rx="1.4"/><circle cx="17.75" cy="5" r=".7" fill="#fff"/></svg></button>
+  <button id="map-post-fab" onclick="toggleMapPostMenu()" aria-label="Post or check in where you are" aria-expanded="false" title="Post or check in where you are" style="position:absolute;right:12px;bottom:calc(var(--bh) + 128px);z-index:100;width:54px;height:54px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:linear-gradient(135deg,#B026FF,#FF6B00);box-shadow:0 6px 18px rgba(0,0,0,.45),0 0 18px rgba(255,107,0,.35);display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8.5" cy="10" r="3"/><path d="M3 21c0-3.3 2.5-5.8 5.5-5.8 1.7 0 3.2.8 4.2 2"/><path d="M11.5 15.5l3.2-4"/><rect x="14.5" y="2.5" width="6.5" height="9.5" rx="1.4"/><circle cx="17.75" cy="5" r=".7" fill="#fff"/></svg></button>
+  <div id="map-post-menu" style="display:none;position:absolute;right:12px;bottom:calc(var(--bh) + 192px);z-index:101;flex-direction:column;gap:8px;align-items:flex-end">
+    <button onclick="mapPostAction('post')" style="height:42px;padding:0 16px;border-radius:50px;border:1px solid rgba(255,255,255,.25);background:rgba(5,8,15,.88);color:#fff;font-family:'DM Sans',sans-serif;font-size:.86rem;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap">📸 Post from here</button>
+    <button onclick="mapPostAction('here')" style="height:42px;padding:0 16px;border-radius:50px;border:none;background:var(--cy);color:#05080F;font-family:'DM Sans',sans-serif;font-size:.86rem;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap">📍 I'm here</button>
+  </div>
   <div id="map-legend" style="position:absolute;bottom:calc(var(--bh) + 72px);left:12px;z-index:100;background:rgba(5,8,15,.88);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.1);border-radius:14px;overflow:hidden;pointer-events:auto;max-width:180px">
     <div id="map-legend-toggle" onclick="toggleLegend()" style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;cursor:pointer">
       <span style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--or)">Map key</span>
@@ -5825,9 +5829,24 @@ function postFromCheckIn() {
   if (!_checkedIn) return;
   location.href = '/feeds?compose=1&at=' + encodeURIComponent(_checkedIn.kind + ':' + _checkedIn.id);
 }
+// Map camera button: a small menu with "Post from here" (composer asks "Are you at an event?") and "I'm here".
+function toggleMapPostMenu(open) {
+  if (!currentUser) { location.href = '/signin'; return; }
+  const m = document.getElementById('map-post-menu'), fab = document.getElementById('map-post-fab');
+  if (!m) return;
+  if (open === undefined) open = m.style.display === 'none';
+  m.style.display = open ? 'flex' : 'none';
+  if (fab) fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function mapPostAction(what) {
+  toggleMapPostMenu(false);
+  if (what === 'here') { exploreCheckIn(); return; }
+  const fresh = _checkedIn && _checkedIn.uid === currentUser?.id && Date.now() - _checkedIn.at < 30 * 60 * 1000;
+  if (fresh) postFromCheckIn(); else location.href = '/feeds?compose=1';
+}
 async function exploreCheckIn() {
   if (!currentUser) { location.href = '/signin'; return; }
-  const btn = document.getElementById('explore-checkin');
+  const btn = document.getElementById('explore-checkin') || document.createElement('button');
   if (!navigator.geolocation) { showToast('Location is not available on this device', 'err'); return; }
   btn.disabled = true; btn.textContent = 'Checking…';
   navigator.geolocation.getCurrentPosition(async pos => {
@@ -5836,7 +5855,7 @@ async function exploreCheckIn() {
       const before = (_myVisits || []).length;
       if (d.place?.id) _checkedIn = { kind: d.place.kind, id: d.place.id, name: d.place.name, at: Date.now(), uid: currentUser.id };
       await Promise.all([_loadMyVisits(), _loadMissions()]); _queueFog();
-      showToast(`Checked in at ${d.place?.name || 'this place'} ✓ Tap 📸 Post here to share it`);
+      showToast(`Checked in at ${d.place?.name || 'this place'} ✓ Tap 📸 to post from here`);
       if ((_myVisits || []).length > before && window.PulseMascot?.celebrate) PulseMascot.celebrate('New place explored!');
     } catch (e) {
       showToast(e?.message === 'NOT_AT_VENUE' ? "You're not at a place listed on Pulsefy yet — check in within 300 m of one."

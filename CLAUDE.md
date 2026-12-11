@@ -515,8 +515,10 @@ dated today (SA; yesterday's still count until 06:00), photo or text, **up to 5 
   "Yes" again (5 `/posts/nearby`, no `POST /posts`). Now "Yes" picks the nearest place at once (or the `at=` one) and goes
   straight to photos + caption; "Change" shows the list (rows with ›). Sharing with nothing typed and no photo posts
   "📍 I'm here!" at that place.
-- Map: round selfie-camera button `#map-post-fab` (bottom-right, above the Map key) → `/feeds?compose=1` ("Are you at an
-  event?"); signed out → `/signin`.
+- Map: round selfie-camera button `#map-post-fab` (bottom-right, above the Map key) opens `#map-post-menu`
+  (`toggleMapPostMenu`, `mapPostAction`): "📸 Post from here" → `/feeds?compose=1` ("Are you at an event?"), or the
+  checked-in place for 30 min after a check-in; "📍 I'm here" → `exploreCheckIn()` without opening the Explored bar.
+  Signed out → `/signin`.
 
 ### Squads RLS recursion (11 Dec 2026, `db/fix_squad_rls_recursion.sql`)
 `squads_read` looked into `squad_members` and `sm_select` looked into `squads`, so every signed-in read of
