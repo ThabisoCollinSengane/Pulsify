@@ -482,6 +482,27 @@ Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payme
 - Place cards (`buildBizCard`, Discover + home rails): one-line name, bottom row always "View →" (no blank gap).
   Discover event cards: Tonight/Free badge sits top-right so it doesn't cover the date badge.
 
+### Fans post only from an event or place they're at (11 Dec 2026)
+Owner's rule: a fan's post is a moment at a real event or place. Decided: events + listed places, **300 m**, events
+dated today (SA; yesterday's still count until 06:00), photo or text, **up to 5 photos** (camera or gallery).
+- `/feeds` composer (only composer for fans; Home "Create a post", profile Pulse menu and `?compose=1` all open it):
+  fans first see "Are you at an event?" → location → `POST /api/posts/nearby` (coords in the body, never stored) → pick
+  the event/place → photos (📷 `capture="environment"` or 🖼 `multiple`) + caption. Nothing near → "Open the map".
+  Organisers/businesses/admins keep the old sheet (announcement box, event-name tag), now with up to 5 photos too.
+- `POST /posts`: every non-exempt poster (`postsFromAnywhere` false, not announcing their own event) must pass
+  `checkPhotoLocation`, text posts too; `event_id` / `business_id` must be one of the nearby places, else 403; the tag
+  is always the verified place (typed names ignored); photos via `cleanPostPhotos` (our `post-images` bucket URLs only,
+  1 URL or a JSON array ≤ 5); 20 fan posts/hour per IP. `PATCH`: fans can't re-tag; removing photos works anywhere,
+  adding one needs the location check.
+- Organiser/business accounts not yet exempt (no approved event / active listing) keep the old rule: text from anywhere,
+  photos only from a listed place. A fan's text post at a place records a visit (source `checkin`), like "I'm here".
+- `PHOTO_RADIUS_M` = 300 and the "today, or yesterday until 06:00" window also apply to "I'm here" check-ins and
+  mission visits.
+- DB: `guard_post_photo_write` now refuses **every** client INSERT on `posts` (`POSTS_VIA_API`) and client UPDATEs that
+  change `image_url`, `event_id` or `event_name`; counters + `user_id` stay locked (`db/posts_via_api_only.sql`, applied
+  11 Dec 2026). The business dashboard's caption-only edit still works.
+- Not covered: Quicket-only events (not in `events`), so fans there can post only if a listed place is nearby.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
