@@ -78,6 +78,69 @@ Use ONLY the facts given; never invent prices, times, artists, dress code, age l
 No hashtags, at most one emoji, plain text, no line breaks.
 Reply with ONE JSON object only: {"description": string}`;
 
+/* ─── Weather at events: MET Norway Locationforecast (free, CC BY 4.0, credit "MET Norway") ───
+   Their terms: identify the app in the User-Agent and reuse an answer for at least 3 hours
+   outside the Nordics. Answers are kept per ~1 km point (2 decimals) in memory and in
+   public.weather_cache (service role only), so a busy event costs one call per 3 hours. */
+const MET_UA = 'Pulsefy/1.0 https://pulsefy.co.za';
+const WX_TTL = 3 * 3600e3;
+const _wxMem = new Map();   // key → { at, series } (series null = recent failure, kept 10 min)
+const _wxPending = new Map(); // key → in-flight promise, so a cold point costs one MET call
+let _wxWin = 0, _wxCalls = 0; // at most 20 MET calls a minute per instance (MET can ban apps that hammer it)
+const WX_DAYS = 10;           // MET's forecast reaches ~9.5 days
+function wxLabel(sym) {
+  const s = String(sym || '').replace(/_(day|night|polartwilight)$/, '');
+  if (/thunder/.test(s)) return 'Thunderstorms';
+  if (/^heavyrain/.test(s)) return 'Heavy rain';
+  if (/^lightrain/.test(s)) return 'Light rain';
+  if (/^rain/.test(s)) return 'Rain';
+  if (/sleet/.test(s)) return 'Sleet';
+  if (/snow/.test(s)) return 'Snow';
+  return { clearsky: 'Clear', fair: 'Mostly clear', partlycloudy: 'Partly cloudy', cloudy: 'Cloudy', fog: 'Fog' }[s] || '';
+}
+function metSeries(lat, lon) {
+  const key = lat.toFixed(2) + ',' + lon.toFixed(2);
+  const mem = _wxMem.get(key);
+  if (mem && Date.now() - mem.at < (mem.series ? WX_TTL : 600e3)) return Promise.resolve(mem.series);
+  if (!_wxPending.has(key)) _wxPending.set(key, metFetch(lat, lon, key).finally(() => _wxPending.delete(key)));
+  return _wxPending.get(key);
+}
+async function metFetch(lat, lon, key) {
+  const now = Date.now();
+  const { data: row } = await sb().from('weather_cache').select('series,fetched_at').eq('key', key).maybeSingle();
+  if (row && now - Date.parse(row.fetched_at) < WX_TTL) { _wxMem.set(key, { at: Date.parse(row.fetched_at), series: row.series }); return row.series; }
+  if (now - _wxWin > 60e3) { _wxWin = now; _wxCalls = 0; }
+  if (++_wxCalls > 20) return row?.series || null;   // over the cap: an older answer, or nothing (not remembered)
+  let series = null;
+  try {
+    const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`,
+      { headers: { 'User-Agent': MET_UA }, signal: AbortSignal.timeout(5000) });
+    if (r.ok) {
+      const j = await r.json();
+      series = (j?.properties?.timeseries || []).map(e => {
+        const nx = e.data?.next_1_hours || e.data?.next_6_hours || e.data?.next_12_hours || {};
+        return { t: e.time, temp: e.data?.instant?.details?.air_temperature, sym: nx.summary?.symbol_code || '', rain: nx.details?.precipitation_amount ?? null };
+      }).filter(e => e.t && typeof e.temp === 'number');
+      if (!series.length) series = null;
+    } else console.warn('[weather] MET answered', r.status);
+  } catch (e) { console.warn('[weather] MET failed:', e.message); }
+  if (!series && row?.series) return row.series;   // MET down: the last answer beats nothing
+  if (_wxMem.size > 500) _wxMem.clear();
+  _wxMem.set(key, { at: now, series });
+  if (series) {
+    const { error } = await sb().from('weather_cache').upsert({ key, series, fetched_at: new Date(now).toISOString() });
+    if (error) console.warn('[weather] cache not saved:', error.message);
+  }
+  return series;
+}
+// The forecast step nearest the event's start (steps are 1 h, later 6 h apart); null when the date is past the forecast.
+function pickForecast(series, at) {
+  let best = null, bestD = Infinity;
+  for (const e of series) { const d = Math.abs(Date.parse(e.t) - at); if (d < bestD) { best = e; bestD = d; } }
+  if (!best || bestD > 3.5 * 3600e3) return null;
+  return { temp: Math.round(best.temp), symbol: best.sym, label: wxLabel(best.sym), rain_mm: best.rain, time: best.t };
+}
+
 module.exports = async (req, res) => {
   Object.entries(corsHeaders(req)).forEach(([k, v]) => res.setHeader(k, v));
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -197,6 +260,23 @@ module.exports = async (req, res) => {
 
       if (error) return res.status(400).json({ error: error.message });
       return res.status(200).json({ results: data || [] });
+    }
+
+    /* ─── GET /events/weather?lat=&lon=&date=YYYY-MM-DD&time=HH:MM (forecast at an event, MET Norway) ─── */
+    if (url === '/events/weather' && req.method === 'GET') {
+      if (rateLimited(req, res, { limit: 30, windowMs: 60000, key: 'weather' })) return;
+      const lat = +(+q.lat).toFixed(2), lon = +(+q.lon).toFixed(2);
+      if (!(lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33)) return res.status(400).json({ error: 'Pick a place in South Africa' });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date || '')) return res.status(400).json({ error: 'date is required (YYYY-MM-DD)' });
+      const tm = /^(\d{1,2}):(\d{2})/.exec(q.time || '');
+      const hhmm = tm && +tm[1] < 24 && +tm[2] < 60 ? tm[1].padStart(2, '0') + ':' + tm[2] : '12:00';   // no time → midday
+      const at = Date.parse(`${q.date}T${hhmm}:00+02:00`);
+      if (isNaN(at)) return res.status(400).json({ error: 'Invalid date' });
+      // Already over, or further out than the forecast reaches: no call to MET
+      if (at < Date.now() - 3 * 3600e3 || at > Date.now() + WX_DAYS * 864e5) return res.status(200).json({ forecast: null });
+      const series = await metSeries(lat, lon);
+      res.setHeader('Cache-Control', 'public, max-age=1800');
+      return res.status(200).json({ forecast: series ? pickForecast(series, at) : null });
     }
 
     /* ─── GET /events/:id ─────────────────────────────────── */

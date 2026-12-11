@@ -463,6 +463,18 @@ Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payme
 - Emails (`lib/email.js`): one calm look, `shell()` = dark header + white card + one orange accent (`C` palette); no neon colours. Refs go through `refHtml()` (short spans + format-detection meta) so Gmail doesn't turn the number into a blue link. Escape every user/organiser value with `escapeHtml`.
 - Organiser Edit Post sheet can change/remove photos and, on announcement posts, opens the event editor ("Fix the event's name, date or venue"). No edit time limit. Free RSVPs aren't de-duplicated: the same person can RSVP twice.
 
+### Weather at events (11 Dec 2026) — MET Norway
+- `GET /api/events/weather?lat&lon&date&time` (api/events/index.js, before `/events/:id`): forecast at the event's place and
+  start time (SAST; no time → 12:00) from MET Norway Locationforecast (free incl. commercial, CC BY 4.0). Their terms:
+  identify the app in the User-Agent (`Pulsefy/1.0 https://pulsefy.co.za`, never an email) and cache ≥ 3 h outside the
+  Nordics: kept per ~1 km point (2 decimals) in memory + `public.weather_cache` (service role only, `db/weather_cache.sql`).
+  SA bounds only, 30/min per IP. `null` when the date is past the forecast (~9 days) or the event is over.
+- Shown on the map event card (bottom-right chip, `_wxChip`) and on the event page (`#ev-wx`), via `_wxGet` (index.html).
+  Always credit "MET Norway" next to it. Privacy policy lists MET Norway (only the event's location is sent).
+- Not built: a rain-radar layer (Open-Meteo's free API is non-commercial; RainViewer cut its free tier in Jan 2026).
+- Place cards (`buildBizCard`, Discover + home rails): one-line name, bottom row always "View →" (no blank gap).
+  Discover event cards: Tonight/Free badge sits top-right so it doesn't cover the date badge.
+
 ### Notifications come from DB triggers — don't insert them in the API too
 `trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
 
