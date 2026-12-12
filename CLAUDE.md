@@ -450,6 +450,11 @@ The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, sav
   `admin_visitor_journey(visitor)` service-role only (`db/page_views.sql`, `db/page_views_details.sql`), 90-day purge in
   `lib/retention.js`. Admin 👁 Visitors tab (`GET /admin/visitors`, `/admin/visitors/:visitor`: recent visitors, tap for
   their timeline). Privacy policy says so.
+- **Get tickets taps (12 Dec 2026, `db/ticket_taps.sql`):** action `get_tickets` (target = event id) fires from the
+  home event page's "Buy on … →" buttons and the /e/:id "Get tickets from the seller" button (its own small script,
+  not the shared snippet). `/api/track` keeps it only for a real event (DB row or `qkt_<n>`). Admin Visitors shows a
+  tile + "Get tickets taps per event" (taps, distinct devices, name/date from `events` or `quicket_cache`). Proof of
+  demand for organisers. RSVPs are still not tracked.
 - Admin Users: `GET /admin/users` adds `last_sign_in_at` from Supabase Auth (`auth.admin.listUsers`, best effort); shown as
   "Last signed in" (desktop column, and "Joined … · last in …" under the name on phones). Account data, kept apart from visits.
 - Admin ❤️ Likes tab (`GET /admin/likes`): `event_likes` + `reactions` type `like` (post/events/businesses), names via

@@ -494,8 +494,9 @@ async function fetchQuicketEvents(citiesToFetch, genre = 'all') {
 const TRACK_BOT = /bot|crawl|spider|headless|lighthouse|preview|facebookexternalhit|slurp|whatsapp|python|curl|wget/i;
 const TRACK_PAGES = /^\/(signin|create-account|privacy|terms|(durban|johannesburg|cape-town)(\/[a-z-]{1,30})?)?$/;
 // Browsing only. Likes, RSVPs, saves and follows are not recorded: the Likes tab names who did them,
-// so their times could tie an anonymous visitor to an account.
-const TRACK_ACTIONS = ['tab', 'open_event', 'open_place', 'search', 'lumi', 'share', 'signup_click'];
+// so their times could tie an anonymous visitor to an account. get_tickets = tapped an event's link to
+// the ticket seller (db/ticket_taps.sql; admin Visitors shows taps per event).
+const TRACK_ACTIONS = ['tab', 'open_event', 'open_place', 'search', 'lumi', 'share', 'signup_click', 'get_tickets'];
 function trackOs(ua) {
   if (/HarmonyOS|OpenHarmony/.test(ua)) return 'HarmonyOS';
   if (/Android/.test(ua)) return 'Android';
@@ -577,6 +578,12 @@ module.exports = async (req, res) => {
       let ok = !!row;
       if (evId && !/^qkt_\d{1,12}$/.test(evId)) {
         const { data, error: evErr } = await sb().from('events').select('id').eq('id', evId).maybeSingle();
+        ok = !evErr && !!data;
+      }
+      // A "Get tickets" tap only counts for a real event (target = its id), so admin's per-event list stays clean
+      if (ok && row.action === 'get_tickets' && !/^qkt_\d{1,12}$/.test(row.target || '')) {
+        const { data, error: evErr } = row.target
+          ? await sb().from('events').select('id').eq('id', row.target).maybeSingle() : { data: null };
         ok = !evErr && !!data;
       }
       if (ok) {
