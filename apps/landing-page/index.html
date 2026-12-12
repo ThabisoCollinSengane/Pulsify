@@ -3533,7 +3533,7 @@ async function openEv(evId) {
             <span>${fn(lc)} likes · ${vibe}% vibe</span>
           </div>
         </div>
-        ${ev.description ? `<div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:18px"><div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);margin-bottom:8px">About</div><div style="font-size:.82rem;line-height:1.65;color:var(--mu2)">${x(ev.description)}</div></div>` : ''}
+        ${ev.description ? `<div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:18px"><div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);margin-bottom:8px">About</div><div style="font-size:.82rem;line-height:1.65;color:var(--mu2)">${x(ev.description)}</div>${_evContactRow(ev)}</div>` : ''}
         ${tkHTML}
         <div id="similar-ev-sec-${x(ev.id)}" style="margin-bottom:20px">
           <div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);margin-bottom:8px">✨ Similar events</div>
@@ -6541,6 +6541,7 @@ async function renderBookings() {
             </div>
             ${qrUrl ? `<button type="button" aria-label="Show the QR code full size" onclick="openBookingQrModal(${jsStr(b.qr_data||b.booking_ref)},${jsStr(ev.name)},${jsStr(b.booking_ref)})" style="flex-shrink:0;background:none;border:none;padding:0;cursor:pointer;text-align:center;color:var(--mu)"><img src="${qrUrl}" width="80" height="80" alt="" style="display:block;border-radius:10px;background:var(--surf)" loading="lazy"/><span style="display:block;font-size:.6rem;margin-top:4px">Tap to enlarge</span></button>` : ''}
           </div>
+          ${_evContactRow(ev)}
         </div>
       </div>`;
     }).join('');
@@ -7282,6 +7283,46 @@ function _renderSocIcons(links) {
       `style="display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;`+
       `background:${s.bg};border:1.5px solid ${s.border};color:${s.color};text-decoration:none;flex-shrink:0">`+
       `${s.svg}</a>`).join('') + '</div>';
+}
+
+// Organiser contact icons, read from what the organiser wrote in the event description:
+// an SA mobile number -> WhatsApp, "@handle on Instagram" / "IG: @handle" / a profile link.
+// A handle with no platform named next to it is left as text (we don't guess).
+const _EC_WORD = /\b(insta(?:gram)?|ig|tik ?tok|facebook|fb|twitter)/i;
+const _ecKey = w => /^(insta|ig$)/i.test(w) ? 'instagram' : /tik/i.test(w) ? 'tiktok' : /twitter/i.test(w) ? 'x' : 'facebook';
+const _EC_BASE = { instagram: 'https://instagram.com/', tiktok: 'https://tiktok.com/@', facebook: 'https://facebook.com/', x: 'https://x.com/' };
+const _EC_NOT_A_NAME = /^(events?|share|sharer(\.php)?|groups?|profile\.php|watch|pages?|people|photos?|videos?|hashtag|p|reels?|explore|stories|tv|home|login|intent|search)$/i;
+function _evContacts(desc) {
+  const t = String(desc || ''), out = {};
+  // SA mobiles only (06x, 07x, 081-085); 086x/087x are call-centre numbers, not on WhatsApp
+  const ph = t.match(/(?:^|[^\d+])((?:\+?27|0)[\s-]?(?:[67]\d|8[1-5])(?:[\s-]?\d){7})(?!\d)/);
+  if (ph) out.whatsapp = '27' + ph[1].replace(/\D/g, '').replace(/^(27|0)/, '');
+  const links = [[/instagram\.com\/([A-Za-z0-9._]{2,30})/i, 'instagram'], [/tiktok\.com\/@([A-Za-z0-9._]{2,30})/i, 'tiktok'],
+    [/facebook\.com\/([A-Za-z0-9.\-]{2,60})/i, 'facebook'], [/(?:^|[^\w.])(?:www\.)?(?:twitter|x)\.com\/(\w{2,15})/i, 'x'],
+    [/wa\.me\/(27\d{9})(?!\d)/i, 'whatsapp']];
+  for (const [re, k] of links) { const m = t.match(re); const v = m && m[1].replace(/\.+$/, ''); if (v && !out[k] && !_EC_NOT_A_NAME.test(v)) out[k] = v; }
+  const re = /(^|[^\w.@])@([A-Za-z0-9._]{2,30})/g; let h;
+  while ((h = re.exec(t))) {
+    const name = h[2].replace(/\.+$/, '');
+    const before = t.slice(Math.max(0, h.index - 25), h.index + h[1].length).match(new RegExp(_EC_WORD.source + '\\s*[:\\-–]?\\s*$', 'i'));
+    const after = t.slice(re.lastIndex, re.lastIndex + 25).match(new RegExp('^\\s*(?:\\(|on|via|[-–])?\\s*' + _EC_WORD.source + '\\b', 'i'));
+    const w = (before || after || [])[1];
+    if (w && !out[_ecKey(w)]) out[_ecKey(w)] = name;
+  }
+  if (out.whatsapp && !/^27\d{9}$/.test(out.whatsapp)) delete out.whatsapp;
+  return out;
+}
+function _evContactRow(ev) {
+  const c = _evContacts(ev && ev.description);
+  const on = _SL_META.filter(s => c[s.key]);
+  if (!on.length) return '';
+  const waText = encodeURIComponent(`Hi, I saw ${ev.name || 'your event'} on Pulsefy and have a question.`);
+  return `<div style="display:flex;align-items:center;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">` +
+    `<span style="font-size:.7rem;color:var(--mu);margin-right:auto">Questions? Ask the organiser</span>` +
+    on.map(s => `<a href="${x(s.key === 'whatsapp' ? `https://wa.me/${c.whatsapp}?text=${waText}` : _EC_BASE[s.key] + c[s.key])}" target="_blank" rel="noopener" ` +
+      `aria-label="${s.label}" title="${s.label}" onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;` +
+      `background:${s.bg};border:1px solid ${s.border};color:${s.color};text-decoration:none;flex-shrink:0">` +
+      `${s.svg.replace('width="16" height="16"', 'width="14" height="14"')}</a>`).join('') + '</div>';
 }
 
 /* ══════════════════════════════════════════════════

@@ -1447,7 +1447,7 @@ module.exports = async (req, res) => {
       const user  = await verifyToken(token);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
       const { data, error } = await sb().from('bookings')
-        .select('id,booking_ref,event_id,tier_id,quantity,unit_price,total_paid,status,qr_data,checked_in,checked_in_at,created_at,events(name,date_local,time_local,venue_name,venue_city,image_url),ticket_tiers(name,price)')
+        .select('id,booking_ref,event_id,tier_id,quantity,unit_price,total_paid,status,qr_data,checked_in,checked_in_at,created_at,events(name,date_local,time_local,venue_name,venue_city,image_url,description),ticket_tiers(name,price)')
         .eq('user_id', user.id).eq('status', 'confirmed')
         .order('created_at', { ascending: false }).limit(50);
       if (error) return res.status(400).json({ error: error.message });
