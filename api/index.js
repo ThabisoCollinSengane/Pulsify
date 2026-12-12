@@ -492,7 +492,7 @@ async function fetchQuicketEvents(citiesToFetch, genre = 'all') {
 // row to insert, or null to drop it. Random per-device id only; no IP, no account, no raw user agent (only
 // the OS/browser name read from it). Bots and unknown pages are dropped. Rows with `action` are in-app steps.
 const TRACK_BOT = /bot|crawl|spider|headless|lighthouse|preview|facebookexternalhit|slurp|whatsapp|python|curl|wget/i;
-const TRACK_PAGES = /^\/(signin|create-account|privacy|terms|durban(\/[a-z-]{1,30})?)?$/;
+const TRACK_PAGES = /^\/(signin|create-account|privacy|terms|(durban|johannesburg|cape-town)(\/[a-z-]{1,30})?)?$/;
 // Browsing only. Likes, RSVPs, saves and follows are not recorded: the Likes tab names who did them,
 // so their times could tie an anonymous visitor to an account.
 const TRACK_ACTIONS = ['tab', 'open_event', 'open_place', 'search', 'lumi', 'share', 'signup_click'];
@@ -595,9 +595,9 @@ module.exports = async (req, res) => {
 
   try {
 
-    /* ─── SEO pages (public HTML/XML): /durban, /durban/:slug, /e/:id, /sitemap.xml ─── */
-    if ((req.method === 'GET' || req.method === 'HEAD') && (url === '/sitemap.xml' || /^\/(durban|e)(\/|$)/.test(url))) {
-      try { return await seoPages(url, res, { sb, fetchQuicketEvents }); }
+    /* ─── SEO pages (public HTML/XML): /<city>, /<city>/:slug, /e/:id, /sitemap.xml ─── */
+    if ((req.method === 'GET' || req.method === 'HEAD') && (url === '/sitemap.xml' || /^\/(durban|johannesburg|cape-town|e)(\/|$)/.test(url))) {
+      try { return await seoPages(url, res, { sb, quicketCached }); }
       catch (e) {
         console.error('[seo]', e.message);
         res.setHeader('Cache-Control', 'no-store');
