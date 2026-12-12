@@ -564,11 +564,13 @@ Every place Dot was drawn now shows the **plain glossy orange orb** (`/mascot/do
 - 3 Dec 2026: the top bar shows the ring-halo wordmark (`/pulsefy-wordmark.webp`, `.logo-mark`).
 
 ### SEO pages (`lib/seo-pages.js`, served from `api/index.js`)
-The app is a client-rendered SPA, so Google only saw one page. Crawlable, server-rendered HTML now lives at `/durban`, `/durban/{events,nightlife,gqom,amapiano,shisanyama,this-weekend}`, `/e/:id` (event page, schema.org `Event`) and `/sitemap.xml`. `vercel.json` rewrites these to `/api` **before** the `/(.+)` catch-all, and `api/index.js` calls `seoPages()` for GET/HEAD. No new `api/*` file was added (12-function limit).
-- Data = DB events (Durban areas, KZN) + live Quicket KZN (`fetchQuicketEvents`, cached 10 min, empty results only 30 s). `isDurbanArea` matches whole words and rejects non-KZN provinces (so "Durbanville" is out).
-- `/e/:id` returns inactive events only if they ended within 3 days; otherwise 404. Non-200 responses are `no-store`; DB errors give 500, not 404.
+The app is a client-rendered SPA, so Google only saw one page. Crawlable, server-rendered HTML lives at `/durban`, `/durban/{events,nightlife,gqom,amapiano,shisanyama,this-weekend}`, `/johannesburg`, `/johannesburg/{events,this-weekend,nightlife,amapiano}`, `/cape-town`, `/cape-town/{events,this-weekend,nightlife}` (12 Dec 2026), `/e/:id` (event page, schema.org `Event`) and `/sitemap.xml`. `vercel.json` rewrites these to `/api` **before** the `/(.+)` catch-all (`/joburg`, `/capetown` redirect), and `api/index.js` calls `seoPages()` for GET/HEAD. No new `api/*` file was added (12-function limit).
+- Cities are defined in `CITIES` (centre, radius, town names, province test, pages). An event is in a city when its province fits (or is blank) and its town is a listed area (whole words) **or** its pin is within the radius (same as quicket-proxy `CITY_AREA`). Suburb names other places share (berea, rosebank, claremont, newtown…) are left out of the lists; pins catch them. Adding a city = a `CITIES` entry + its pages + the route regexes in `api/index.js` (route + `TRACK_PAGES`) + `vercel.json` rewrites.
+- Data = approved DB events + Quicket events from the stored list (`quicketCached()` → `public.quicket_cache`; the direct Quicket API no longer answers). A cached price of 0 shows "See ticket prices", not Free (0 can mean no prices listed). Unapproved events (`approved=false`) never appear, not even at `/e/:id`.
+- `/e/:id` returns inactive events only if they ended within 3 days; otherwise 404. Crumbs and "More events in X" follow the event's city. Non-200 responses are `no-store`; DB errors give 500, not 404.
 - Every interpolated value goes through `esc()`; JSON-LD through `ld()` (escapes `< > &`); URLs through `safeUrl()`. Keep it that way.
-- Page links into the app use `/?bid=<id>` (business) and `/e/:id`.
+- Page links into the app use `/?bid=<id>` (business), `/?city=<name>` and `/e/:id`.
+- Home help box WhatsApp button = the owner's number (`wa.me/27679132678`). Its Facebook/Instagram/Twitter links still point at "pulsify" accounts that may not be the owner's (owner to confirm).
 
 ---
 
