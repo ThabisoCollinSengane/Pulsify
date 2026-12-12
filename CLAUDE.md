@@ -452,7 +452,8 @@ The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, sav
   their timeline). Privacy policy says so.
 - **Get tickets taps (12 Dec 2026, `db/ticket_taps.sql`):** action `get_tickets` (target = event id) fires from the
   home event page's "Buy on … →" buttons and the /e/:id "Get tickets from the seller" button (its own small script,
-  not the shared snippet). `/api/track` keeps it only for a real event (DB row or `qkt_<n>`). Admin Visitors shows a
+  not the shared snippet). `/api/track` keeps it only for a real event (DB row, or a `qkt_<n>` in the stored Quicket list). Anyone can still
+  make up device ids, so counts are indicative (fine for admin; harden before showing organisers numbers). Admin Visitors shows a
   tile + "Get tickets taps per event" (taps, distinct devices, name/date from `events` or `quicket_cache`). Proof of
   demand for organisers. RSVPs are still not tracked.
 - Admin Users: `GET /admin/users` adds `last_sign_in_at` from Supabase Auth (`auth.admin.listUsers`, best effort); shown as

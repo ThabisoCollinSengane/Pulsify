@@ -581,10 +581,14 @@ module.exports = async (req, res) => {
         ok = !evErr && !!data;
       }
       // A "Get tickets" tap only counts for a real event (target = its id), so admin's per-event list stays clean
-      if (ok && row.action === 'get_tickets' && !/^qkt_\d{1,12}$/.test(row.target || '')) {
-        const { data, error: evErr } = row.target
-          ? await sb().from('events').select('id').eq('id', row.target).maybeSingle() : { data: null };
-        ok = !evErr && !!data;
+      if (ok && row.action === 'get_tickets') {
+        if (/^qkt_\d{1,12}$/.test(row.target || '')) {
+          ok = (await quicketCached()).some(e => e.id === row.target);
+        } else {
+          const { data, error: evErr } = row.target
+            ? await sb().from('events').select('id').eq('id', row.target).maybeSingle() : { data: null };
+          ok = !evErr && !!data;
+        }
       }
       if (ok) {
         const { error } = await sb().from('page_views').insert(row);
