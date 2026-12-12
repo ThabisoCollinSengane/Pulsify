@@ -169,8 +169,6 @@ without one run on haiku.
 **For the PULSIFY_MISSION work, section 6's "Claude can merge PRs" is suspended:** no merge
 to `main`, no production deploy, no paid services or sign-ups without the owner's explicit OK.
 Work on `claude/**` branches and open draft PRs (preview URLs only).
-**Owner, 12 Dec 2026:** "for the next few sessions" Claude may merge its own PR to `main` once that PR's preview
-build ("Vercel Deploy" check) has passed. Still run review/security first; still no paid services or sign-ups.
 
 ---
 
@@ -257,7 +255,10 @@ under "Sports & Fitness" (41 of 1645). Now:
   "Boxing Day", MMA, horse racing, Durban July, derby…; never "… Club/Estate/Grounds/Course" venue names) lives in four
   copies kept identical: quicket-proxy `NAME_TAGS`, index.html `_SPORT_NAME`, lib/seo-pages.js `SPORT_NAME`,
   api/siza `SPORT_NAME`. quicket-proxy applies `NAME_TAGS` when **filtering** too (`nameTags`), because the stored
-  list keeps the tags it was saved with.
+  list keeps the tags it was saved with (all name rules, not just sport). Words like rugby/tennis/hockey/cricket
+  don't count when followed by "club" (venue names); `race` only as "fun/tube/road/cycle… race", "race day".
+- The home Sport chip sends `genre=sport`, so a **DB** event shows there only if its genre is sport; the map chip also
+  goes by name. Lumi keeps sport words in typed text when looking up event names ("Padel Day", "Soweto Derby").
 - SEO guides `/durban/sport`, `/johannesburg/sport`, `/cape-town/sport`. Big PSL/rugby fixtures are often sold by the
   clubs' ticket partners, not Quicket, so they may be missing: an organiser/admin can post them with genre `sport`.
 

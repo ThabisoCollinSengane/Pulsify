@@ -37,8 +37,8 @@ const NAME_TAGS: [RegExp, string][] = [
   [/gospel/i, 'gospel'], [/comedy|stand.?up/i, 'comedy'], [/festival|fest\b/i, 'festival'],
   [/market/i, 'market'], [/\bclub\b|party|rave/i, 'nightlife'], [/hip.?hop|rap\b/i, 'hiphop'],
   [/maskandi/i, 'maskandi'], [/theatre|theater|musical/i, 'theatre'], [/braai|shisa/i, 'food'],
-  // sport: matches, runs, races, fight nights, the Durban July; not "Boxing Day" or venue names like "Golf Club"
-  [/\b(soccer|football|futsal|psl|rugby|cricket|netball|hockey|basketball|volleyball|tennis|padel|squash|golf (day|classic|tournament|open)|marathon|parkrun|park run|fun run|trail run|colou?r run|walk ?[\/&] ?run|run ?[\/&] ?walk|run and walk|\d+ ?km|triathlon|duathlon|cycle tour|cycling|mtb|race|racing|horse ?racing|durban july|sevens|boxing(?! day)|mma|fight (league|night)|wrestling|karate|jiu.?jitsu|derby)\b(?! (club|estate|grounds?|course)\b)/i, 'sport'],
+  // sport: matches, runs, races, fight nights, the Durban July; not "Boxing Day" or venues like "Golf Club" (keep identical: quicket-proxy NAME_TAGS, index.html _SPORT_NAME, lib/seo-pages.js SPORT_NAME, api/siza SPORT_NAME)
+  [/\b(soccer|football|futsal|psl|rugby(?! club)|cricket(?! club)|netball|hockey(?! club)|basketball|volleyball|tennis(?! club)|padel|squash(?! club)|golf (day|classic|tournament|open)|marathon|parkrun|park run|fun run|trail run|colou?r run|walk ?[\/&] ?run|run ?[\/&] ?walk|run and walk|\d+ ?km|triathlon|duathlon|cycle tour|cycling|mtb|(fun|tube|road|cycle|bike|boat|green|trail|charity|relay|obstacle|horse|motor|drag) race|race ?day|race meeting|racing|durban july|sevens|boxing(?! day)|mma|fight (league|night)|wrestling|karate|jiu.?jitsu|derby)\b/i, 'sport'],
 ];
 // The stored list keeps the tags it was saved with, so name rules are also applied when filtering.
 const nameTags = (name: string) => NAME_TAGS.filter(([re]) => re.test(name || '')).map(([, tag]) => tag);
