@@ -37,7 +37,11 @@ const NAME_TAGS: [RegExp, string][] = [
   [/gospel/i, 'gospel'], [/comedy|stand.?up/i, 'comedy'], [/festival|fest\b/i, 'festival'],
   [/market/i, 'market'], [/\bclub\b|party|rave/i, 'nightlife'], [/hip.?hop|rap\b/i, 'hiphop'],
   [/maskandi/i, 'maskandi'], [/theatre|theater|musical/i, 'theatre'], [/braai|shisa/i, 'food'],
+  // sport: matches, runs, races, fight nights, the Durban July; not "Boxing Day" or venue names like "Golf Club"
+  [/\b(soccer|football|futsal|psl|rugby|cricket|netball|hockey|basketball|volleyball|tennis|padel|squash|golf (day|classic|tournament|open)|marathon|parkrun|park run|fun run|trail run|colou?r run|walk ?[\/&] ?run|run ?[\/&] ?walk|run and walk|\d+ ?km|triathlon|duathlon|cycle tour|cycling|mtb|race|racing|horse ?racing|durban july|sevens|boxing(?! day)|mma|fight (league|night)|wrestling|karate|jiu.?jitsu|derby)\b(?! (club|estate|grounds?|course)\b)/i, 'sport'],
 ];
+// The stored list keeps the tags it was saved with, so name rules are also applied when filtering.
+const nameTags = (name: string) => NAME_TAGS.filter(([re]) => re.test(name || '')).map(([, tag]) => tag);
 // a request for one of these also matches plain "music" events
 const MUSICY = new Set(['nightlife', 'club', 'festival', 'house', 'music', 'concert']);
 
@@ -188,7 +192,7 @@ function matchesPlace(ev: any, city: string, province: string) {
 function matchesGenre(ev: any, genre: string) {
   if (!genre || genre === 'all') return true;
   const want = genre.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-  const tags: string[] = ev.tags || [];
+  const tags: string[] = [...(ev.tags || []), ...nameTags(ev.name)];
   return want.some(w => tags.includes(w) || (MUSICY.has(w) && tags.includes('music')));
 }
 

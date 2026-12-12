@@ -169,6 +169,8 @@ without one run on haiku.
 **For the PULSIFY_MISSION work, section 6's "Claude can merge PRs" is suspended:** no merge
 to `main`, no production deploy, no paid services or sign-ups without the owner's explicit OK.
 Work on `claude/**` branches and open draft PRs (preview URLs only).
+**Owner, 12 Dec 2026:** "for the next few sessions" Claude may merge its own PR to `main` once that PR's preview
+build ("Vercel Deploy" check) has passed. Still run review/security first; still no paid services or sign-ups.
 
 ---
 
@@ -245,6 +247,19 @@ Quicket events (`qkt_<n>`) are not rows in `events`. `event_likes` has no FK any
 
 ### Quicket events (`supabase/functions/quicket-proxy`, 1 Dec 2026)
 Quicket's `/api/events` **ignores** location/date/search params and returns every listing (~3000) sorted by start date, **oldest first** — the first pages are long-running "evergreen" listings (permits, season passes) that started months ago. Fetching only pages 1–2 is why the feed showed no Quicket events. The proxy reads all pages (`pageSize=500`, ~2 MB each, slow), keeps events starting in the next 90 days and lasting ≤ 14 days, takes city/province from Quicket's `locality` (levelThree/levelTwo), and stores the one list in `public.quicket_cache` (key `all`, service-role only). Fresh 30 min; older copies are served at once and refreshed in the background (`EdgeRuntime.waitUntil`). Requests filter it: `city` (distance from the centre for big cities, `CITY_AREA`), `province` (code, e.g. `KZN`), `genre` (comma list vs tags from Quicket category + name keywords), `free=1`. The browser calls the proxy directly (`loadQuicketDirect`) — Quicket blocks Vercel's IPs.
+
+### Sport (12 Dec 2026)
+Sport sat only in the hidden "More" category strip and the Discover chips, and Quicket only tagged events Quicket filed
+under "Sports & Fitness" (41 of 1645). Now:
+- Home chip row has **Sport** (`browseVibe('sport')`, `VIBE_MAP.sport = ['sport']`); map chips have **⚽ Sport**
+  (`setMapFilter('sport')` → `_isSportEv`: genre/tag `sport` or `_SPORT_NAME`). Discover + feeds.html already had it.
+- The sport word list (soccer, rugby, cricket, fun/trail/park runs, `5 km`, races, padel, golf days, boxing but not
+  "Boxing Day", MMA, horse racing, Durban July, derby…; never "… Club/Estate/Grounds/Course" venue names) lives in four
+  copies kept identical: quicket-proxy `NAME_TAGS`, index.html `_SPORT_NAME`, lib/seo-pages.js `SPORT_NAME`,
+  api/siza `SPORT_NAME`. quicket-proxy applies `NAME_TAGS` when **filtering** too (`nameTags`), because the stored
+  list keeps the tags it was saved with.
+- SEO guides `/durban/sport`, `/johannesburg/sport`, `/cape-town/sport`. Big PSL/rugby fixtures are often sold by the
+  clubs' ticket partners, not Quicket, so they may be missing: an organiser/admin can post them with genre `sport`.
 
 ### Home search is live (2 Dec 2026)
 `handleSearch` (index.html) searches as you type: first the events already loaded (`eventsForMap`), then, 250 ms after the last key, `/api/events/search` (DB: name, venue, city, genre, organiser, description) + `quicket-proxy?q=` (all of SA, every word must match name/venue/area/organiser/tags; the chosen city/province comes first). There are often 0 approved upcoming DB events, so Quicket is what search mostly finds. Results live in `_searchHits` (openEv falls back to it). While `_searchQ` is set: no feed breaks, no infinite scroll, late promos/feed loads are ignored (`_feedReqId`/`_feedGen` bumped). Any feed reload (filters, refresh) clears the search; clearing the box reloads the feed.

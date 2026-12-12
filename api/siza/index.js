@@ -76,7 +76,7 @@ const GENRES = [
   [/\bgospel|\bworship\b/, 'gospel'], [/\bkwaito\b/, 'kwaito'], [/\br ?(&|n) ?b\b|\brnb\b|\bneo ?soul\b/, 'r&b'],
   [/\bfestival/, 'festival'], [/\bconcert|\blive music\b|\bgig\b/, 'concert'], [/\bcomedy|stand[- ]?up\b/, 'comedy'],
   [/\bmarket\b/, 'market'], [/\b(art|exhibition|gallery)\b/, 'art'], [/\btheat(re|er)|\bplay\b/, 'theatre'],
-  [/\bsport|\bmarathon|\brugby|\bsoccer|\bfootball/, 'sport'], [/\bwellness|\byoga\b/, 'wellness'],
+  [/\bsport|\bmarathon|\brugby|\bsoccer|\bfootball|\bpsl\b|\bcricket|\bnetball|\bgolf|\bpadel|\btennis|\bboxing\b(?! day)|\bmma\b|\bfight night|\bhorse ?rac|\bdurban july|\bfun run|\bparkrun|\btrail run|\bcycl(ing|e race|e tour)|\btriathlon|\bderby\b/, 'sport'], [/\bwellness|\byoga\b/, 'wellness'],
   [/\bfamily|\bkids\b/, 'family'], [/\bstudent/, 'student'], [/\bnightlife\b/, 'nightlife'],
 ];
 
@@ -115,8 +115,10 @@ function quicketInCity(e, city) {
 // Our genre words → the proxy's tags (a "party"-type ask also matches plain music events, like the feed)
 const QKT_TAG = { 'hip-hop': 'hiphop', family: 'kids', concert: 'music', club: 'nightlife' };
 const MUSICY = new Set(['nightlife', 'club', 'festival', 'house', 'music', 'concert']);
+// Sport words in a Quicket event's name count as the sport tag (same words as quicket-proxy NAME_TAGS).
+const SPORT_NAME = /\b(soccer|football|futsal|psl|rugby|cricket|netball|hockey|basketball|volleyball|tennis|padel|squash|golf (day|classic|tournament|open)|marathon|parkrun|park run|fun run|trail run|colou?r run|walk ?[\/&] ?run|run ?[\/&] ?walk|run and walk|\d+ ?km|triathlon|duathlon|cycle tour|cycling|mtb|race|racing|horse ?racing|durban july|sevens|boxing(?! day)|mma|fight (league|night)|wrestling|karate|jiu.?jitsu|derby)\b(?! (club|estate|grounds?|course)\b)/i;
 function quicketGenre(e, genres) {
-  const tags = e.tags || [];
+  const tags = SPORT_NAME.test(e.name || '') ? [...(e.tags || []), 'sport'] : (e.tags || []);
   return genres.some(g => tags.includes(QKT_TAG[g] || g) || (MUSICY.has(g) && tags.includes('music')));
 }
 // "Which place has events?" — upcoming Quicket events per province.
