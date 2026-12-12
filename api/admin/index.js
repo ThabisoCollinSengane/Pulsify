@@ -1710,8 +1710,13 @@ module.exports = async (req, res) => {
       if (rErr) return res.status(400).json({ error: rErr.message });
       if (!row) return res.status(404).json({ error: 'Not found' });
       let updates, action;
-      if (b.withdraw === true) { updates = { status: 'withdrawn', withdrawn_at: new Date().toISOString() }; action = 'organiser_consent_withdraw'; }
-      else if (b.restore === true) { updates = { status: 'active', withdrawn_at: null }; action = 'organiser_consent_restore'; }
+      if (b.withdraw === true) {
+        if (row.status === 'withdrawn') return res.status(200).json({ consent: row });
+        updates = { status: 'withdrawn', withdrawn_at: new Date().toISOString() }; action = 'organiser_consent_withdraw';
+      } else if (b.restore === true) {
+        if (row.status === 'active') return res.status(200).json({ consent: row });
+        updates = { status: 'active', withdrawn_at: null }; action = 'organiser_consent_restore';
+      }
       else {
         const c = cleanConsent({ ...row, ...b });
         if (c.error) return res.status(400).json({ error: c.error });
@@ -1720,7 +1725,11 @@ module.exports = async (req, res) => {
       const { data, error } = await sb().from('organiser_consents')
         .update({ ...updates, updated_at: new Date().toISOString() }).eq('id', id).select().single();
       if (error) return res.status(400).json({ error: error.message });
-      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', action, id, data.organiser_name, {});
+      const details = action === 'organiser_consent_edit'
+        ? { before: { consent_at: row.consent_at, consent_how: row.consent_how, allow_post_events: row.allow_post_events, allow_contact: row.allow_contact },
+            after: { consent_at: data.consent_at, consent_how: data.consent_how, allow_post_events: data.allow_post_events, allow_contact: data.allow_contact } }
+        : {};
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', action, id, data.organiser_name, details);
       return res.status(200).json({ consent: data });
     }
 
