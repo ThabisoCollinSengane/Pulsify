@@ -11,6 +11,61 @@ const { sendLeadEmail, sendMarketingEmail, sendEventApprovedEmail, sendEventReje
 const { queueEmail } = require('../../lib/email-queue');
 const PUBLIC_URL = process.env.PUBLIC_URL || 'https://pulsefy.co.za';
 
+/* ─── Organiser consent list (db/organiser_consents.sql) ───
+   Contact formats mirror cleanContacts in api/events/index.js (same CHECKs as events.organiser_*). */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CONSENT_HOW = ['whatsapp', 'dm', 'email', 'call', 'in_person'];
+const CONSENT_HANDLES = {
+  instagram: { label: 'Instagram', link: /^instagram\.com(\/|$)/i, re: /^[A-Za-z0-9._]{1,30}$/, hint: 'account name, e.g. @yourname' },
+  tiktok:    { label: 'TikTok',    link: /^tiktok\.com(\/|$)/i,    re: /^[A-Za-z0-9._]{1,30}$/, hint: 'account name, e.g. @yourname' },
+  facebook:  { label: 'Facebook',  link: /^facebook\.com(\/|$)/i,  re: /^[A-Za-z0-9.-]{1,60}$/, hint: 'page name, e.g. yourpagename' },
+};
+const NOT_A_NAME = /^(events?|share|sharer(\.php)?|groups?|profile\.php|watch|pages?|people|photos?|videos?|hashtag|p|reels?|explore|stories|tv|home|login|intent|search)$/i;
+function consentHandle(v, h) {
+  if (typeof v !== 'string') return null;
+  let s = v.trim().replace(/^https?:\/\//i, '').replace(/^(www\.|m\.)/i, '');
+  const m = s.match(h.link);
+  if (m) s = s.slice(m[0].length).split(/[/?#]/)[0];
+  else if (s.includes('/')) return null;
+  s = s.replace(/^@/, '');
+  return h.re.test(s) && !NOT_A_NAME.test(s) ? s : null;
+}
+function consentWhatsApp(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  let d = String(v).replace(/\D/g, '');
+  if (/^0\d{9}$/.test(d)) d = '27' + d.slice(1);
+  return /^27(6[0-9]|7[0-9]|8[1-5])[0-9]{7}$/.test(d) ? d : null;
+}
+// Whole row from b (PATCH passes b merged over the stored row) → { value } or { error }.
+function cleanConsent(b) {
+  const blank = v => v == null || (typeof v === 'string' && !v.trim());
+  const line = v => String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const name = blank(b.organiser_name) ? '' : line(b.organiser_name);
+  if (!name || name.length > 80) return { error: 'Organiser name is required (up to 80 characters)' };
+  const v = { organiser_name: name };
+  v.whatsapp = blank(b.whatsapp) ? null : consentWhatsApp(b.whatsapp);
+  if (!v.whatsapp && !blank(b.whatsapp)) return { error: 'WhatsApp must be a South African cellphone number, e.g. 082 123 4567' };
+  for (const [k, h] of Object.entries(CONSENT_HANDLES)) {
+    v[k] = blank(b[k]) ? null : consentHandle(b[k], h);
+    if (!v[k] && !blank(b[k])) return { error: `${h.label}: use the ${h.hint}` };
+  }
+  if (!v.whatsapp && !v.instagram && !v.tiktok && !v.facebook) return { error: 'Add at least one of Instagram, TikTok, Facebook or WhatsApp' };
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
+  v.consent_at = blank(b.consent_at) ? today : String(b.consent_at).trim();
+  const t = new Date(v.consent_at + 'T12:00:00Z');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.consent_at) || isNaN(t) || t.toISOString().slice(0, 10) !== v.consent_at || v.consent_at > today)
+    return { error: 'Date agreed must be a real date, not in the future' };
+  if (!CONSENT_HOW.includes(b.consent_how)) return { error: 'Choose how they said yes' };
+  v.consent_how = b.consent_how;
+  v.consent_note = blank(b.consent_note) ? null : line(b.consent_note);
+  if (v.consent_note && v.consent_note.length > 300) return { error: 'Note: up to 300 characters' };
+  v.allow_post_events = b.allow_post_events === undefined ? true : !!b.allow_post_events;
+  v.allow_contact = !!b.allow_contact;
+  v.lead_id = blank(b.lead_id) ? null : String(b.lead_id);
+  if (v.lead_id && !UUID_RE.test(v.lead_id)) return { error: 'Invalid lead id' };
+  return { value: v };
+}
+
 module.exports = async (req, res) => {
   Object.entries(corsHeaders(req)).forEach(([k, v]) => res.setHeader(k, v));
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -1614,6 +1669,59 @@ module.exports = async (req, res) => {
         .eq('id', adminMissionMatch[1]).is('business_id', null).select('id,is_active').single();
       if (error) return res.status(400).json({ error: error.message });
       return res.status(200).json({ mission: data });
+    }
+
+    /* ═══ Organiser consent list — admin 🤝 Organisers; db/organiser_consents.sql ═══ */
+
+    /* ─── GET /admin/organiser-consents ── ?status=active|withdrawn|all (default all), newest first ── */
+    if (url === '/admin/organiser-consents' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      let query = sb().from('organiser_consents').select('*').order('created_at', { ascending: false }).limit(200);
+      if (q.status === 'active' || q.status === 'withdrawn') query = query.eq('status', q.status);
+      const { data, error } = await query;
+      if (error) return res.status(400).json({ error: error.message });
+      return res.status(200).json({ consents: data || [] });
+    }
+
+    /* ─── POST /admin/organiser-consents ── { organiser_name, instagram, tiktok, facebook, whatsapp, consent_at, consent_how, consent_note, allow_post_events, allow_contact, lead_id } ── */
+    if (url === '/admin/organiser-consents' && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const c = cleanConsent(req.body || {});
+      if (c.error) return res.status(400).json({ error: c.error });
+      const { data, error } = await sb().from('organiser_consents')
+        .insert({ ...c.value, created_by: auth.user.id }).select().single();
+      if (error) return res.status(400).json({ error: error.message });
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'organiser_consent_add', data.id, data.organiser_name,
+        { how: data.consent_how, allow_post_events: data.allow_post_events, allow_contact: data.allow_contact });
+      return res.status(200).json({ consent: data });
+    }
+
+    /* ─── PATCH /admin/organiser-consents/:id ── same fields, or { withdraw: true } / { restore: true } ── */
+    const adminConsentMatch = url.match(/^\/admin\/organiser-consents\/([^/]+)$/);
+    if (adminConsentMatch && req.method === 'PATCH') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const id = adminConsentMatch[1];
+      if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid id' });
+      const b = req.body || {};
+      const { data: row, error: rErr } = await sb().from('organiser_consents').select('*').eq('id', id).maybeSingle();
+      if (rErr) return res.status(400).json({ error: rErr.message });
+      if (!row) return res.status(404).json({ error: 'Not found' });
+      let updates, action;
+      if (b.withdraw === true) { updates = { status: 'withdrawn', withdrawn_at: new Date().toISOString() }; action = 'organiser_consent_withdraw'; }
+      else if (b.restore === true) { updates = { status: 'active', withdrawn_at: null }; action = 'organiser_consent_restore'; }
+      else {
+        const c = cleanConsent({ ...row, ...b });
+        if (c.error) return res.status(400).json({ error: c.error });
+        updates = c.value; action = 'organiser_consent_edit';
+      }
+      const { data, error } = await sb().from('organiser_consents')
+        .update({ ...updates, updated_at: new Date().toISOString() }).eq('id', id).select().single();
+      if (error) return res.status(400).json({ error: error.message });
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', action, id, data.organiser_name, {});
+      return res.status(200).json({ consent: data });
     }
 
     return res.status(404).json({ error: 'Not found' });
