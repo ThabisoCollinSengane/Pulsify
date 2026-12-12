@@ -1873,6 +1873,7 @@ async function init() {
     return;
   }
   pickUpShare();
+  pickUpInbox();
   if (currentProfile.role === 'admin') document.getElementById('ev-org-wrap').style.display = '';
 
   document.getElementById('org-name').textContent = currentProfile.display_name || currentUser.email?.split('@')[0] || 'Organizer';
@@ -2257,6 +2258,49 @@ async function pickUpShare() {
   // Never start Lumi by itself: any website can post to the share address, so the organiser decides.
   setLumiStatus('Shared to Pulsefy. Check it above, then tap "Fill the form for me".');
   document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
+}
+// Admin 🤝 Organisers → "Draft with Lumi" opens /organizer?inbox=<id>: loads a post pulled from an organiser who
+// said yes (db/organiser_post_inbox.sql) into the Lumi box. Admins only; never starts Lumi by itself.
+async function pickUpInbox() {
+  const id = new URLSearchParams(location.search).get('inbox');
+  if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || currentProfile?.role !== 'admin') return;
+  const tab = document.querySelector('.tab[onclick*="pane-event"]');
+  if (tab) switchTab(tab, 'pane-event');
+  setLumiStatus('Loading the organiser\'s post…');
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error('Session expired — please sign in again');
+    const auth = { Authorization: 'Bearer ' + session.access_token };
+    const r = await fetch('/api/admin/organiser-posts/' + encodeURIComponent(id), { headers: auth });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Couldn\'t load that post.');
+    const post = d.post || {}, org = d.organiser || {};
+    if (post.image_url) {
+      try {
+        const ir = await fetch(post.image_url);
+        const blob = ir.ok ? await ir.blob() : null;
+        if (blob && /^image\/(jpeg|png|webp)$/.test(blob.type)) {
+          _lumiFile = new File([blob], 'post.jpg', { type: blob.type });
+          document.getElementById('lumi-img-name').textContent = _lumiFile.name;
+        }
+      } catch (_) {}
+    }
+    document.getElementById('lumi-text').value = String(post.caption || '').slice(0, 2000);
+    const set = (elId, v) => { if (v) document.getElementById(elId).value = v; };
+    set('ev-org-name', org.organiser_name);
+    if (/^27\d{9}$/.test(org.organiser_whatsapp || '')) set('ev-wa', org.organiser_whatsapp.replace(/^27(\d{2})(\d{3})(\d{4})$/, '0$1 $2 $3'));
+    if (org.organiser_instagram) set('ev-ig', '@' + org.organiser_instagram);
+    if (org.organiser_tiktok) set('ev-tt', '@' + org.organiser_tiktok);
+    set('ev-fb', org.organiser_facebook);
+    history.replaceState(history.state, '', '/organizer');
+    setLumiStatus(`Loaded ${org.organiser_name || 'the organiser'}'s post. Check it, then tap the Lumi button to fill the form.`);
+    document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
+    fetch('/api/admin/organiser-posts/' + encodeURIComponent(id), {
+      method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'drafted' }),
+    }).catch(() => {});
+  } catch (e) {
+    setLumiStatus(e.message || 'Couldn\'t load that post.', true);
+  }
 }
 
 async function submitEvent() {
