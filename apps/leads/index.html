@@ -270,11 +270,32 @@ body.as-open .as-sheet{display:flex}
 .as-inp::placeholder{color:var(--mu)}
 .as-send{min-height:44px;min-width:72px;padding:0 18px;border-radius:50px;border:none;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;cursor:pointer}
 .as-fab:focus-visible,.as-sheet button:focus-visible{outline:2px solid var(--li);outline-offset:2px}
+.as-hello{font-family:'Syne',sans-serif;font-size:1rem;font-weight:800;color:var(--tx);margin-bottom:6px}
+/* quick buttons above the input: run on the page, no model call */
+.as-quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 12px 0;border-top:1px solid var(--border);flex-shrink:0}
+.as-quick::-webkit-scrollbar{display:none}
+.as-quick .as-chip{flex-shrink:0;white-space:nowrap}
+.as-quick+.as-form{border-top:none}
+.as-chip:disabled{opacity:.5;cursor:default}
+.as-lead{display:flex;align-items:center;gap:10px;padding-top:8px;border-top:1px solid var(--border)}
+.as-lead-info{flex:1;min-width:0}
+.as-lead-name{font-family:'Syne',sans-serif;font-size:.84rem;font-weight:800;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.as-lead-meta{font-size:.72rem;color:var(--mu2);margin-top:2px;overflow-wrap:anywhere}
+.as-lead .as-copy{flex-shrink:0}
+a.as-act-btn{display:inline-flex;align-items:center;text-decoration:none}
+.as-act-btn.as-off{opacity:.5;pointer-events:none}
+.as-lbl{display:block;font-size:.72rem;color:var(--mu2)}
+.as-lbl .inp{margin:4px 0 0}
+.as-chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.8rem;color:var(--mu2);line-height:1.4;cursor:pointer}
+.as-chk input{width:20px;height:20px;flex-shrink:0;accent-color:var(--or)}
+.as-err{font-size:.78rem;color:var(--pk);line-height:1.45;overflow-wrap:anywhere}
+.as-err:empty{display:none}
 /* phones: keep the last card's buttons and the lead window's footer clear of the ✨ button */
 body.as-on .main-wrap{padding-bottom:96px}
 @media(max-width:600px){body.as-on .modal-ov{padding-bottom:80px}body.as-on .modal{max-height:min(88vh,calc(100vh - 96px))}}
 @media(min-width:760px){
   body.as-open .as-scrim{display:none}
+  .as-quick{flex-wrap:wrap}
   .as-fab{right:24px;bottom:24px}
   .as-sheet{left:auto;right:20px;bottom:20px;width:420px;height:min(640px,calc(100vh - 100px));border-bottom:1px solid var(--border2);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 }
@@ -1789,12 +1810,23 @@ function fmtDate(ts) {
 <script>
 // ── Pulsefy assistant (✨) ────────────────────────────────────────────────────
 // Floating button + chat sheet, shown once signed in (the auth gate is hidden).
-// POST /api/admin/assistant → { reply, templates:[{key,note}], actions:[{type,label}] }.
+// POST /api/admin/assistant → { reply, templates:[{key,note}], actions:[{type,label,params?}] }.
 // Model text is only ever set with textContent. The chat lives for this page session only.
 // Sends the open lead's public facts only (never email, phone, notes or description).
+// Intents (top_leads, set_status, whatsapp, add_consent) run here, from the quick buttons or a model action:
+// the lead id, phone and message text come from this page (id kept in a closure, re-checked on Confirm).
 (function () {
   const PAGE = 'leads';
-  const CHIPS = ['Which template for this lead?', 'Who should I contact first?', 'Find new Instagram leads'];
+  const CHIPS = ['Which template for this lead?', 'Find new Instagram leads'];
+  const QUICK = [
+    { label: 'Who should I contact first?', type: 'top_leads' },
+    { label: 'Mark as contacted', type: 'set_status', params: { status: 'contacted' } },
+    { label: 'Open WhatsApp', type: 'whatsapp' },
+    { label: 'They said yes', type: 'add_consent' },
+  ];
+  const INTENTS = ['top_leads', 'set_status', 'whatsapp', 'add_consent'];
+  const SET_TO = ['contacted', 'converted', 'ignored'];
+  const HOW = [['whatsapp', 'On WhatsApp'], ['dm', 'In a DM'], ['email', 'By email'], ['call', 'On a call'], ['in_person', 'In person']];
   const COST = {
     instagram_scan: 'This uses about $1 of the Apify credit ($5 a month).',
     organiser_pull: 'This uses about $0.03 per organiser of the Apify credit.',
@@ -1859,7 +1891,22 @@ function fmtDate(ts) {
       send.type = 'submit';
       form.append(inp, send);
       form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); });
-      sheet.append(hdr, list, form);
+      const quick = el('div', 'as-quick');
+      quick.setAttribute('role', 'group');
+      quick.setAttribute('aria-label', 'Quick actions');
+      QUICK.forEach(c => {
+        const b = btn('as-chip', c.label);
+        b.addEventListener('click', async () => {
+          if (b.disabled) return;
+          b.disabled = true;
+          const empty = list.querySelector('.as-empty');
+          if (empty) empty.remove();
+          line('me', c.label);
+          try { await runIntent(c.type, c.params); } finally { b.disabled = false; }
+        });
+        quick.appendChild(b);
+      });
+      sheet.append(hdr, list, quick, form);
       document.body.append(fab, scrim, sheet);
       renderEmpty();
     }
@@ -1890,8 +1937,20 @@ function fmtDate(ts) {
   }
   if (vv) vv.addEventListener('resize', fit);
 
+  // First word of the signed-in person's name (letters, - and ' only, max 30), from the Supabase session.
+  async function firstName() {
+    try {
+      const { data } = await sbAuth.auth.getSession();
+      const m = (data && data.session && data.session.user && data.session.user.user_metadata) || {};
+      const n = typeof m.full_name === 'string' && m.full_name.trim() ? m.full_name : m.name;
+      return typeof n === 'string' ? (n.trim().split(/\s+/)[0] || '').replace(/[^\p{L}\p{M}'-]/gu, '').replace(/^['-]+|['-]+$/g, '').slice(0, 30) : '';
+    } catch (e) { return ''; }
+  }
   function renderEmpty() {
     const box = el('div', 'as-empty');
+    const hello = el('p', 'as-hello', 'Hi 👋 What can I help with?');
+    box.appendChild(hello);
+    firstName().then(n => { if (n) hello.textContent = 'Hi ' + n + ' 👋 What can I help with?'; });
     box.appendChild(el('p', 'as-intro', 'Ask which template to send, who to contact first, or to find new leads.'));
     const chips = el('div', 'as-chips');
     CHIPS.forEach(q => { const b = btn('as-chip', q); b.addEventListener('click', () => ask(q)); chips.appendChild(b); });
@@ -1998,6 +2057,19 @@ function fmtDate(ts) {
 
   function actionRow(a) {
     const type = a && a.type;
+    if (INTENTS.includes(type)) {
+      const params = a.params && typeof a.params === 'object' ? a.params : {};
+      if (type === 'set_status' && !SET_TO.includes(params.status)) return null;
+      const wrap = el('div', 'as-act');
+      const b = btn('as-act-btn', String(a.label || type));
+      b.addEventListener('click', async () => {
+        if (b.disabled) return;
+        b.disabled = true;
+        try { await runIntent(type, params); } finally { b.disabled = false; }
+      });
+      wrap.appendChild(b);
+      return wrap;
+    }
     if (!COST[type]) return null;
     const wrap = el('div', 'as-act');
     const b = btn('as-act-btn', String(a.label || type));
@@ -2026,6 +2098,233 @@ function fmtDate(ts) {
     if (!res.r || !res.r.ok) { line('muted', failText(res, 'the server')); b.disabled = false; return; }
     if (res.j.ok) { line('ai', res.j.message || 'Started.'); b.textContent = '✓ ' + b.textContent; }
     else { line('muted', res.j.message || 'Not set up yet.'); b.disabled = false; }
+  }
+
+  // ── Intents: re-checked here; every id, number and text comes from this page ──
+  async function runIntent(type, params) {
+    const p = params && typeof params === 'object' ? params : {};
+    let build = null;
+    if (type === 'top_leads') build = topLeadsCard;
+    else if (type === 'set_status' && SET_TO.includes(p.status)) build = turn => statusCard(turn, p.status);
+    else if (type === 'whatsapp') build = turn => waCard(turn, typeof p.template_key === 'string' ? p.template_key : '');
+    else if (type === 'add_consent') build = consentForm;
+    if (!build) return;
+    const turn = el('div', 'as-turn');
+    list.appendChild(turn);
+    const shown = build(turn);
+    list.scrollTop = Math.max(0, turn.offsetTop - 8);
+    await shown;
+  }
+  function say(turn, text) { turn.appendChild(el('div', 'as-msg as-ai', text)); }
+  function noLead(turn) { say(turn, 'Open a lead first: tap one in the list, then try again.'); }
+  const LEAD_CHANGED = 'The open lead changed, open it again.';
+
+  // Top 5 "To contact": event date from today (soonest first), then venues, then the rest (score, then followers).
+  async function topLeadsCard(turn) {
+    const card = el('div', 'as-tpl');
+    card.appendChild(el('div', 'as-tpl-name', 'Contact these first'));
+    const note = el('div', 'as-tpl-note', 'Loading…');
+    card.appendChild(note);
+    turn.appendChild(card);
+    const get = async qs => {
+      try {
+        const r = await fetch(API + '/leads?' + qs, { headers: authHeaders(), signal: timeout(30000) });
+        const j = await safeJson(r);
+        return r.ok && Array.isArray(j.leads) ? j.leads : null;
+      } catch (e) { return null; }
+    };
+    const [soon, best] = await Promise.all([get('status=new&sort=upcoming&limit=5'), get('status=new&sort=best&limit=30')]);
+    if (!soon || !best) { note.textContent = "Couldn't load the leads. Try again."; return; }
+    const today = sastToday();
+    const num = v => (v == null || v === '' || !isFinite(+v)) ? -1 : +v;
+    const byScore = (a, b) => num(b.score) - num(a.score) || num(b.follower_count) - num(a.follower_count);
+    const isNew = l => l && l.id != null && l.status === 'new';
+    const dated = soon.filter(l => isNew(l) && String(l.event_date || '').slice(0, 10) >= today);
+    const rest = best.filter(isNew);
+    const ordered = dated.concat(rest.filter(l => l.category === 'venue').sort(byScore), rest.filter(l => l.category !== 'venue').sort(byScore));
+    const seen = new Set(), top = [];
+    for (const l of ordered) {
+      if (top.length >= 5) break;
+      if (seen.has(String(l.id))) continue;
+      seen.add(String(l.id));
+      top.push(l);
+    }
+    if (!top.length) { note.textContent = 'Nobody left to contact.'; return; }
+    note.textContent = 'Event dates first, then venues, then the best matches.';
+    top.forEach(l => {
+      const id = String(l.id);
+      _cache[id] = Object.assign(_cache[id] || {}, l);   // openLead reads _cache
+      const row = el('div', 'as-lead');
+      const info = el('div', 'as-lead-info');
+      info.appendChild(el('div', 'as-lead-name', l.name || 'Unnamed'));
+      const ev = fmtEvDate(l.event_date);
+      const meta = [CAT_LABEL[l.category] || l.category, ev ? '📅 ' + ev : '', l.city].filter(Boolean).join(' · ');
+      if (meta) info.appendChild(el('div', 'as-lead-meta', meta));
+      const open = btn('as-copy', 'Open');
+      open.setAttribute('aria-label', 'Open ' + (l.name || 'this lead'));
+      open.addEventListener('click', () => {
+        if (!_cache[id]) return;
+        // Under 900px the panel covers the lead window; wider, the window moves beside it.
+        if (!matchMedia('(min-width:900px)').matches) close();
+        openLead(id);
+      });
+      row.append(info, open);
+      card.appendChild(row);
+    });
+  }
+
+  // Change the open lead's status (contacted / converted / ignored) after Confirm.
+  function statusCard(turn, to) {
+    const l = _activeLead;
+    if (!l) return noLead(turn);
+    const id = l.id, name = l.name || 'this lead';
+    const card = el('div', 'as-confirm');
+    const q = el('p', 'as-cost');
+    const row = el('div', 'as-confirm-row');
+    const alts = el('div', 'as-confirm-row');
+    alts.style.marginTop = '8px';
+    const ok = btn('as-act-btn as-go', 'Confirm');
+    const no = btn('as-cancel', 'Cancel');
+    row.append(ok, no);
+    card.append(q, row, alts);
+    turn.appendChild(card);
+    const pick = s => {
+      to = s;
+      q.textContent = 'Mark "' + name + '" as ' + ST_LABEL[s] + '?';
+      alts.textContent = '';
+      SET_TO.filter(x => x !== s).forEach(x => {
+        const b = btn('as-copy', ST_LABEL[x] + ' instead');
+        b.addEventListener('click', () => pick(x));
+        alts.appendChild(b);
+      });
+    };
+    pick(to);
+    const lock = on => { ok.disabled = no.disabled = on; alts.querySelectorAll('button').forEach(b => { b.disabled = on; }); };
+    const finish = text => { row.remove(); alts.remove(); q.textContent = text; };
+    no.addEventListener('click', () => turn.remove());
+    ok.addEventListener('click', async () => {
+      if (ok.disabled) return;
+      lock(true);
+      if (!_activeLead || _activeLead.id !== id || !_cache[id]) return finish(LEAD_CHANGED);
+      if (_cache[id].status === to) return finish('"' + name + '" is already ' + ST_LABEL[to] + '.');
+      ok.textContent = 'Saving…';
+      const saved = await setLeadStatus(id, to, null);   // toasts its own error
+      if (!saved) { ok.textContent = 'Confirm'; lock(false); return; }
+      if (_activeLead && _activeLead.id === id) renderDetails();
+      finish('✓ "' + name + '" marked as ' + ST_LABEL[to] + '.');
+    });
+  }
+
+  // WhatsApp the open lead with an outreach template. The link itself is the Confirm tap; like logWa,
+  // the tap logs the exact text in the lead's Activity and marks a new lead contacted.
+  function waCard(turn, key) {
+    const l = _activeLead;
+    if (!l) return noLead(turn);
+    const id = l.id, name = l.name || 'this lead';
+    if (l.status === 'ignored') return say(turn, '"' + name + '" is marked Not a fit, so no WhatsApp from here.');
+    const phone = waPhone(l.phone);
+    if (!phone) return say(turn, '"' + name + '" has no usable phone number.');
+    let t = OUTREACH.find(x => x.key === key);
+    if (!t || (t.key === 'followup' && l.status === 'new')) t = OUTREACH.find(x => x.key === tplFor(l)) || OUTREACH[0];
+    const text = fillTpl(t.text, l);
+    const card = el('div', 'as-tpl');
+    card.appendChild(el('div', 'as-tpl-name', t.label));
+    card.appendChild(el('div', 'as-tpl-note', 'To ' + name + ' · number ending ' + phone.slice(-3)));
+    card.appendChild(el('div', 'as-tpl-body', text));
+    const a = el('a', 'as-act-btn as-go', 'Open WhatsApp');
+    a.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    const msg = el('div', 'as-tpl-note');
+    card.append(a, msg);
+    turn.appendChild(card);
+    let used = false;
+    a.addEventListener('click', e => {
+      const cur = _cache[id];
+      const p = cur ? waPhone(cur.phone) : '';
+      const why = used ? '' : (!_activeLead || _activeLead.id !== id || !cur) ? LEAD_CHANGED
+        : cur.status === 'ignored' ? '"' + name + '" is marked Not a fit, so no WhatsApp from here.'
+        : !p ? '"' + name + '" has no usable phone number.' : null;
+      if (used || why) {
+        e.preventDefault();
+        if (why) { msg.textContent = why; a.classList.add('as-off'); a.setAttribute('aria-disabled', 'true'); used = true; }
+        return;
+      }
+      used = true;
+      a.href = 'https://wa.me/' + p + '?text=' + encodeURIComponent(text);   // phone read again at tap time
+      fetch(`${API}/leads/${encodeURIComponent(id)}/activity`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ type: 'whatsapp_sent', summary: 'WhatsApp opened with message: ' + text.slice(0, 80), data: { text: text.slice(0, 3000) } }) }).catch(() => {});
+      if (cur.status === 'new') setLeadStatus(id, 'contacted');
+      setTimeout(() => {
+        a.classList.add('as-off'); a.setAttribute('aria-disabled', 'true');
+        msg.textContent = "Opened in WhatsApp. The message is saved in the lead's Activity.";
+      }, 0);
+    });
+  }
+
+  // "They said yes": add the open lead to the 🤝 Organisers consent list. Only a person fills this in;
+  // "how" has no default, so Confirm stays off until it's chosen.
+  function consentForm(turn) {
+    const l = _activeLead;
+    if (!l) return noLead(turn);
+    const id = l.id;
+    const form = el('div', 'as-tpl');
+    form.appendChild(el('div', 'as-tpl-name', 'Add to the 🤝 Organisers list'));
+    form.appendChild(el('div', 'as-tpl-note', 'Only if they said yes. Check the details first.'));
+    const field = (label, input) => { const w = el('label', 'as-lbl', label); w.appendChild(input); form.appendChild(w); return input; };
+    const text = (value, max) => { const i = el('input', 'inp'); i.type = 'text'; i.maxLength = max; i.autocomplete = 'off'; i.value = value || ''; return i; };
+    const fName = field('Name', text(String(l.name || '').slice(0, 80), 80));
+    const fIg = field('Instagram', text(cleanHandle(l.instagram), 100));
+    const fTt = field('TikTok', text(cleanHandle(l.tiktok), 100));
+    const fWa = field('WhatsApp (SA cellphone)', text(waPhone(l.phone), 20));
+    fWa.inputMode = 'tel';
+    const d = el('input', 'inp');
+    d.type = 'date'; d.value = sastToday(); d.max = sastToday();
+    const fDate = field('Date they said yes', d);
+    const sel = el('select', 'inp');
+    const ph = el('option', null, 'Choose how…');
+    ph.value = ''; ph.selected = true;
+    sel.appendChild(ph);
+    HOW.forEach(([v, t]) => { const o = el('option', null, t); o.value = v; sel.appendChild(o); });
+    const fHow = field('How they said yes', sel);
+    const fNote = field('Note (optional)', text('', 300));
+    const check = (label, on) => {
+      const w = el('label', 'as-chk');
+      const c = el('input');
+      c.type = 'checkbox'; c.checked = on;
+      w.append(c, document.createTextNode(label));
+      form.appendChild(w);
+      return c;
+    };
+    const cPost = check('Post their events on Pulsefy and our socials', true);
+    const cContact = check('Show their WhatsApp/socials on their events', false);
+    const err = el('p', 'as-err');
+    const row = el('div', 'as-confirm-row');
+    const go = btn('as-act-btn as-go', '');
+    const no = btn('as-cancel', 'Cancel');
+    const label = () => { go.textContent = 'Confirm: add ' + (fName.value.trim() || 'them').slice(0, 40); };
+    label();
+    go.disabled = true;
+    fName.addEventListener('input', label);
+    fHow.addEventListener('change', () => { go.disabled = !fHow.value; });
+    row.append(go, no);
+    form.append(err, row);
+    turn.appendChild(form);
+    no.addEventListener('click', () => turn.remove());
+    go.addEventListener('click', async () => {
+      if (go.disabled || !fHow.value) return;
+      go.disabled = no.disabled = true;
+      err.textContent = '';
+      if (!_activeLead || _activeLead.id !== id) { err.textContent = LEAD_CHANGED; no.disabled = false; row.scrollIntoView({ block: 'nearest' }); return; }
+      go.textContent = 'Adding…';
+      const res = await post('/admin/organiser-consents', {
+        organiser_name: fName.value, instagram: fIg.value, tiktok: fTt.value, whatsapp: fWa.value,
+        consent_at: fDate.value, consent_how: fHow.value, consent_note: fNote.value,
+        allow_post_events: cPost.checked, allow_contact: cContact.checked, lead_id: id,
+      });
+      if (!res.r || !res.r.ok) { err.textContent = failText(res, 'the server'); label(); go.disabled = !fHow.value; no.disabled = false; row.scrollIntoView({ block: 'nearest' }); return; }
+      form.textContent = '';
+      form.appendChild(el('div', 'as-tpl-name', '✓ Added to the 🤝 Organisers list'));
+    });
   }
 
   // Show the button once signed in: the auth gate gets display:none after sign-in.
