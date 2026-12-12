@@ -96,6 +96,8 @@ const ASSIST_INTENTS = {
   set_status:     { page: 'leads', param: 'status', allowed: ['contacted', 'converted', 'ignored'] },
   whatsapp:       { page: 'leads', param: 'template_key' },
   add_consent:    { page: 'leads' },
+  attention:      { page: 'admin' },
+  weekly_summary: { page: 'admin' },
 };
 const ASSIST_ACTION_LABELS = {
   instagram_scan: 'Run the Instagram lead scan', organiser_pull: "Pull organisers' posts",
@@ -136,6 +138,9 @@ Rules:
   - "set_status" with params {"status": "contacted" or "converted" or "ignored"}: changes the status of the lead open on the page. Only when a lead is open.
   - "whatsapp" with optional params {"template_key": a key from the templates list, not one starting with saved:}: opens WhatsApp to the open lead with that template filled in. Only when a lead is open.
   - "add_consent": opens the form to add the open lead to the 🤝 Organisers consent list. Only when a lead is open and the person says the lead agreed.
+- Admin page only (page: admin):
+  - "attention": shows what is waiting: listing removal requests (48-hour promise), events waiting for approval, new organiser posts and location requests, with buttons to act on each.
+  - "weekly_summary": shows the last 7 days: visitors, ticket-link taps, sign-ups, new and converted leads, new events.
 - If DATA gives the person's first name, address them by it naturally (not in every sentence).
 
 Answer with JSON only, exactly this shape:
@@ -1994,6 +1999,52 @@ module.exports = async (req, res) => {
       if (!data) return res.status(404).json({ error: 'Not found' });
       await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'organiser_post_' + status, id, null, {});
       return res.status(200).json({ post: data });
+    }
+
+    /* ─── GET /admin/weekly-summary ── last 7 SA days incl. today (same window as admin_visitor_stats(7)); each number null if it fails ── */
+    if (url === '/admin/weekly-summary' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
+      const start = new Date(today + 'T00:00:00Z');
+      start.setUTCDate(start.getUTCDate() - 6);
+      // Midnight in SA (UTC+2, no daylight saving) 6 days ago: one boundary for every count.
+      const since = new Date(start.toISOString().slice(0, 10) + 'T00:00:00+02:00').toISOString();
+      const count = async build => {
+        try { const { count: n, error } = await build(); return error ? null : (n ?? null); } catch (_) { return null; }
+      };
+      const head = t => sb().from(t).select('id', { count: 'exact', head: true }).gte('created_at', since);
+      const [stats, signups, leadsNew, eventsNew, converted] = await Promise.all([
+        (async () => {
+          try { const { data, error } = await sb().rpc('admin_visitor_stats', { p_days: 7 }); return error ? null : data; } catch (_) { return null; }
+        })(),
+        count(() => head('profiles')),
+        count(() => head('scraped_leads')),
+        count(() => head('events')),
+        // Leads moved to converted this week (status_changed log, as PATCH /leads/:id writes it), each lead once.
+        (async () => {
+          try {
+            const ids = new Set();
+            for (let from = 0; ; from += 1000) {
+              const { data, error } = await sb().from('lead_activities').select('lead_id')
+                .eq('type', 'status_changed').eq('data->>status', 'converted').gte('created_at', since)
+                .order('id').range(from, from + 999);
+              if (error) return null;
+              (data || []).forEach(r => ids.add(r.lead_id));
+              if (!data || data.length < 1000) return ids.size;
+            }
+          } catch (_) { return null; }
+        })(),
+      ]);
+      const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
+      return res.status(200).json({
+        days: 7, since,
+        visitors: {
+          today_visitors: num(stats?.today?.visitors), today_views: num(stats?.today?.views),
+          week_visitors: num(stats?.total?.visitors), week_views: num(stats?.total?.views), ticket_taps: num(stats?.total?.ticket_taps),
+        },
+        signups, leads_new: leadsNew, leads_converted: converted, events_new: eventsNew,
+      });
     }
 
     /* ═══ Admin assistant — the chat on /leads and /admin (Groq); dispatches GitHub workflows with GH_ACTIONS_TOKEN ═══ */
