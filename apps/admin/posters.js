@@ -55,6 +55,9 @@
   function genreTag(g) {
     return clean(g).split(/[,/|]/).map(x => x.trim()).filter(Boolean).slice(0, 2).join(' / ').toUpperCase();
   }
+  // Only known ticket sellers get "Tickets at {host}"; any other link (Instagram, a website) → "sold by the organiser".
+  const TICKET_SITES = /(^|\.)(quicket\.co\.za|ticketmaster\.co\.za|ticketmaster\.com|eventbrite\.com|eventbrite\.co\.za|computicket\.com|howler\.co\.za|webtickets\.co\.za|ticketpro\.co\.za|plankton\.mobi|tixsa\.co\.za)$/;
+  const sellerHost = u => { const h = hostOf(u); return TICKET_SITES.test(h) ? h : ''; };
   // Price wording: information only. Free → FREE ENTRY; paid → from/range + who sells; unknown → nothing.
   function priceInfo({ free, prices, host }) {
     if (free) return { main: 'FREE ENTRY', sub: '', free: true };
@@ -430,27 +433,30 @@
     return {
       name: clean(e.name), kicker: genreTag(e.genre), dateTxt: dp ? dp.txt : '', timeTxt: hhmm(e.time_local),
       venue: clean(e.venue_name), city: clean(e.venue_city), lineup: lineupText(Array.isArray(lineup) ? lineup : []),
-      price: priceInfo({ free, prices, host: hostOf(e.external_url) }),
+      price: priceInfo({ free, prices, host: sellerHost(e.external_url) }),
       credit: !own && clean(e.organiser_name) ? 'Organised by ' + clean(e.organiser_name) : '',
       photoUrl: S.usePhoto && e.image_url && !S.blocked.has(e.image_url) ? e.image_url : '',
     };
   }
   function listData() {
     const weekend = S.when !== 'Tonight';
-    let rows;
+    let rows, dropped = 0;
     if (S.mode === 'custom') {
       rows = ($['c-rows'] ? $['c-rows'].value : '').split('\n').map(l => l.split('|').map(clean)).filter(p => p.some(Boolean))
         .slice(0, 5).map(p => p.length === 1 ? { left: '', name: p[0], venue: '' } : { left: p[0], name: p[1] || '', venue: p[2] || '' });
     } else {
       const key = e => (e.date_local || '') + ' ' + (hhmm(e.time_local) || '99:99');
-      rows = S.picks.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map(e => {
+      let picks = S.picks.slice().sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+      // A "Tonight" poster shows one night: keep the earliest picked date only.
+      if (!weekend && picks.length) { const d0 = picks[0].date_local; dropped = picks.filter(e => e.date_local !== d0).length; picks = picks.filter(e => e.date_local === d0); }
+      rows = picks.map(e => {
         const dp = dateParts(e.date_local), t = hhmm(e.time_local);
         return { left: weekend ? [dp && dp.day, t].filter(Boolean).join(' ') : t, name: e.name, venue: [e.venue_name, e.venue_city].map(clean).filter(Boolean).join(', '), free: e.is_free === true };
       });
     }
     let dateTxt = '';
     if (!weekend) { const first = S.mode === 'event' && S.picks.slice().sort((a, b) => String(a.date_local).localeCompare(String(b.date_local)))[0]; const dp = dateParts(first ? first.date_local : sastDate()); dateTxt = dp ? dp.txt : ''; }
-    return { when: S.when, city: clean(S.city) || 'Durban', dateTxt, rows };
+    return { when: S.when, city: clean(S.city) || 'Durban', dateTxt, rows, dropped };
   }
 
   /* ── render (debounced) ── */
@@ -462,7 +468,10 @@
     let note = '';
     const brand = Promise.all([getImg('/pulsefy-wordmark.webp', true), getImg('/mascot/dot-orb.webp', true)]);
     let draw, d;
-    if (S.layout === 'list') { d = listData(); draw = drawList; }
+    if (S.layout === 'list') {
+      d = listData(); draw = drawList;
+      if (d.dropped) note = d.dropped + (d.dropped === 1 ? ' picked event is' : ' picked events are') + " on another day, so it's left off this Tonight poster. Use 'This weekend in …' for several days.";
+    }
     else {
       d = singleData();
       if (!d) { showEmptyPreview(); return; }
