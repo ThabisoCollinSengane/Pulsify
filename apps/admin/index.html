@@ -918,6 +918,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <div class="stat"><div class="stat-n" id="vis-total-views">—</div><div class="stat-l" id="vis-total-views-l">30-day views</div></div>
       <div class="stat"><div class="stat-n ok-n" id="vis-total-visitors">—</div><div class="stat-l" id="vis-total-visitors-l">30-day visitors</div></div>
       <div class="stat"><div class="stat-n" id="vis-total-actions">—</div><div class="stat-l" id="vis-total-actions-l">30-day taps</div></div>
+      <div class="stat"><div class="stat-n" id="vis-total-tix">—</div><div class="stat-l" id="vis-total-tix-l">30-day Get tickets taps</div></div>
     </div>
     <div id="msg-visitors" class="msg"></div>
     <div id="visitors-body"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
@@ -2648,6 +2649,8 @@ async function loadVisitors() {
   document.getElementById('vis-total-visitors-l').textContent = list.length + '-day visitors';
   document.getElementById('vis-total-actions').textContent = _num(total.actions);
   document.getElementById('vis-total-actions-l').textContent = list.length + '-day taps';
+  document.getElementById('vis-total-tix').textContent = _num(total.ticket_taps);
+  document.getElementById('vis-total-tix-l').textContent = list.length + '-day Get tickets taps';
   if (!total.views && !today.views) {
     body.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No visits counted yet. Counting started on 5 Dec 2026.</div>';
     return;
@@ -2666,6 +2669,10 @@ async function loadVisitors() {
   body.innerHTML =
     '<div class="vis-card"><div class="vis-h">Visitors per day</div><div class="vis-chart">' + bars + '</div>'
     + '<div class="vis-axis"><span>' + esc(list[0]?.day || '') + '</span><span>' + esc(list[list.length - 1]?.day || '') + '</span></div></div>'
+    + '<div class="vis-card" style="margin-top:12px"><div class="vis-h">🎟 Get tickets taps per event (people who tapped through to the seller)</div>'
+    + ((d.ticket_taps || []).map(t => '<div class="vis-row"><span class="vis-k">' + esc(t.name || t.event) + (t.date ? ' <span style="color:var(--mu)">· ' + esc(t.date) + '</span>' : '') + '</span>'
+        + '<span class="vis-v">' + esc(_num(t.taps) + ' tap' + (t.taps === 1 ? '' : 's') + ' · ' + _num(t.people) + (t.people === 1 ? ' person' : ' people')) + '</span></div>').join('')
+      || '<div class="vis-row"><span class="vis-k">No taps yet. Counting started on 12 Dec 2026.</span></div>') + '</div>'
     + '<div class="vis-grid">'
     + '<div class="vis-card"><div class="vis-h">Top pages (views)</div>' + rows(d.top_pages || [], 'path', 'No pages yet') + '</div>'
     + '<div class="vis-card"><div class="vis-h">Where they came from (views)</div>' + rows(d.top_refs || [], 'ref', 'Direct / unknown') + '</div>'
@@ -2718,6 +2725,7 @@ function _visStep(s) {
     case 'lumi': return 'Opened Lumi' + (s.target && s.target !== 'discovery' ? ' about ' + t : '');
     case 'share': return 'Shared';
     case 'signup_click': return 'Clicked Sign up' + (s.target && s.target !== 'fan' ? ' (' + s.target + ')' : '');
+    case 'get_tickets': return 'Tapped Get tickets for ' + t;
     default: return s.action;
   }
 }
