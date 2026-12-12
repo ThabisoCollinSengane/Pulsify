@@ -64,7 +64,7 @@ function cleanContacts(b) {
   for (const [key, h] of Object.entries(HANDLES)) {
     if (b[key] === undefined) continue;
     const n = blank(b[key]) ? null : cleanHandle(b[key], key);
-    if (!n && !blank(b[key])) return { error: `${h.label}: use the account name, e.g. @yourname` };
+    if (!n && !blank(b[key])) return { error: `${h.label}: use the ${key === 'organiser_facebook' ? 'page name, e.g. yourpagename' : 'account name, e.g. @yourname'}` };
     value[key] = n;
   }
   return { value };

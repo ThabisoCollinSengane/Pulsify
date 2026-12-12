@@ -891,6 +891,7 @@ select.inp option{background:#1C1140}
       </select>
       <textarea class="inp" id="edit-ev-desc" placeholder="Description (optional)" maxlength="500" style="min-height:80px;resize:none"></textarea>
       <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Contact for fans (optional)</div>
+      <input class="inp" id="edit-ev-org-name" maxlength="80" placeholder="Organiser name shown on the event" style="display:none"/>
       <input class="inp" id="edit-ev-wa" type="tel" inputmode="tel" maxlength="20" placeholder="WhatsApp number, e.g. 082 123 4567"/>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <input class="inp" id="edit-ev-ig" maxlength="100" autocapitalize="off" placeholder="Instagram @name"/>
@@ -2443,7 +2444,7 @@ async function loadMyEvents(filter = 'upcoming') {
   const el = document.getElementById('my-events-list');
   if (!el || !currentUser) return;
   try {
-    const { data: evs } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook').eq('organiser_id', currentUser.id).order('created_at', { ascending: false }).limit(50);
+    const { data: evs } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min,organiser_name,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook').eq('organiser_id', currentUser.id).order('created_at', { ascending: false }).limit(50);
     const today = new Date().toISOString().split('T')[0];
     const filtered = !evs ? [] : evs.filter(e => {
       if (filter === 'upcoming') return (e.date_local || '') >= today;
@@ -2548,7 +2549,7 @@ function removeEditPostPhoto() { _editPostFiles = []; _renderEditPostPhotos([]);
 async function editPostEvent() {
   const id = _postDataMap[_editPostId]?.event_id; if (!id) return;
   if (!_evMap[id]) {
-    const { data } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook').eq('id', id).eq('organiser_id', currentUser.id).maybeSingle();
+    const { data } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min,organiser_name,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook').eq('id', id).eq('organiser_id', currentUser.id).maybeSingle();
     if (!data) { toast("That event isn't one of yours", 'err'); return; }
     _evMap[id] = data;
   }
@@ -2618,6 +2619,9 @@ function openEditEventSheet(evId) {
   document.getElementById('edit-ev-ig').value = e.organiser_instagram ? '@' + e.organiser_instagram.replace(/^@/, '') : '';
   document.getElementById('edit-ev-tt').value = e.organiser_tiktok ? '@' + e.organiser_tiktok.replace(/^@/, '') : '';
   document.getElementById('edit-ev-fb').value = e.organiser_facebook || '';
+  const orgNameEl = document.getElementById('edit-ev-org-name');   // admins posting for an organiser can fix the name
+  orgNameEl.style.display = currentProfile?.role === 'admin' ? '' : 'none';
+  orgNameEl.value = e.organiser_name || '';
   document.getElementById('edit-ev-lat').value  = e.venue_lat  || '';
   document.getElementById('edit-ev-lon').value  = e.venue_lon  || '';
   const locEl = document.getElementById('edit-ev-loc-current');
@@ -2698,6 +2702,7 @@ async function saveEventEdit() {
     organiser_instagram: document.getElementById('edit-ev-ig').value.trim() || null,
     organiser_tiktok: document.getElementById('edit-ev-tt').value.trim() || null,
     organiser_facebook: document.getElementById('edit-ev-fb').value.trim() || null };
+  if (currentProfile?.role === 'admin' && document.getElementById('edit-ev-org-name').value.trim()) upd.organiser_name = document.getElementById('edit-ev-org-name').value.trim();
   if (newImgUrl) upd.image_url = newImgUrl;
   if (_editTiersLoaded) {
     upd.tiers = [...document.querySelectorAll('#edit-ev-tiers .edit-tier-row')].map(r => {
