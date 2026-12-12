@@ -651,6 +651,25 @@ The app is a client-rendered SPA, so Google only saw one page. Crawlable, server
 - Page links into the app use `/?bid=<id>` (business), `/?city=<name>` and `/e/:id`.
 - Home help box WhatsApp button = the owner's number (`wa.me/27679132678`). Its Facebook/Instagram/Twitter links still point at "pulsify" accounts that may not be the owner's (owner to confirm).
 
+### Poster maker (12 Dec 2026) — admin 🎨 Posters tab
+- All logic in `apps/admin/posters.js` (served by the `/admin/(.*)` rewrite, `<script src="/admin/posters.js">` before the
+  main inline script); index.html only has the tab button, an empty `#tab-posters`, the script tag and one `switchTab` line.
+- Events: public `GET /api/events?limit=50&page=&search=` (approved upcoming DB events, `from_date`/`to_date` = SA today for
+  "Today only"), then `GET /api/events/:id` for `ticket_tiers` + `organiser_id`. No Quicket events. "Custom text" mode types
+  any event (price is a select: none / free / paid from–to + optional seller site, so the wording rules still apply).
+- Plain `<canvas>` 2D, 1080×1080 / 1350 / 1920 (story keeps ~170 px clear top and bottom; the list layout has no story size).
+  Layouts: Text (default, no photo), Photo (cover-cropped top), "Tonight / This weekend in {City}" list (≤ 5 rows, sorted by
+  time). Public palette, Bebas Neue name, Syne 800 date/venue, DM Sans small; `document.fonts.load` with the real text first.
+  Wordmark top-left, orb only as a small accent, "pulsefy.co.za" footer. Emoji are stripped from the artwork.
+- Copy: "FREE ENTRY"; paid = "Tickets from R…"/"Tickets R…–R…" + "Tickets sold by the organiser" (or "Tickets at {host}" from
+  `external_url`); no price → no line. Never buy/book/checkout/provider wording, never contacts. "Organised by {name}" credit
+  unless it's the admin's own event.
+- Photo consent: "Use the event photo" defaults ON only when `event.organiser_id` = the admin's user id
+  (`sb.auth.getSession()`); otherwise OFF with the "Photo and name are the organiser's…" hint.
+- Images: `crossOrigin='anonymous'` (Supabase storage sends ACAO `*`), fetch→blob fallback only for `*.supabase.co` (CSP
+  connect-src), else the Text layout with a note. A tainted canvas is caught (`getImageData` check + `toBlob` try/catch).
+  Share (`navigator.canShare({files})`, hidden when unsupported) and Download PNG (blob URL revoked after 1 s).
+
 ---
 
 ## 8. Roadmap / Deferred Checklist
