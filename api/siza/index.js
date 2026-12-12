@@ -76,7 +76,7 @@ const GENRES = [
   [/\bgospel|\bworship\b/, 'gospel'], [/\bkwaito\b/, 'kwaito'], [/\br ?(&|n) ?b\b|\brnb\b|\bneo ?soul\b/, 'r&b'],
   [/\bfestival/, 'festival'], [/\bconcert|\blive music\b|\bgig\b/, 'concert'], [/\bcomedy|stand[- ]?up\b/, 'comedy'],
   [/\bmarket\b/, 'market'], [/\b(art|exhibition|gallery)\b/, 'art'], [/\btheat(re|er)|\bplay\b/, 'theatre'],
-  [/\bsport|\bmarathon|\brugby|\bsoccer|\bfootball/, 'sport'], [/\bwellness|\byoga\b/, 'wellness'],
+  [/\bsport|\bmarathon|\brugby|\bsoccer|\bfootball|\bpsl\b|\bcricket|\bnetball|\bgolf|\bpadel|\btennis|\bboxing\b(?! day)|\bmma\b|\bfight night|\bhorse ?rac|\bdurban july|\bfun run|\bparkrun|\btrail run|\bcycl(ing|e race|e tour)|\btriathlon|\bderby\b/, 'sport'], [/\bwellness|\byoga\b/, 'wellness'],
   [/\bfamily|\bkids\b/, 'family'], [/\bstudent/, 'student'], [/\bnightlife\b/, 'nightlife'],
 ];
 
@@ -115,8 +115,10 @@ function quicketInCity(e, city) {
 // Our genre words → the proxy's tags (a "party"-type ask also matches plain music events, like the feed)
 const QKT_TAG = { 'hip-hop': 'hiphop', family: 'kids', concert: 'music', club: 'nightlife' };
 const MUSICY = new Set(['nightlife', 'club', 'festival', 'house', 'music', 'concert']);
+// Sport words in a Quicket event's name count as the sport tag (keep identical: quicket-proxy NAME_TAGS, index.html _SPORT_NAME, lib/seo-pages.js SPORT_NAME, api/siza SPORT_NAME).
+const SPORT_NAME = /\b(soccer|football|futsal|psl|rugby(?! club)|cricket(?! club)|netball|hockey(?! club)|basketball|volleyball|tennis(?! club)|padel|squash(?! club)|golf (day|classic|tournament|open)|marathon|parkrun|park run|fun run|trail run|colou?r run|walk ?[\/&] ?run|run ?[\/&] ?walk|run and walk|\d+ ?km|triathlon|duathlon|cycle tour|cycling|mtb|(fun|tube|road|cycle|bike|boat|green|trail|charity|relay|obstacle|horse|motor|drag) race|race ?day|race meeting|racing|durban july|sevens|boxing(?! day)|mma|fight (league|night)|wrestling|karate|jiu.?jitsu|derby)\b/i;
 function quicketGenre(e, genres) {
-  const tags = e.tags || [];
+  const tags = SPORT_NAME.test(e.name || '') ? [...(e.tags || []), 'sport'] : (e.tags || []);
   return genres.some(g => tags.includes(QKT_TAG[g] || g) || (MUSICY.has(g) && tags.includes('music')));
 }
 // "Which place has events?" — upcoming Quicket events per province.
@@ -249,7 +251,8 @@ const placeKey = w => { w = String(w).toLowerCase().replace(/[^a-z]/g, '').repla
 function matchTyped(text, events, limit = 5) {
   let t = String(text).toLowerCase();
   const all = typedWords(t);
-  for (const [re] of [...CITY_ALIASES, ...VIBES, ...GENRES]) t = t.replace(new RegExp(re.source, 'g'), ' ');
+  // sport words stay: they are often part of the event's name ("Padel Day", "Soweto Derby")
+  for (const [re, tag] of [...CITY_ALIASES, ...VIBES, ...GENRES]) if (tag !== 'sport') t = t.replace(new RegExp(re.source, 'g'), ' ');
   const words = [...new Set(typedWords(t).filter(w => w.length >= 4 && !TYPED_STOP.has(w)))];
   if (!words.length) return [];
   const phrase = all.join(' ');

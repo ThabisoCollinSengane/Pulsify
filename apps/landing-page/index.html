@@ -855,6 +855,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
       <button class="vibe-chip" data-v="chill" onclick="browseVibe('chill',this)"><i class="ic ic-leaf"></i>Chill</button>
       <button class="vibe-chip" data-v="luxury" onclick="browseVibe('luxury',this)"><i class="ic ic-gem"></i>Luxury</button>
       <button class="vibe-chip" data-v="social" onclick="browseVibe('social',this)"><i class="ic ic-glass"></i>Social</button>
+      <button class="vibe-chip" data-v="sport" onclick="browseVibe('sport',this)"><i class="ic ic-trophy"></i>Sport</button>
       <button class="vibe-chip" data-v="cultural" onclick="browseVibe('cultural',this)"><i class="ic ic-drum"></i>Cultural</button>
     </div>
 
@@ -1047,6 +1048,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <button class="mcb" onclick="setMapFilter('free',this)">🆓 Free</button>
     <button class="mcb" onclick="setMapFilter('food',this)">🍖 Food</button>
     <button class="mcb" onclick="setMapFilter('nightlife',this)">🎵 Nightlife</button>
+    <button class="mcb" onclick="setMapFilter('sport',this)">⚽ Sport</button>
     <button class="mcb" onclick="setMapFilter('outdoors',this)">🏖 Outdoors</button>
   </div>
   <!-- Explored mode bar (🧭) — fog over the map, clear where you've been (place_visits) -->
@@ -2965,6 +2967,7 @@ const VIBE_MAP = {
   chill:    ['jazz','wellness','outdoor','comedy','art'],
   luxury:   ['nightlife','festival','food'],
   social:   ['food','market','sport','comedy','ceremonies','social'],
+  sport:    ['sport'],
   cultural: ['cultural','gospel','art','march','charity'],
 };
 function browseVibe(vibe, btn) {
@@ -5230,6 +5233,10 @@ function _makeMarkerEl(s, isEv, labelText, countBadge, imgUrl) {
   return el;
 }
 
+// Sport events: genre/tag, or sport words in the name (keep identical: quicket-proxy NAME_TAGS, index.html _SPORT_NAME, lib/seo-pages.js SPORT_NAME, api/siza SPORT_NAME).
+const _SPORT_NAME = /\b(soccer|football|futsal|psl|rugby(?! club)|cricket(?! club)|netball|hockey(?! club)|basketball|volleyball|tennis(?! club)|padel|squash(?! club)|golf (day|classic|tournament|open)|marathon|parkrun|park run|fun run|trail run|colou?r run|walk ?[\/&] ?run|run ?[\/&] ?walk|run and walk|\d+ ?km|triathlon|duathlon|cycle tour|cycling|mtb|(fun|tube|road|cycle|bike|boat|green|trail|charity|relay|obstacle|horse|motor|drag) race|race ?day|race meeting|racing|durban july|sevens|boxing(?! day)|mma|fight (league|night)|wrestling|karate|jiu.?jitsu|derby)\b/i;
+function _isSportEv(e) { return /sport/i.test(e.genre || '') || (e.tags || []).includes('sport') || _SPORT_NAME.test(e.name || ''); }
+
 function placeMapMarkers() {
   if (!mapObj) return;
   mapMarkers.forEach(m => { try { m.remove(); } catch(e){} });
@@ -5250,6 +5257,7 @@ function placeMapMarkers() {
     bzs = bzs.filter(b => ['club', 'bar', 'lounge', 'nightclub'].includes((b.category||'').toLowerCase()));
     evs = evs.filter(e => /\b(gqom|amapiano|house|club|nightlife|hip ?hop|rap|dj)\b/i.test(e.genre || ''));
   }
+  else if (catF === 'sport')     { bzs = []; evs = evs.filter(_isSportEv); }
   else if (catF === 'outdoors')  { evs = []; bzs = []; }   // beaches/parks/viewpoints are POIs (placePoisOnMap)
 
   // One spot per place: an event at a venue that is also a listed business uses the
