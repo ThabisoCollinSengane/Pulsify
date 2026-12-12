@@ -3640,6 +3640,14 @@ async function adminSqpFeature(promoId, on) {
     const res = await api('PATCH', path, body);
     return res.r && res.r.ok ? '' : failText(res, 'the server');
   }
+  // The card is a snapshot: just before a write, check the item is still waiting (it may have been handled in a
+  // tab or another card). '' = still waiting, else the message to show.
+  async function stillWaiting(path, key, id) {
+    try {
+      const j = await getJson(path);
+      return arr(j[key]).some(x => x && String(x.id) === String(id)) ? '' : 'Already handled. Reopen the list to see what is still waiting.';
+    } catch (e) { return "Couldn't check that it's still waiting. Try again."; }
+  }
   // Ids go into the URL as they are (the page's own buttons do the same), so only plain ones get a button.
   const okId = v => (typeof v === 'string' || typeof v === 'number') && SAFE_ID.test(String(v)) && !/^\.+$/.test(String(v));
   const arr = v => Array.isArray(v) ? v : [];
@@ -3752,10 +3760,12 @@ async function adminSqpFeature(promoId, on) {
         if (c.business_id && okId(c.id)) {
           const b = btn('as-act-btn', 'Take listing down');
           b.addEventListener('click', () => confirmIn(row, b, 'Take “' + name + '” down? It disappears from the app.', 'Confirm: take it down', errEl, async () => {
+            const stale = await stillWaiting('/admin/claims?filter=pending', 'claims', c.id);
+            if (stale) return stale;
             const err = await patch('/admin/claims/' + c.id, { status: 'approved' });
             if (err) return err;
             done();
-            line('ai', 'Done (“' + name + '”). Check the Businesses tab if the listing has an owner.');
+            line('ai', 'Request for “' + name + '” marked done. The listing is hidden only if nobody owns it, so check the Businesses tab.');
             refresh('loadAdminClaims');
             return '';
           }));
@@ -3785,6 +3795,8 @@ async function adminSqpFeature(promoId, on) {
         if ((!why || why === 'new_event') && okId(ev.id)) {
           const b = btn('as-act-btn', 'Approve');
           b.addEventListener('click', () => confirmIn(row, b, 'Approve “' + name + '”? It goes live on Pulsefy and the organiser is told.', 'Confirm: approve', errEl, async () => {
+            const stale = await stillWaiting('/admin/events?filter=pending', 'events', ev.id);
+            if (stale) return stale;
             const err = await patch('/admin/events/' + ev.id, { approved: true });
             if (err) return err;
             done();
