@@ -422,6 +422,12 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   `_evContacts` finds in the description. `/user/bookings` embeds them.
 - Porting an organiser: the owner (admin) uses ✨ Post with Lumi on their poster, sets the organiser name, publishes,
   only with the organiser's OK to show their contact details.
+- **Consent list** (12 Dec 2026, `db/organiser_consents.sql`): admin 🤝 Organisers tab records who said yes, when
+  (`consent_at`), how (`consent_how`), a note, and what they allowed: `allow_post_events` (post their events/posters on
+  Pulsefy + our socials), `allow_contact` (show their WhatsApp/socials). Withdraw/Restore keeps the row (POPIA record).
+  Service role only (no client policies); routes GET/POST/PATCH `/admin/organiser-consents` in api/admin/index.js
+  (`cleanConsent` mirrors `cleanContacts`; keep the two in step). Anything that pulls an organiser's posts or shows their
+  contacts must check an `active` row with the matching `allow_*` first.
 
 ### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`
 The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, saved as organiser-placed (90).
