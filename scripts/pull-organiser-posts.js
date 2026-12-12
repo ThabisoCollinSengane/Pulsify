@@ -56,9 +56,11 @@ async function run(label, actor, input) {
 // Copy a post image into the private bucket. Returns the storage path, or null.
 async function saveImage(src, consentId) {
   if (typeof src !== 'string' || !/^https:\/\//.test(src)) return null;
+  const igHost = u => { try { return /(^|\.)(cdninstagram\.com|fbcdn\.net)$/.test(new URL(u).hostname); } catch (_) { return false; } };
+  if (!igHost(src)) return null; // only Instagram's own image servers
   try {
     const r = await fetch(src, { signal: AbortSignal.timeout(15000) });
-    if (!r.ok) return null;
+    if (!r.ok || !igHost(r.url || src)) return null;
     const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (!IMG_TYPES[type] || Number(r.headers.get('content-length') || 0) > MAX_IMG) return null;
     const buf = Buffer.from(await r.arrayBuffer());
