@@ -463,6 +463,9 @@ The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, sav
   `admin_visitor_journey(visitor)` service-role only (`db/page_views.sql`, `db/page_views_details.sql`), 90-day purge in
   `lib/retention.js`. Admin 👁 Visitors tab (`GET /admin/visitors`, `/admin/visitors/:visitor`: recent visitors, tap for
   their timeline). Privacy policy says so.
+- **organiser_name is admin/API-only after insert** (`db/lock_organiser_name.sql`): `guard_event_write` keeps OLD
+  `organiser_name` on client UPDATEs (stops renaming an event to another organiser's name from the browser).
+  Client INSERTs still set it but go to Pending. Privacy policy says event contact details are public.
 - **Get tickets taps (12 Dec 2026, `db/ticket_taps.sql`):** action `get_tickets` (target = event id) fires from the
   home event page's "Buy on … →" buttons and the /e/:id "Get tickets from the seller" button (its own small script,
   not the shared snippet). `/api/track` keeps it only for a real event (DB row, or a `qkt_<n>` in the stored Quicket list). Anyone can still
