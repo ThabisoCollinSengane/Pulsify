@@ -169,6 +169,9 @@ without one run on haiku.
 **For the PULSIFY_MISSION work, section 6's "Claude can merge PRs" is suspended:** no merge
 to `main`, no production deploy, no paid services or sign-ups without the owner's explicit OK.
 Work on `claude/**` branches and open draft PRs (preview URLs only).
+**Owner, 12 Dec 2026 (in chat: "for the next few sessions, I allow you to auto-match [merge] after the preview build
+has passed", then "Add the merge permission to CLAUDE.md"):** Claude may merge its own PR to `main` once that PR's
+preview build ("Vercel Deploy" check) has passed and review/security have passed. Still no paid services or sign-ups.
 
 ---
 
