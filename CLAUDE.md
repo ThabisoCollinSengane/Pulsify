@@ -428,6 +428,21 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   Service role only (no client policies); routes GET/POST/PATCH `/admin/organiser-consents` in api/admin/index.js
   (`cleanConsent` mirrors `cleanContacts`; keep the two in step). Anything that pulls an organiser's posts or shows their
   contacts must check an `active` row with the matching `allow_*` first.
+- **Organiser post inbox** (12 Dec 2026, `db/organiser_post_inbox.sql`): GitHub Actions "Organiser post pull"
+  (`organiser-posts.yml`, manual only; `scripts/pull-organiser-posts.js`, Apify `instagram-scraper`, ~$0.03 per
+  organiser, max 40) saves the last 21 days of Instagram posts from `active` + `allow_post_events` consents to
+  `organiser_post_inbox` (images in the private `organiser-inbox` bucket; service role only; upsert ignores known
+  `post_url`s, so a rerun never resets a status). Admin 🤝 Organisers → "New posts from organisers": Draft with Lumi →
+  `/organizer?inbox=<id>` (`pickUpInbox`, admins only) loads image, caption, organiser name and, only if `allow_contact`,
+  their contacts into the Lumi box, marks the post `drafted`; never runs Lumi by itself. Routes: GET
+  `/admin/organiser-posts`, GET/PATCH `/admin/organiser-posts/:id` (403 "Consent withdrawn" when no longer allowed).
+  Withdrawing a consent deletes its posts + files; `lib/retention.js` purges drafted/dismissed after 30 days, unused
+  after 60, and leftovers of withdrawn consents. Privacy policy lists Apify.
+- **Admin assistant** (12 Dec 2026): POST `/admin/assistant` (Groq `groqJson`, 12/min; context = cheap counts; the page
+  sends lead + template keys as DATA; server keeps only known template keys and actions `instagram_scan` /
+  `organiser_pull`, never writes message text) and POST `/admin/assistant/run` (3/hour, 10 min per action) dispatches
+  `scrape-leads.yml` (scan=instagram) or `organiser-posts.yml` on `main` with `GH_ACTIONS_TOKEN` (Vercel env, server
+  only: Actions read/write on Pulsify). Without the token it answers `not_set_up`.
 
 ### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`
 The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, saved as organiser-placed (90).

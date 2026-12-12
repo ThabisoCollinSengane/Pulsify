@@ -226,6 +226,62 @@ textarea.inp{resize:vertical;min-height:80px}
 .or-divider{display:flex;align-items:center;gap:10px;color:var(--mu);font-size:.7rem;margin:6px 0 14px;font-family:'Syne',sans-serif;letter-spacing:.15em}
 .or-divider::before,.or-divider::after{content:'';flex:1;height:1px;background:var(--border)}
 </style>
+<style>
+/* ── Pulsefy assistant (✨ button + chat sheet, signed-in admins). Script at the end of <body>. ── */
+.as-fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:590;width:56px;height:56px;border-radius:50%;border:none;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;font-size:1.4rem;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.1);display:none;align-items:center;justify-content:center}
+body.as-on .as-fab{display:flex}
+body.as-open .as-fab{display:none}
+.as-scrim{position:fixed;inset:0;z-index:599;background:rgba(0,0,0,.6);display:none}
+body.as-open .as-scrim{display:block}
+.as-sheet{position:fixed;left:0;right:0;bottom:0;z-index:600;height:82vh;height:82dvh;max-height:calc(100vh - 24px);display:none;flex-direction:column;background:var(--bg2);border:1px solid var(--border2);border-bottom:none;border-radius:20px 20px 0 0;box-shadow:0 -18px 40px rgba(0,0,0,.55);padding-bottom:env(safe-area-inset-bottom);animation:as-up .22s ease-out}
+body.as-open .as-sheet{display:flex}
+@keyframes as-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.as-sheet:focus{outline:none}
+.as-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 18px;border-bottom:1px solid var(--border);flex-shrink:0}
+.as-title{font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800;color:var(--tx)}
+.as-x{width:44px;height:44px;background:none;border:none;border-radius:50%;color:var(--mu2);font-size:1.1rem;cursor:pointer}
+.as-list{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 8px;display:flex;flex-direction:column;gap:10px}
+.as-msg{max-width:88%;padding:10px 13px;border-radius:14px;font-size:.86rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.as-me{align-self:flex-end;background:rgba(255,92,0,.1);border:1px solid rgba(255,92,0,.3);color:var(--tx);border-bottom-right-radius:4px}
+.as-ai{align-self:flex-start;background:var(--surf);border:1px solid var(--border);color:var(--tx);border-bottom-left-radius:4px}
+.as-muted{align-self:flex-start;max-width:100%;color:var(--mu2);font-size:.8rem;padding:2px 4px}
+.as-turn{display:flex;flex-direction:column;gap:8px}
+.as-intro{color:var(--mu2);font-size:.84rem;line-height:1.5;margin-bottom:12px}
+.as-chips{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.as-chip{min-height:44px;padding:0 16px;border-radius:50px;background:var(--surf);border:1px solid var(--border2);color:var(--tx);font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;text-align:left}
+.as-chip:hover{border-color:var(--or);color:var(--or)}
+.as-tpl{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.as-tpl-name{font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--or);letter-spacing:.03em}
+.as-tpl-note{font-size:.76rem;color:var(--mu2);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.as-tpl-body{font-size:.8rem;color:var(--tx);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;max-height:200px;overflow-y:auto}
+.as-copy,.as-cancel{align-self:flex-start;min-height:44px;padding:0 18px;border-radius:50px;background:transparent;border:1px solid var(--border2);color:var(--mu2);font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;cursor:pointer}
+.as-copy:hover{border-color:var(--li);color:var(--li)}
+.as-copy.copied{border-color:var(--li);color:var(--li);background:rgba(198,255,74,.08)}
+.as-act{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.as-act-btn{min-height:44px;padding:0 18px;border-radius:50px;background:rgba(198,255,74,.08);border:1px solid rgba(198,255,74,.35);color:var(--li);font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;text-align:left}
+.as-act-btn.as-go{background:linear-gradient(135deg,#B026FF,#FF5C00);border-color:transparent;color:#fff}
+.as-act-btn:disabled,.as-cancel:disabled,.as-send:disabled{opacity:.5;cursor:default}
+.as-confirm{width:100%;background:var(--surf);border:1px solid var(--border2);border-radius:14px;padding:12px}
+.as-cost{font-size:.8rem;color:var(--mu2);line-height:1.5;margin-bottom:10px}
+.as-confirm-row{display:flex;gap:8px;flex-wrap:wrap}
+.as-form{display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--border);flex-shrink:0}
+.as-inp{flex:1;min-width:0;min-height:44px;background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:0 16px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:16px;outline:none}
+.as-inp:focus{border-color:var(--or)}
+.as-inp::placeholder{color:var(--mu)}
+.as-send{min-height:44px;min-width:72px;padding:0 18px;border-radius:50px;border:none;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;cursor:pointer}
+.as-fab:focus-visible,.as-sheet button:focus-visible{outline:2px solid var(--li);outline-offset:2px}
+/* phones: keep the last card's buttons and the lead window's footer clear of the ✨ button */
+body.as-on .main-wrap{padding-bottom:96px}
+@media(max-width:600px){body.as-on .modal-ov{padding-bottom:80px}body.as-on .modal{max-height:min(88vh,calc(100vh - 96px))}}
+@media(min-width:760px){
+  body.as-open .as-scrim{display:none}
+  .as-fab{right:24px;bottom:24px}
+  .as-sheet{left:auto;right:20px;bottom:20px;width:420px;height:min(640px,calc(100vh - 100px));border-bottom:1px solid var(--border2);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+}
+/* wide screens: keep an open lead window beside the panel, not under it */
+@media(min-width:900px){body.as-open .modal-ov{padding-right:460px}}
+@media(prefers-reduced-motion:reduce){.as-sheet{animation:none}}
+</style>
 </head>
 <body>
 
@@ -1728,6 +1784,259 @@ function fmtDate(ts) {
   const d = new Date(ts);
   return d.toLocaleDateString('en-ZA',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('en-ZA',{hour:'2-digit',minute:'2-digit'});
 }
+</script>
+
+<script>
+// ── Pulsefy assistant (✨) ────────────────────────────────────────────────────
+// Floating button + chat sheet, shown once signed in (the auth gate is hidden).
+// POST /api/admin/assistant → { reply, templates:[{key,note}], actions:[{type,label}] }.
+// Model text is only ever set with textContent. The chat lives for this page session only.
+// Sends the open lead's public facts only (never email, phone, notes or description).
+(function () {
+  const PAGE = 'leads';
+  const CHIPS = ['Which template for this lead?', 'Who should I contact first?', 'Find new Instagram leads'];
+  const COST = {
+    instagram_scan: 'This uses about $1 of the Apify credit ($5 a month).',
+    organiser_pull: 'This uses about $0.03 per organiser of the Apify credit.',
+  };
+  const hist = [];
+  let mounted = false, busy = false, fab, sheet, list, inp, send;
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function btn(cls, text) { const b = el('button', cls, text); b.type = 'button'; return b; }
+  function timeout(ms) {
+    try { return AbortSignal.timeout(ms); } catch (e) { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; }
+  }
+  async function post(path, body) {
+    let r = null, j = {}, err = null;
+    try {
+      r = await fetch(API + path, { method: 'POST', headers: authHeaders(), body: JSON.stringify(body), signal: timeout(60000) });
+      j = await safeJson(r);
+    } catch (e) { err = e; }
+    return { r, j, err };
+  }
+  function failText(res, what) {
+    if (!res.r) return res.err && (res.err.name === 'TimeoutError' || res.err.name === 'AbortError')
+      ? 'No answer after a minute. Try again.' : "Couldn't reach " + what + '. Check your connection and try again.';
+    return res.j.error || ('Something went wrong (' + res.r.status + ').');
+  }
+
+  function mount() {
+    if (!mounted) {
+      mounted = true;
+      fab = btn('as-fab', '✨');
+      fab.setAttribute('aria-label', 'Open the Pulsefy assistant');
+      fab.setAttribute('aria-controls', 'as-sheet');
+      fab.setAttribute('aria-expanded', 'false');
+      fab.addEventListener('click', open);
+      const scrim = el('div', 'as-scrim');
+      scrim.addEventListener('click', close);
+      sheet = el('section', 'as-sheet');
+      sheet.id = 'as-sheet';
+      sheet.tabIndex = -1;
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-label', 'Pulsefy assistant');
+      const hdr = el('div', 'as-hdr');
+      hdr.appendChild(el('span', 'as-title', 'Pulsefy assistant'));
+      const x = btn('as-x', '✕');
+      x.setAttribute('aria-label', 'Close the assistant');
+      x.addEventListener('click', close);
+      hdr.appendChild(x);
+      list = el('div', 'as-list');
+      list.setAttribute('aria-live', 'polite');
+      const form = el('form', 'as-form');
+      inp = el('input', 'as-inp');
+      inp.type = 'text'; inp.maxLength = 500; inp.autocomplete = 'off';
+      inp.placeholder = 'Ask about your leads…';
+      inp.setAttribute('aria-label', 'Message the assistant');
+      inp.setAttribute('enterkeyhint', 'send');
+      send = el('button', 'as-send', 'Send');
+      send.type = 'submit';
+      form.append(inp, send);
+      form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); });
+      sheet.append(hdr, list, form);
+      document.body.append(fab, scrim, sheet);
+      renderEmpty();
+    }
+    document.body.classList.add('as-on');
+  }
+  function open() {
+    document.body.classList.add('as-open');
+    fab.setAttribute('aria-expanded', 'true');
+    fit();
+    // Phones: don't pop the keyboard over the suggestions; desktop: ready to type.
+    if (matchMedia('(pointer:fine)').matches) inp.focus(); else sheet.focus();
+  }
+  function close() {
+    if (!document.body.classList.contains('as-open')) return;
+    document.body.classList.remove('as-open');
+    fab.setAttribute('aria-expanded', 'false');
+    fab.focus();
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && mounted) close(); });
+  // Phones: keep the sheet (and its input) above the on-screen keyboard.
+  const vv = window.visualViewport;
+  function fit() {
+    if (!sheet) return;
+    if (!vv || !matchMedia('(max-width:759px)').matches) { sheet.style.bottom = ''; sheet.style.maxHeight = ''; return; }
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    sheet.style.bottom = kb ? kb + 'px' : '';
+    sheet.style.maxHeight = kb ? (vv.height - 8) + 'px' : '';
+  }
+  if (vv) vv.addEventListener('resize', fit);
+
+  function renderEmpty() {
+    const box = el('div', 'as-empty');
+    box.appendChild(el('p', 'as-intro', 'Ask which template to send, who to contact first, or to find new leads.'));
+    const chips = el('div', 'as-chips');
+    CHIPS.forEach(q => { const b = btn('as-chip', q); b.addEventListener('click', () => ask(q)); chips.appendChild(b); });
+    box.appendChild(chips);
+    list.appendChild(box);
+  }
+  function line(kind, text) {
+    const b = el('div', 'as-msg as-' + kind, text);
+    list.appendChild(b);
+    list.scrollTop = list.scrollHeight;
+    return b;
+  }
+  function setBusy(on) { busy = on; send.disabled = on; }
+
+  // The open lead's public facts only.
+  function leadInfo() {
+    const l = _activeLead;
+    if (!l) return null;
+    const f = Number(l.follower_count);
+    return {
+      name: l.name || null, city: l.city || null, category: l.category || null,
+      status: l.status || null, source: l.source || null, event_date: l.event_date || null,
+      follower_count: Number.isFinite(f) && f > 0 ? f : null,
+      has_email: !!l.email, has_phone: !!l.phone,
+    };
+  }
+  function tplList() {
+    return OUTREACH.map(t => ({ key: t.key, label: t.label }))
+      .concat((_templates || []).filter(t => String(t.key).startsWith('custom_')).map(t => ({ key: 'saved:' + t.key, label: t.name })));
+  }
+  function findTpl(key) {
+    key = String(key || '');
+    if (key.startsWith('saved:')) {
+      const k = key.slice(6);
+      if (!k.startsWith('custom_')) return null;
+      const s = (_templates || []).find(t => t.key === k);
+      return s ? { label: s.name || 'Saved template', text: s.body || '' } : null;
+    }
+    const o = OUTREACH.find(t => t.key === key);
+    return o ? { label: o.label, text: o.text } : null;
+  }
+
+  async function ask(q) {
+    q = String(q || '').trim();
+    if (!q || busy) return;
+    const empty = list.querySelector('.as-empty');
+    if (empty) empty.remove();
+    line('me', q);
+    inp.value = '';
+    const wait = line('muted', 'Thinking…');
+    setBusy(true);
+    const res = await post('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: leadInfo(), templates: tplList() });
+    wait.remove();
+    setBusy(false);
+    if (!res.r || !res.r.ok || typeof res.j.reply !== 'string') { line('muted', failText(res, 'the assistant')); return; }
+    hist.push({ role: 'user', text: q }, { role: 'assistant', text: res.j.reply });
+    if (hist.length > 20) hist.splice(0, hist.length - 20);
+    renderReply(res.j);
+  }
+
+  function renderReply(j) {
+    const turn = el('div', 'as-turn');
+    turn.appendChild(el('div', 'as-msg as-ai', j.reply));
+    (Array.isArray(j.templates) ? j.templates : []).forEach(t => { const c = tplCard(t); if (c) turn.appendChild(c); });
+    (Array.isArray(j.actions) ? j.actions : []).forEach(a => { const c = actionRow(a); if (c) turn.appendChild(c); });
+    list.appendChild(turn);
+    list.scrollTop = Math.max(0, turn.offsetTop - 8);   // show the start of the answer
+  }
+
+  function tplCard(t) {
+    const f = findTpl(t && t.key);
+    if (!f) return null;
+    const lead = _activeLead;
+    // No open lead: fillTpl(…, null) leaves {{name}} / {{city}} as they are.
+    const text = fillTpl(f.text, lead || null);
+    const card = el('div', 'as-tpl');
+    card.appendChild(el('div', 'as-tpl-name', f.label));
+    if (t.note) card.appendChild(el('div', 'as-tpl-note', String(t.note)));
+    card.appendChild(el('div', 'as-tpl-body', text));
+    if (!lead) card.appendChild(el('div', 'as-tpl-note', 'Open a lead first to fill in their name.'));
+    const b = btn('as-copy', '📋 Copy');
+    b.addEventListener('click', () => copyText(text, b));
+    card.appendChild(b);
+    return card;
+  }
+  // Same clipboard approach as copyTpl: clipboard API, else a hidden textarea + execCommand.
+  function copyText(text, b) {
+    const done = () => {
+      b.textContent = 'Copied ✓'; b.classList.add('copied');
+      setTimeout(() => { b.textContent = '📋 Copy'; b.classList.remove('copied'); }, 2000);
+    };
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      b.focus();
+      done();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  }
+
+  function actionRow(a) {
+    const type = a && a.type;
+    if (!COST[type]) return null;
+    const wrap = el('div', 'as-act');
+    const b = btn('as-act-btn', String(a.label || type));
+    wrap.appendChild(b);
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      const box = el('div', 'as-confirm');
+      box.appendChild(el('p', 'as-cost', COST[type]));
+      const row = el('div', 'as-confirm-row');
+      const ok = btn('as-act-btn as-go', 'Confirm');
+      const no = btn('as-cancel', 'Cancel');
+      row.append(ok, no);
+      box.appendChild(row);
+      wrap.appendChild(box);
+      no.addEventListener('click', () => { box.remove(); b.disabled = false; b.focus(); });
+      ok.addEventListener('click', () => run(type, b, box, ok, no));
+      ok.focus();
+    });
+    return wrap;
+  }
+  async function run(type, b, box, ok, no) {
+    ok.disabled = no.disabled = true;
+    ok.textContent = 'Running…';
+    const res = await post('/admin/assistant/run', { action: type });
+    box.remove();
+    if (!res.r || !res.r.ok) { line('muted', failText(res, 'the server')); b.disabled = false; return; }
+    if (res.j.ok) { line('ai', res.j.message || 'Started.'); b.textContent = '✓ ' + b.textContent; }
+    else { line('muted', res.j.message || 'Not set up yet.'); b.disabled = false; }
+  }
+
+  // Show the button once signed in: the auth gate gets display:none after sign-in.
+  const gate = document.getElementById('auth-gate');
+  function sync() {
+    if (gate.style.display === 'none') mount();
+    else if (mounted) document.body.classList.remove('as-on', 'as-open');
+  }
+  new MutationObserver(sync).observe(gate, { attributes: true, attributeFilter: ['style'] });
+  sync();
+})();
 </script>
 </body>
 </html>

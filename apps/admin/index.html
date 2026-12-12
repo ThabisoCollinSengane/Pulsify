@@ -158,6 +158,53 @@ tr:hover td{background:rgba(255,255,255,.02)}
 .puls-badge::after{content:'';width:6px;height:6px;border-radius:50%;background:#fff;opacity:.95}
 @keyframes puls-ring{0%{transform:scale(1);opacity:.5}70%{transform:scale(1.9);opacity:0}100%{transform:scale(1.9);opacity:0}}
 </style>
+<style>
+/* ── Pulsefy assistant (✨ button + chat sheet, signed-in admins). Script at the end of <body>.
+   Above #user-notif-modal (999); this page has no toast. ── */
+.as-fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:1000;width:56px;height:56px;border-radius:50%;border:none;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;font-size:1.4rem;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.1);display:none;align-items:center;justify-content:center}
+body.as-on .as-fab{display:flex}
+body.as-open .as-fab{display:none}
+.as-scrim{position:fixed;inset:0;z-index:1009;background:rgba(0,0,0,.6);display:none}
+body.as-open .as-scrim{display:block}
+.as-sheet{position:fixed;left:0;right:0;bottom:0;z-index:1010;height:82vh;height:82dvh;max-height:calc(100vh - 24px);display:none;flex-direction:column;background:var(--bg2);border:1px solid var(--border2);border-bottom:none;border-radius:20px 20px 0 0;box-shadow:0 -18px 40px rgba(0,0,0,.55);padding-bottom:env(safe-area-inset-bottom);animation:as-up .22s ease-out}
+body.as-open .as-sheet{display:flex}
+@keyframes as-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.as-sheet:focus{outline:none}
+.as-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 18px;border-bottom:1px solid var(--border);flex-shrink:0}
+.as-title{font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800;color:var(--tx)}
+.as-x{width:44px;height:44px;background:none;border:none;border-radius:50%;color:var(--mu2);font-size:1.1rem;cursor:pointer}
+.as-list{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 8px;display:flex;flex-direction:column;gap:10px}
+.as-msg{max-width:88%;padding:10px 13px;border-radius:14px;font-size:.86rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.as-me{align-self:flex-end;background:rgba(255,92,0,.1);border:1px solid rgba(255,92,0,.3);color:var(--tx);border-bottom-right-radius:4px}
+.as-ai{align-self:flex-start;background:var(--surf);border:1px solid var(--border);color:var(--tx);border-bottom-left-radius:4px}
+.as-muted{align-self:flex-start;max-width:100%;color:var(--mu2);font-size:.8rem;padding:2px 4px}
+.as-turn{display:flex;flex-direction:column;gap:8px}
+.as-intro{color:var(--mu2);font-size:.84rem;line-height:1.5;margin-bottom:12px}
+.as-chips{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.as-chip{min-height:44px;padding:0 16px;border-radius:50px;background:var(--surf);border:1px solid var(--border2);color:var(--tx);font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;text-align:left}
+.as-chip:hover{border-color:var(--or);color:var(--or)}
+.as-act{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.as-act-btn,.as-cancel{min-height:44px;padding:0 18px;border-radius:12px;font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;text-align:left}
+.as-act-btn{background:rgba(198,255,74,.1);border:1px solid rgba(198,255,74,.25);color:var(--li)}
+.as-act-btn.as-go{background:linear-gradient(135deg,#B026FF,#FF5C00);border-color:transparent;color:#fff}
+.as-cancel{background:var(--surf);border:1px solid var(--border2);color:var(--mu2)}
+.as-act-btn:disabled,.as-cancel:disabled,.as-send:disabled{opacity:.5;cursor:default}
+.as-confirm{width:100%;background:var(--surf);border:1px solid var(--border2);border-radius:14px;padding:12px}
+.as-cost{font-size:.8rem;color:var(--mu2);line-height:1.5;margin-bottom:10px}
+.as-confirm-row{display:flex;gap:8px;flex-wrap:wrap}
+.as-form{display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--border);flex-shrink:0}
+.as-inp{flex:1;min-width:0;min-height:44px;background:rgba(255,255,255,.04);border:1px solid var(--border2);border-radius:12px;padding:0 14px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:16px;outline:none}
+.as-inp:focus{border-color:var(--or)}
+.as-inp::placeholder{color:var(--mu)}
+.as-send{min-height:44px;min-width:72px;padding:0 18px;border-radius:12px;border:none;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;cursor:pointer}
+.as-fab:focus-visible,.as-sheet button:focus-visible{outline:2px solid var(--li);outline-offset:2px}
+@media(min-width:760px){
+  body.as-open .as-scrim{display:none}
+  .as-fab{right:24px;bottom:24px}
+  .as-sheet{left:auto;right:20px;bottom:20px;width:420px;height:min(640px,calc(100vh - 100px));border-bottom:1px solid var(--border2);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+}
+@media(prefers-reduced-motion:reduce){.as-sheet{animation:none}}
+</style>
 </head>
 <body>
 
@@ -904,6 +951,11 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <div style="margin-bottom:20px">
       <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Organisers who said yes</div>
       <div style="font-size:.82rem;color:var(--mu2)">The record of organisers who let Pulsefy post their content: when, how, and what they allowed.</div>
+    </div>
+    <div style="max-width:560px;margin-bottom:24px">
+      <div style="font-weight:700;font-size:1rem;margin-bottom:4px">New posts from organisers</div>
+      <div style="font-size:.76rem;color:var(--mu2);margin-bottom:10px">Their recent Instagram posts. Draft with Lumi opens the post on the organiser page; you check it, then publish.</div>
+      <div id="organiser-posts"><div style="padding:20px;text-align:center;color:var(--mu)">Loading…</div></div>
     </div>
     <div style="max-width:560px;display:flex;flex-direction:column;gap:10px;margin-bottom:24px">
       <div style="font-size:.8rem;color:var(--or)">Only add someone after they've said yes. Keep their message or screenshot.</div>
@@ -2676,6 +2728,7 @@ async function addOrganiserConsent() {
   btn.disabled = false;
 }
 async function loadOrganiserConsents() {
+  loadOrganiserPosts();
   const el = document.getElementById('organisers-list');
   const dt = document.getElementById('oc-date');
   dt.max = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
@@ -2713,7 +2766,7 @@ async function loadOrganiserConsents() {
   } catch (e) { el.innerHTML = `<div style="padding:24px;color:var(--pk)">${esc(e.message)}</div>`; }
 }
 async function setOrganiserConsent(id, act, name) {
-  if (act === 'withdraw' && !confirm(`Mark ${name} as withdrawn? Pulsefy stops posting their content.`)) return;
+  if (act === 'withdraw' && !confirm(`Mark ${name} as withdrawn? Pulsefy stops posting their content and deletes the posts we pulled from them.`)) return;
   const r = await fetch('/api/admin/organiser-consents/' + encodeURIComponent(id), {
     method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
     body: JSON.stringify(act === 'withdraw' ? { withdraw: true } : { restore: true }),
@@ -2721,6 +2774,45 @@ async function setOrganiserConsent(id, act, name) {
   const d = await safeJson(r);
   if (!r.ok) { _ocMsg(d.error || 'Could not update', false); return; }
   loadOrganiserConsents();
+}
+// New posts pulled from organisers who said yes (/admin/organiser-posts, db/organiser_post_inbox.sql)
+async function loadOrganiserPosts() {
+  const el = document.getElementById('organiser-posts'); if (!el) return;
+  try {
+    const r = await fetch('/api/admin/organiser-posts?status=new', { headers: { Authorization: 'Bearer ' + adminToken } });
+    const d = await safeJson(r);
+    if (!r.ok) throw new Error(d.error || 'Could not load posts');
+    const list = d.posts || [];
+    if (!list.length) { el.innerHTML = '<div style="padding:16px;text-align:center;color:var(--mu);font-size:.8rem;background:var(--surf);border:1px solid var(--border);border-radius:14px">No new posts. Ask the assistant to pull organisers\' posts, or run \'Organiser post pull\' in GitHub Actions.</div>'; return; }
+    const day = t => new Date(t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', timeZone: 'Africa/Johannesburg' });
+    el.innerHTML = list.map(p => `<div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px">
+        <div style="display:flex;gap:12px">
+          ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" style="width:72px;height:72px;object-fit:cover;border-radius:10px;flex-shrink:0;background:#111"/>` : ''}
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;gap:8px;align-items:baseline"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.organiser_name)}</b><span style="font-size:.72rem;color:var(--mu);flex-shrink:0">${p.posted_at ? esc(day(p.posted_at)) : ''}</span></div>
+            <div style="font-size:.78rem;color:var(--mu2);margin-top:4px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word">${esc(p.caption || '')}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+          <button class="btn btn-or" data-id="${esc(p.id)}" onclick="draftOrganiserPost(this.dataset.id)">Draft with Lumi</button>
+          <button class="btn btn-surf" data-id="${esc(p.id)}" onclick="dismissOrganiserPost(this.dataset.id, this)">Dismiss</button>
+          ${p.post_url ? `<a href="${esc(p.post_url)}" target="_blank" rel="noopener" style="color:var(--or);font-size:.78rem;padding:8px 0">View on ${p.platform === 'tiktok' ? 'TikTok' : 'Instagram'}</a>` : ''}
+        </div>
+      </div>`).join('');
+  } catch (e) { el.innerHTML = `<div style="padding:16px;color:var(--pk)">${esc(e.message)}</div>`; }
+}
+function draftOrganiserPost(id) {
+  window.open('/organizer?inbox=' + encodeURIComponent(id), '_blank', 'noopener');
+}
+async function dismissOrganiserPost(id, btn) {
+  btn.disabled = true;
+  const r = await fetch('/api/admin/organiser-posts/' + encodeURIComponent(id), {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+    body: JSON.stringify({ status: 'dismissed' }),
+  });
+  const d = await safeJson(r);
+  if (!r.ok) { btn.disabled = false; _ocMsg(d.error || 'Could not dismiss', false); return; }
+  loadOrganiserPosts();
 }
 
 async function loadSystemStats() {
@@ -3264,6 +3356,193 @@ async function adminSqpFeature(promoId, on) {
   if (r.ok) { if (msgEl) { msgEl.textContent = on ? 'Featured in Discover ⭐' : 'Removed from Discover'; msgEl.className = 'msg ok'; setTimeout(() => { msgEl.textContent=''; }, 3000); } loadAdminSquadPromos(); }
   else { const j = await r.json(); if (msgEl) { msgEl.textContent = 'Error: ' + (j.error || 'Failed'); msgEl.className = 'msg err'; } }
 }
+</script>
+
+<script>
+// ── Pulsefy assistant (✨) ────────────────────────────────────────────────────
+// Floating button + chat sheet, shown once the admin view is visible (#admin-main display:block).
+// POST /api/admin/assistant → { reply, actions:[{type,label}] } (no templates or lead on this page).
+// Model text is only ever set with textContent. The chat lives for this page session only.
+(function () {
+  const PAGE = 'admin';
+  const CHIPS = ['What needs my attention?', "Pull organisers' posts", 'How do I port an organiser?'];
+  const COST = {
+    instagram_scan: 'This uses about $1 of the Apify credit ($5 a month).',
+    organiser_pull: 'This uses about $0.03 per organiser of the Apify credit.',
+  };
+  const hist = [];
+  let mounted = false, busy = false, fab, sheet, list, inp, send;
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function btn(cls, text) { const b = el('button', cls, text); b.type = 'button'; return b; }
+  function timeout(ms) {
+    try { return AbortSignal.timeout(ms); } catch (e) { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; }
+  }
+  async function post(path, body) {
+    let r = null, j = {}, err = null;
+    try {
+      r = await fetch('/api' + path, {
+        method: 'POST', signal: timeout(60000), body: JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
+      });
+      j = await safeJson(r);
+    } catch (e) { err = e; }
+    return { r, j, err };
+  }
+  function failText(res, what) {
+    if (!res.r) return res.err && (res.err.name === 'TimeoutError' || res.err.name === 'AbortError')
+      ? 'No answer after a minute. Try again.' : "Couldn't reach " + what + '. Check your connection and try again.';
+    return res.j.error || ('Something went wrong (' + res.r.status + ').');
+  }
+
+  function mount() {
+    if (!mounted) {
+      mounted = true;
+      fab = btn('as-fab', '✨');
+      fab.setAttribute('aria-label', 'Open the Pulsefy assistant');
+      fab.setAttribute('aria-controls', 'as-sheet');
+      fab.setAttribute('aria-expanded', 'false');
+      fab.addEventListener('click', open);
+      const scrim = el('div', 'as-scrim');
+      scrim.addEventListener('click', close);
+      sheet = el('section', 'as-sheet');
+      sheet.id = 'as-sheet';
+      sheet.tabIndex = -1;
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-label', 'Pulsefy assistant');
+      const hdr = el('div', 'as-hdr');
+      hdr.appendChild(el('span', 'as-title', 'Pulsefy assistant'));
+      const x = btn('as-x', '✕');
+      x.setAttribute('aria-label', 'Close the assistant');
+      x.addEventListener('click', close);
+      hdr.appendChild(x);
+      list = el('div', 'as-list');
+      list.setAttribute('aria-live', 'polite');
+      const form = el('form', 'as-form');
+      inp = el('input', 'as-inp');
+      inp.type = 'text'; inp.maxLength = 500; inp.autocomplete = 'off';
+      inp.placeholder = 'Ask about the dashboard…';
+      inp.setAttribute('aria-label', 'Message the assistant');
+      inp.setAttribute('enterkeyhint', 'send');
+      send = el('button', 'as-send', 'Send');
+      send.type = 'submit';
+      form.append(inp, send);
+      form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); });
+      sheet.append(hdr, list, form);
+      document.body.append(fab, scrim, sheet);
+      renderEmpty();
+    }
+    document.body.classList.add('as-on');
+  }
+  function open() {
+    document.body.classList.add('as-open');
+    fab.setAttribute('aria-expanded', 'true');
+    fit();
+    // Phones: don't pop the keyboard over the suggestions; desktop: ready to type.
+    if (matchMedia('(pointer:fine)').matches) inp.focus(); else sheet.focus();
+  }
+  function close() {
+    if (!document.body.classList.contains('as-open')) return;
+    document.body.classList.remove('as-open');
+    fab.setAttribute('aria-expanded', 'false');
+    fab.focus();
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && mounted) close(); });
+  // Phones: keep the sheet (and its input) above the on-screen keyboard.
+  const vv = window.visualViewport;
+  function fit() {
+    if (!sheet) return;
+    if (!vv || !matchMedia('(max-width:759px)').matches) { sheet.style.bottom = ''; sheet.style.maxHeight = ''; return; }
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    sheet.style.bottom = kb ? kb + 'px' : '';
+    sheet.style.maxHeight = kb ? (vv.height - 8) + 'px' : '';
+  }
+  if (vv) vv.addEventListener('resize', fit);
+
+  function renderEmpty() {
+    const box = el('div', 'as-empty');
+    box.appendChild(el('p', 'as-intro', 'Ask what needs your attention, how something works, or to pull organisers’ posts.'));
+    const chips = el('div', 'as-chips');
+    CHIPS.forEach(q => { const b = btn('as-chip', q); b.addEventListener('click', () => ask(q)); chips.appendChild(b); });
+    box.appendChild(chips);
+    list.appendChild(box);
+  }
+  function line(kind, text) {
+    const b = el('div', 'as-msg as-' + kind, text);
+    list.appendChild(b);
+    list.scrollTop = list.scrollHeight;
+    return b;
+  }
+  function setBusy(on) { busy = on; send.disabled = on; }
+
+  async function ask(q) {
+    q = String(q || '').trim();
+    if (!q || busy) return;
+    const empty = list.querySelector('.as-empty');
+    if (empty) empty.remove();
+    line('me', q);
+    inp.value = '';
+    const wait = line('muted', 'Thinking…');
+    setBusy(true);
+    const res = await post('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: null, templates: [] });
+    wait.remove();
+    setBusy(false);
+    if (!res.r || !res.r.ok || typeof res.j.reply !== 'string') { line('muted', failText(res, 'the assistant')); return; }
+    hist.push({ role: 'user', text: q }, { role: 'assistant', text: res.j.reply });
+    if (hist.length > 20) hist.splice(0, hist.length - 20);
+    const turn = el('div', 'as-turn');
+    turn.appendChild(el('div', 'as-msg as-ai', res.j.reply));
+    (Array.isArray(res.j.actions) ? res.j.actions : []).forEach(a => { const c = actionRow(a); if (c) turn.appendChild(c); });
+    list.appendChild(turn);
+    list.scrollTop = Math.max(0, turn.offsetTop - 8);   // show the start of the answer
+  }
+
+  function actionRow(a) {
+    const type = a && a.type;
+    if (!COST[type]) return null;
+    const wrap = el('div', 'as-act');
+    const b = btn('as-act-btn', String(a.label || type));
+    wrap.appendChild(b);
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      const box = el('div', 'as-confirm');
+      box.appendChild(el('p', 'as-cost', COST[type]));
+      const row = el('div', 'as-confirm-row');
+      const ok = btn('as-act-btn as-go', 'Confirm');
+      const no = btn('as-cancel', 'Cancel');
+      row.append(ok, no);
+      box.appendChild(row);
+      wrap.appendChild(box);
+      no.addEventListener('click', () => { box.remove(); b.disabled = false; b.focus(); });
+      ok.addEventListener('click', () => run(type, b, box, ok, no));
+      ok.focus();
+    });
+    return wrap;
+  }
+  async function run(type, b, box, ok, no) {
+    ok.disabled = no.disabled = true;
+    ok.textContent = 'Running…';
+    const res = await post('/admin/assistant/run', { action: type });
+    box.remove();
+    if (!res.r || !res.r.ok) { line('muted', failText(res, 'the server')); b.disabled = false; return; }
+    if (res.j.ok) { line('ai', res.j.message || 'Started.'); b.textContent = '✓ ' + b.textContent; }
+    else { line('muted', res.j.message || 'Not set up yet.'); b.disabled = false; }
+  }
+
+  // Show the button only once signed in as admin: showAdminUI() sets #admin-main to display:block.
+  const main = document.getElementById('admin-main');
+  function sync() {
+    if (main.style.display === 'block') mount();
+    else if (mounted) document.body.classList.remove('as-on', 'as-open');
+  }
+  new MutationObserver(sync).observe(main, { attributes: true, attributeFilter: ['style'] });
+  sync();
+})();
 </script>
 </body>
 </html>

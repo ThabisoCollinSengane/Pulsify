@@ -1,0 +1,29 @@
+name: Organiser post pull
+
+on:
+  workflow_dispatch:        # Manual only: from the GitHub Actions tab or the admin assistant
+
+concurrency:
+  group: organiser-posts
+  cancel-in-progress: false
+
+jobs:
+  # Recent Instagram posts from organisers who said yes (admin 🤝 Organisers) into
+  # organiser_post_inbox. Apify free plan, about $0.03 per organiser.
+  pull:
+    name: Pull organisers' Instagram posts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Pull organisers' posts into the admin inbox
+        env:
+          APIFY_TOKEN:          ${{ secrets.APIFY_TOKEN }}
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: node scripts/pull-organiser-posts.js
