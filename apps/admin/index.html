@@ -180,6 +180,7 @@ body.as-open .as-sheet{display:flex}
 .as-muted{align-self:flex-start;max-width:100%;color:var(--mu2);font-size:.8rem;padding:2px 4px}
 .as-turn{display:flex;flex-direction:column;gap:8px}
 .as-intro{color:var(--mu2);font-size:.84rem;line-height:1.5;margin-bottom:12px}
+.as-hello{font-family:'Syne',sans-serif;font-size:1rem;font-weight:800;color:var(--tx);margin-bottom:6px}
 .as-chips{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .as-chip{min-height:44px;padding:0 16px;border-radius:50px;background:var(--surf);border:1px solid var(--border2);color:var(--tx);font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;text-align:left}
 .as-chip:hover{border-color:var(--or);color:var(--or)}
@@ -3464,8 +3465,20 @@ async function adminSqpFeature(promoId, on) {
   }
   if (vv) vv.addEventListener('resize', fit);
 
+  // First word of the signed-in person's name (letters, - and ' only, max 30), from the Supabase session.
+  async function firstName() {
+    try {
+      const { data } = await sb.auth.getSession();
+      const m = (data && data.session && data.session.user && data.session.user.user_metadata) || {};
+      const n = typeof m.full_name === 'string' && m.full_name.trim() ? m.full_name : m.name;
+      return typeof n === 'string' ? (n.trim().split(/\s+/)[0] || '').replace(/[^\p{L}\p{M}'-]/gu, '').replace(/^['-]+|['-]+$/g, '').slice(0, 30) : '';
+    } catch (e) { return ''; }
+  }
   function renderEmpty() {
     const box = el('div', 'as-empty');
+    const hello = el('p', 'as-hello', 'Hi 👋 What can I help with?');
+    box.appendChild(hello);
+    firstName().then(n => { if (n) hello.textContent = 'Hi ' + n + ' 👋 What can I help with?'; });
     box.appendChild(el('p', 'as-intro', 'Ask what needs your attention, how something works, or to pull organisers’ posts.'));
     const chips = el('div', 'as-chips');
     CHIPS.forEach(q => { const b = btn('as-chip', q); b.addEventListener('click', () => ask(q)); chips.appendChild(b); });
