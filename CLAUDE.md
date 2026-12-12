@@ -444,13 +444,12 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   `scrape-leads.yml` (scan=instagram) or `organiser-posts.yml` on `main` with `GH_ACTIONS_TOKEN` (Vercel env, server
   only: Actions read/write on Pulsify). Without the token it answers `not_set_up`.
   Page-run intents (`ASSIST_INTENTS`, never `/run`): /leads `top_leads`, `set_status` (contacted|converted|ignored),
-  `whatsapp` (OUTREACH `template_key`, never `saved:`), `add_consent`; /admin `attention`, `weekly_summary` (UI not built
-  yet). `cleanAssistReply(o, templates, page)` keeps only the page's intents + their one param (max 3 actions). /leads
+  `whatsapp` (OUTREACH `template_key`, never `saved:`), `add_consent` (/admin intents come with the admin UI). `cleanAssistReply(o, templates, page)` keeps only the page's intents + their one param (max 3 actions). /leads
   quick buttons above the input run them with no model call; every card takes the lead id, phone and text from the
   page, shows the lead's name, and aborts on Confirm if `_activeLead` changed. WhatsApp = a real wa.me link that logs
   the exact text like `logWa` (refused for `ignored` leads / no phone). "They said yes" posts to
   `/admin/organiser-consents` (how has no default; 409 "Already on the list" for an active row with the same lead,
-  Instagram or TikTok). `PATCH /leads/:id` rejects unknown statuses (400). Greeting uses the first name (session
+  Instagram or TikTok; partial unique indexes back it up, `db/organiser_consents_unique.sql`, 23505 → 409). `PATCH /leads/:id` rejects unknown statuses (400). Greeting uses the first name (session
   `user_metadata` on the pages; `display_name` for the model).
 
 ### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`

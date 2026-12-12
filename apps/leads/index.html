@@ -2253,7 +2253,7 @@ function fmtDate(ts) {
       used = true;
       a.href = 'https://wa.me/' + p + '?text=' + encodeURIComponent(text);   // phone read again at tap time
       fetch(`${API}/leads/${encodeURIComponent(id)}/activity`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ type: 'whatsapp_sent', summary: 'WhatsApp opened with message: ' + text.slice(0, 80), data: { text: text.slice(0, 3000) } }) }).catch(() => {});
-      if (cur.status === 'new') setLeadStatus(id, 'contacted');
+      if (cur.status === 'new') Promise.resolve(setLeadStatus(id, 'contacted')).then(() => { if (_activeLead && _activeLead.id === id) renderDetails(); }, () => {});
       setTimeout(() => {
         a.classList.add('as-off'); a.setAttribute('aria-disabled', 'true');
         msg.textContent = "Opened in WhatsApp. The message is saved in the lead's Activity.";
@@ -2305,22 +2305,25 @@ function fmtDate(ts) {
     label();
     go.disabled = true;
     fName.addEventListener('input', label);
-    fHow.addEventListener('change', () => { go.disabled = !fHow.value; });
+    let busy = false;
+    fHow.addEventListener('change', () => { if (!busy) go.disabled = !fHow.value; });
     row.append(go, no);
     form.append(err, row);
     turn.appendChild(form);
     no.addEventListener('click', () => turn.remove());
     go.addEventListener('click', async () => {
-      if (go.disabled || !fHow.value) return;
+      if (busy || go.disabled || !fHow.value) return;
+      busy = true;
       go.disabled = no.disabled = true;
       err.textContent = '';
-      if (!_activeLead || _activeLead.id !== id) { err.textContent = LEAD_CHANGED; no.disabled = false; row.scrollIntoView({ block: 'nearest' }); return; }
+      if (!_activeLead || _activeLead.id !== id) { busy = false; err.textContent = LEAD_CHANGED; no.disabled = false; row.scrollIntoView({ block: 'nearest' }); return; }
       go.textContent = 'Adding…';
       const res = await post('/admin/organiser-consents', {
         organiser_name: fName.value, instagram: fIg.value, tiktok: fTt.value, whatsapp: fWa.value,
         consent_at: fDate.value, consent_how: fHow.value, consent_note: fNote.value,
         allow_post_events: cPost.checked, allow_contact: cContact.checked, lead_id: id,
       });
+      busy = false;
       if (!res.r || !res.r.ok) { err.textContent = failText(res, 'the server'); label(); go.disabled = !fHow.value; no.disabled = false; row.scrollIntoView({ block: 'nearest' }); return; }
       form.textContent = '';
       form.appendChild(el('div', 'as-tpl-name', '✓ Added to the 🤝 Organisers list'));
