@@ -444,13 +444,22 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   `scrape-leads.yml` (scan=instagram) or `organiser-posts.yml` on `main` with `GH_ACTIONS_TOKEN` (Vercel env, server
   only: Actions read/write on Pulsify). Without the token it answers `not_set_up`.
   Page-run intents (`ASSIST_INTENTS`, never `/run`): /leads `top_leads`, `set_status` (contacted|converted|ignored),
-  `whatsapp` (OUTREACH `template_key`, never `saved:`), `add_consent` (/admin intents come with the admin UI). `cleanAssistReply(o, templates, page)` keeps only the page's intents + their one param (max 3 actions). /leads
+  `whatsapp` (OUTREACH `template_key`, never `saved:`), `add_consent`; /admin `attention`, `weekly_summary`. `cleanAssistReply(o, templates, page)` keeps only the page's intents + their one param (max 3 actions). /leads
   quick buttons above the input run them with no model call; every card takes the lead id, phone and text from the
   page, shows the lead's name, and aborts on Confirm if `_activeLead` changed. WhatsApp = a real wa.me link that logs
   the exact text like `logWa` (refused for `ignored` leads / no phone). "They said yes" posts to
   `/admin/organiser-consents` (how has no default; 409 "Already on the list" for an active row with the same lead,
   Instagram or TikTok; partial unique indexes back it up, `db/organiser_consents_unique.sql`, 23505 → 409). `PATCH /leads/:id` rejects unknown statuses (400). Greeting uses the first name (session
   `user_metadata` on the pages; `display_name` for the model).
+  /admin quick buttons (no model call): "What needs my attention?" reads the 4 existing GETs (`Promise.allSettled`, a
+  failed one says "Couldn't load …"): removal requests oldest first with hours since asked (OVERDUE ≥ 48 h, due soon
+  ≥ 36 h; "Take listing down" = Confirm → PATCH claim `approved`; no `business_id` → "Open in Businesses tab"; never the
+  claimant's email/phone), pending events (Approve only for `new_event` / no reason; `location` / `location_changed` →
+  "Review in Events" with the Pending filter), new organiser posts (Draft with Lumi / Dismiss), location requests (count +
+  Review, no approve). **No Reject in chat** (event reject deletes the event). "Weekly summary" = GET
+  `/admin/weekly-summary` (last 7 SA days incl. today, one boundary = `admin_visitor_stats(7)`'s; each number null on
+  error; converted = distinct `lead_activities` `status_changed` → converted; visitor numbers include likely robots).
+  🤝 Organisers add form: "How they said yes" starts at "Choose how…" and the add is refused until one is picked.
 
 ### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`
 The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, saved as organiser-placed (90).

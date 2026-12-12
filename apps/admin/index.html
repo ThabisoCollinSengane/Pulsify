@@ -184,6 +184,34 @@ body.as-open .as-sheet{display:flex}
 .as-chips{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .as-chip{min-height:44px;padding:0 16px;border-radius:50px;background:var(--surf);border:1px solid var(--border2);color:var(--tx);font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;text-align:left}
 .as-chip:hover{border-color:var(--or);color:var(--or)}
+.as-chip:disabled{opacity:.5;cursor:default}
+/* quick buttons above the input: run on the page, no model call */
+.as-quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 12px 0;border-top:1px solid var(--border);flex-shrink:0}
+.as-quick::-webkit-scrollbar{display:none}
+.as-quick .as-chip{flex-shrink:0;white-space:nowrap}
+.as-quick+.as-form{border-top:none}
+/* "What needs my attention?" + "Weekly summary" cards */
+.as-card{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.as-sec{font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--or);letter-spacing:.03em}
+.as-group{display:flex;flex-direction:column;gap:10px}
+.as-note{font-size:.76rem;color:var(--mu2);line-height:1.45;overflow-wrap:anywhere}
+.as-item{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--border)}
+.as-item-top{display:flex;gap:10px;align-items:flex-start}
+.as-thumb{width:56px;height:56px;object-fit:cover;border-radius:10px;flex-shrink:0;background:#111}
+.as-item-info{flex:1;min-width:0}
+.as-item-name{font-family:'Syne',sans-serif;font-size:.84rem;font-weight:800;color:var(--tx);overflow-wrap:anywhere}
+.as-item-meta{font-size:.72rem;color:var(--mu2);margin-top:2px;line-height:1.45;overflow-wrap:anywhere}
+.as-clip{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.as-reason{font-size:.74rem;color:#FFB020;line-height:1.45;margin-top:4px;overflow-wrap:anywhere}
+.as-due{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:50px;font-size:.66rem;font-weight:700;white-space:nowrap}
+.as-due.late{background:rgba(255,45,120,.15);border:1px solid rgba(255,45,120,.4);color:var(--pk)}
+.as-due.soon{background:rgba(255,176,32,.12);border:1px solid rgba(255,176,32,.4);color:#FFB020}
+.as-btns{display:flex;gap:8px;flex-wrap:wrap}
+.as-err{font-size:.78rem;color:var(--pk);line-height:1.45;overflow-wrap:anywhere}
+.as-err:empty{display:none}
+.as-stat{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:.8rem;color:var(--mu2);line-height:1.4}
+.as-stat small{font-size:.68rem;color:var(--mu)}
+.as-stat b{color:var(--tx);font-family:'JetBrains Mono',monospace;flex-shrink:0}
 .as-act{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .as-act-btn,.as-cancel{min-height:44px;padding:0 18px;border-radius:12px;font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;cursor:pointer;text-align:left}
 .as-act-btn{background:rgba(198,255,74,.1);border:1px solid rgba(198,255,74,.25);color:var(--li)}
@@ -201,6 +229,7 @@ body.as-open .as-sheet{display:flex}
 .as-fab:focus-visible,.as-sheet button:focus-visible{outline:2px solid var(--li);outline-offset:2px}
 @media(min-width:760px){
   body.as-open .as-scrim{display:none}
+  .as-quick{flex-wrap:wrap}
   .as-fab{right:24px;bottom:24px}
   .as-sheet{left:auto;right:20px;bottom:20px;width:420px;height:min(640px,calc(100vh - 100px));border-bottom:1px solid var(--border2);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 }
@@ -971,7 +1000,7 @@ body.as-open .as-sheet{display:flex}
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <label style="flex:1;min-width:140px;font-size:.72rem;color:var(--mu)">Date agreed<input class="inp" id="oc-date" type="date" style="width:100%;margin-top:4px"/></label>
-        <label style="flex:1;min-width:140px;font-size:.72rem;color:var(--mu)">How they said yes<select class="inp" id="oc-how" style="width:100%;margin-top:4px"><option value="whatsapp">WhatsApp</option><option value="dm">DM</option><option value="email">Email</option><option value="call">Call</option><option value="in_person">In person</option></select></label>
+        <label style="flex:1;min-width:140px;font-size:.72rem;color:var(--mu)">How they said yes<select class="inp" id="oc-how" style="width:100%;margin-top:4px"><option value="" selected>Choose how…</option><option value="whatsapp">WhatsApp</option><option value="dm">DM</option><option value="email">Email</option><option value="call">Call</option><option value="in_person">In person</option></select></label>
       </div>
       <textarea class="inp" id="oc-note" maxlength="300" rows="2" placeholder="Note (optional) e.g. WhatsApp 12 Dec, screenshot saved" style="resize:vertical"></textarea>
       <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--mu2)"><input type="checkbox" id="oc-post" checked/> Post their events on Pulsefy and our socials</label>
@@ -2709,6 +2738,7 @@ async function addOrganiserConsent() {
   const val = id => document.getElementById(id).value.trim();
   if (!val('oc-name')) { _ocMsg('Add the organiser name', false); return; }
   if (!val('oc-ig') && !val('oc-tt') && !val('oc-wa') && !val('oc-fb')) { _ocMsg('Add at least one of Instagram, TikTok, WhatsApp or Facebook', false); return; }
+  if (!val('oc-how')) { _ocMsg('Choose how they said yes', false); return; }
   const btn = document.getElementById('oc-btn'); btn.disabled = true;
   try {
     const r = await fetch('/api/admin/organiser-consents', {
@@ -2722,7 +2752,7 @@ async function addOrganiserConsent() {
     const d = await safeJson(r);
     if (!r.ok) throw new Error(d.error || 'Could not save');
     _ocMsg(`${d.consent.organiser_name} added`, true);
-    ['oc-name', 'oc-ig', 'oc-tt', 'oc-wa', 'oc-fb', 'oc-date', 'oc-note'].forEach(id => { document.getElementById(id).value = ''; });
+    ['oc-name', 'oc-ig', 'oc-tt', 'oc-wa', 'oc-fb', 'oc-date', 'oc-how', 'oc-note'].forEach(id => { document.getElementById(id).value = ''; });
     document.getElementById('oc-post').checked = true; document.getElementById('oc-contact').checked = false;
     loadOrganiserConsents();
   } catch (e) { _ocMsg(e.message, false); }
@@ -3364,9 +3394,17 @@ async function adminSqpFeature(promoId, on) {
 // Floating button + chat sheet, shown once the admin view is visible (#admin-main display:block).
 // POST /api/admin/assistant → { reply, actions:[{type,label}] } (no templates or lead on this page).
 // Model text is only ever set with textContent. The chat lives for this page session only.
+// Intents (attention, weekly_summary) run here, from the quick buttons or a model action. They read the existing
+// admin GET routes; every write is a Confirm tap with the id kept in a closure. Nothing fetched goes to /assistant.
 (function () {
   const PAGE = 'admin';
-  const CHIPS = ['What needs my attention?', "Pull organisers' posts", 'How do I port an organiser?'];
+  const CHIPS = ["Pull organisers' posts", 'How do I port an organiser?'];
+  const QUICK = [
+    { label: 'What needs my attention?', type: 'attention' },
+    { label: 'Weekly summary', type: 'weekly_summary' },
+  ];
+  const INTENTS = ['attention', 'weekly_summary'];
+  const SAFE_ID = /^[A-Za-z0-9_.:-]{1,120}$/;   // events.id rule (db/safe_ids_and_urls.sql); UUIDs pass too
   const COST = {
     instagram_scan: 'This uses about $1 of the Apify credit ($5 a month).',
     organiser_pull: 'This uses about $0.03 per organiser of the Apify credit.',
@@ -3391,6 +3429,16 @@ async function adminSqpFeature(promoId, on) {
         method: 'POST', signal: timeout(60000), body: JSON.stringify(body),
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
       });
+      j = await safeJson(r);
+    } catch (e) { err = e; }
+    return { r, j, err };
+  }
+  async function api(method, path, body) {
+    let r = null, j = {}, err = null;
+    try {
+      const opt = { method, signal: timeout(60000), headers: { 'Authorization': 'Bearer ' + adminToken } };
+      if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers['Content-Type'] = 'application/json'; }
+      r = await fetch('/api' + path, opt);
       j = await safeJson(r);
     } catch (e) { err = e; }
     return { r, j, err };
@@ -3434,7 +3482,22 @@ async function adminSqpFeature(promoId, on) {
       send.type = 'submit';
       form.append(inp, send);
       form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); });
-      sheet.append(hdr, list, form);
+      const quick = el('div', 'as-quick');
+      quick.setAttribute('role', 'group');
+      quick.setAttribute('aria-label', 'Quick actions');
+      QUICK.forEach(c => {
+        const b = btn('as-chip', c.label);
+        b.addEventListener('click', async () => {
+          if (b.disabled) return;
+          b.disabled = true;
+          const empty = list.querySelector('.as-empty');
+          if (empty) empty.remove();
+          line('me', c.label);
+          try { await runIntent(c.type); } finally { b.disabled = false; }
+        });
+        quick.appendChild(b);
+      });
+      sheet.append(hdr, list, quick, form);
       document.body.append(fab, scrim, sheet);
       renderEmpty();
     }
@@ -3517,6 +3580,17 @@ async function adminSqpFeature(promoId, on) {
 
   function actionRow(a) {
     const type = a && a.type;
+    if (INTENTS.includes(type)) {
+      const wrap = el('div', 'as-act');
+      const b = btn('as-act-btn', String(a.label || type));
+      b.addEventListener('click', async () => {
+        if (b.disabled) return;
+        b.disabled = true;
+        try { await runIntent(type); } finally { b.disabled = false; }
+      });
+      wrap.appendChild(b);
+      return wrap;
+    }
     if (!COST[type]) return null;
     const wrap = el('div', 'as-act');
     const b = btn('as-act-btn', String(a.label || type));
@@ -3545,6 +3619,273 @@ async function adminSqpFeature(promoId, on) {
     if (!res.r || !res.r.ok) { line('muted', failText(res, 'the server')); b.disabled = false; return; }
     if (res.j.ok) { line('ai', res.j.message || 'Started.'); b.textContent = '✓ ' + b.textContent; }
     else { line('muted', res.j.message || 'Not set up yet.'); b.disabled = false; }
+  }
+
+  // ── Intents: data from the admin GET routes, ids kept in closures, text only via textContent ──
+  async function runIntent(type) {
+    const build = type === 'attention' ? attentionCard : type === 'weekly_summary' ? summaryCard : null;
+    if (!build) return;
+    const turn = el('div', 'as-turn');
+    list.appendChild(turn);
+    const shown = build(turn);
+    list.scrollTop = Math.max(0, turn.offsetTop - 8);
+    await shown;
+  }
+  async function getJson(path) {
+    const res = await api('GET', path);
+    if (!res.r || !res.r.ok) throw new Error(failText(res, 'the server'));
+    return res.j || {};
+  }
+  async function patch(path, body) {
+    const res = await api('PATCH', path, body);
+    return res.r && res.r.ok ? '' : failText(res, 'the server');
+  }
+  // Ids go into the URL as they are (the page's own buttons do the same), so only plain ones get a button.
+  const okId = v => (typeof v === 'string' || typeof v === 'number') && SAFE_ID.test(String(v)) && !/^\.+$/.test(String(v));
+  const arr = v => Array.isArray(v) ? v : [];
+  // One of the page's own refreshers; a missing or failing one never breaks the chat.
+  function refresh(name) {
+    try {
+      const f = window[name];
+      if (typeof f === 'function') { const p = f(); if (p && typeof p.then === 'function') p.then(null, () => {}); }
+    } catch (e) {}
+  }
+  // Opens an admin tab (with its Pending filter, if it has one). Phones: close the sheet so the tab is visible.
+  function openTab(tab, filterId) {
+    try {
+      if (filterId) { const f = document.getElementById(filterId); if (f) f.value = 'pending'; }
+      const b = Array.from(document.querySelectorAll('.tab-btn')).find(x => (x.getAttribute('onclick') || '').indexOf("switchTab('" + tab + "'") !== -1);
+      switchTab(tab, b || null);
+      if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+    } catch (e) {}
+    if (!matchMedia('(min-width:760px)').matches) close();
+  }
+  // Inline Confirm in a row. go() writes and returns '' (done) or the error to show. While it runs every button
+  // in the row is disabled, so a second tap does nothing.
+  function confirmIn(row, trigger, text, okLabel, errEl, go) {
+    if (trigger.disabled) return;
+    trigger.disabled = true;
+    errEl.textContent = '';
+    const box = el('div', 'as-confirm');
+    box.appendChild(el('p', 'as-cost', text));
+    const r = el('div', 'as-confirm-row');
+    const ok = btn('as-act-btn as-go', okLabel);
+    const no = btn('as-cancel', 'Cancel');
+    r.append(ok, no);
+    box.appendChild(r);
+    row.appendChild(box);
+    no.addEventListener('click', () => { box.remove(); trigger.disabled = false; trigger.focus(); });
+    ok.addEventListener('click', async () => {
+      if (ok.disabled) return;
+      const all = Array.from(row.querySelectorAll('button'));
+      all.forEach(x => { x.disabled = true; });
+      ok.textContent = 'Working…';
+      const err = await go();
+      if (!err) return;
+      box.remove();
+      all.forEach(x => { x.disabled = false; });
+      errEl.textContent = err;
+    });
+    ok.focus();
+  }
+  const hoursSince = t => { const ms = Date.now() - Date.parse(t); return isFinite(ms) ? Math.max(0, Math.floor(ms / 3600000)) : null; };
+  const saDay = t => { const d = new Date(t); return t && !isNaN(d) ? d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', timeZone: 'Africa/Johannesburg' }) : ''; };
+  const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+  // "What needs my attention?": removal requests (48 h promise), pending events, new organiser posts, location requests.
+  async function attentionCard(turn) {
+    const card = el('div', 'as-card');
+    card.appendChild(el('div', 'as-sec', 'What needs your attention'));
+    const loading = el('div', 'as-note', 'Loading…');
+    card.appendChild(loading);
+    turn.appendChild(card);
+    const [claims, events, posts, locs] = await Promise.allSettled([
+      getJson('/admin/claims?filter=pending'),
+      getJson('/admin/events?filter=pending'),
+      getJson('/admin/organiser-posts?status=new'),
+      getJson('/admin/location-requests?status=pending'),
+    ]);
+    loading.remove();
+    let waiting = 0, failed = 0;
+    const allDone = () => { if (!waiting && !failed) card.appendChild(el('div', 'as-note', 'Nothing waiting. 🎉')); };
+    const failNote = (what, s) => { failed++; card.appendChild(el('div', 'as-err', "Couldn't load " + what + '. ' + ((s.reason && s.reason.message) || ''))); };
+    // One group per list; its title keeps the count up to date as rows are handled.
+    function group(title, items, fill) {
+      if (!items.length) return;
+      const g = el('div', 'as-group');
+      const h = el('div', 'as-sec');
+      let n = items.length;
+      const setH = () => { h.textContent = title + ' (' + n + ')'; };
+      setH();
+      g.appendChild(h);
+      waiting += n;
+      items.forEach(x => {
+        const row = el('div', 'as-item');
+        const errEl = el('div', 'as-err');
+        fill(row, x, errEl, () => { row.remove(); n--; waiting--; if (n) setH(); else g.remove(); allDone(); });
+        row.appendChild(errEl);
+        g.appendChild(row);
+      });
+      card.appendChild(g);
+    }
+    function info(row, name, metaText) {
+      const i = el('div', 'as-item-info');
+      i.appendChild(el('div', 'as-item-name', name));
+      const m = el('div', 'as-item-meta', metaText);
+      i.appendChild(m);
+      row.appendChild(i);
+      return i;
+    }
+
+    // a. Listing removal requests, oldest first. Business name and age only (never the claimant's details).
+    if (claims.status === 'fulfilled') {
+      const rem = arr(claims.value.claims).filter(c => c && /^REMOVAL REQUEST:/.test(c.reason || ''))
+        .sort((x, y) => (Date.parse(x.created_at) || 0) - (Date.parse(y.created_at) || 0));
+      group('Listing removal requests', rem, (row, c, errEl, done) => {
+        const name = String(c.business_name || 'Unnamed listing');
+        const h = hoursSince(c.created_at);
+        const i = info(row, name, h == null ? 'Asked: time unknown' : 'Asked ' + h + ' h ago (promise: within 48 h)');
+        const m = i.lastChild;
+        if (h != null && h >= 48) m.appendChild(el('span', 'as-due late', 'OVERDUE'));
+        else if (h != null && h >= 36) m.appendChild(el('span', 'as-due soon', 'due soon'));
+        const bx = el('div', 'as-btns');
+        if (c.business_id && okId(c.id)) {
+          const b = btn('as-act-btn', 'Take listing down');
+          b.addEventListener('click', () => confirmIn(row, b, 'Take “' + name + '” down? It disappears from the app.', 'Confirm: take it down', errEl, async () => {
+            const err = await patch('/admin/claims/' + c.id, { status: 'approved' });
+            if (err) return err;
+            done();
+            line('ai', 'Done (“' + name + '”). Check the Businesses tab if the listing has an owner.');
+            refresh('loadAdminClaims');
+            return '';
+          }));
+          bx.appendChild(b);
+        } else {
+          const b = btn('as-cancel', 'Open in Businesses tab');
+          b.addEventListener('click', () => openTab('businesses'));
+          bx.appendChild(b);
+        }
+        row.appendChild(bx);
+      });
+    } else failNote('removal requests', claims);
+
+    // b. Pending events. Approve only for new_event / no reason recorded; a location reason needs the pin checked
+    //    in the Events tab. No Reject here: it deletes the event.
+    if (events.status === 'fulfilled') {
+      const R = typeof PENDING_REASONS === 'object' && PENDING_REASONS ? PENDING_REASONS : {};
+      group('Events waiting for approval', arr(events.value.events).filter(Boolean), (row, ev, errEl, done) => {
+        const name = String(ev.name || 'Untitled event');
+        const d = ev.date_local ? new Date(ev.date_local) : null;
+        const when = d && !isNaN(d) ? d.toLocaleDateString('en-ZA') : 'no date';
+        const i = info(row, name, [ev.venue_city || 'no town', when, 'by ' + (ev.organiser_name || 'unknown organiser')].join(' · '));
+        const why = ev.pending_reason;
+        const known = typeof why === 'string' && Object.prototype.hasOwnProperty.call(R, why);
+        i.appendChild(el('div', 'as-reason', "Why it's waiting: " + (known ? R[why] : 'Not recorded (pending before 11 Dec 2026, or rejected)')));
+        const bx = el('div', 'as-btns');
+        if ((!why || why === 'new_event') && okId(ev.id)) {
+          const b = btn('as-act-btn', 'Approve');
+          b.addEventListener('click', () => confirmIn(row, b, 'Approve “' + name + '”? It goes live on Pulsefy and the organiser is told.', 'Confirm: approve', errEl, async () => {
+            const err = await patch('/admin/events/' + ev.id, { approved: true });
+            if (err) return err;
+            done();
+            line('ai', 'Approved “' + name + '”.');
+            refresh('loadPendingEventsCount');
+            if (typeof currentTab !== 'undefined' && currentTab === 'events') refresh('loadPendingEvents');
+            return '';
+          }));
+          bx.appendChild(b);
+        } else {
+          const b = btn('as-cancel', 'Review in Events');
+          b.addEventListener('click', () => openTab('events', 'evt-filter'));
+          bx.appendChild(b);
+        }
+        row.appendChild(bx);
+      });
+    } else failNote('pending events', events);
+
+    // c. New organiser posts.
+    if (posts.status === 'fulfilled') {
+      group('New organiser posts', arr(posts.value.posts).filter(Boolean), (row, p, errEl, done) => {
+        const org = String(p.organiser_name || 'Organiser');
+        const top = el('div', 'as-item-top');
+        if (typeof p.image_url === 'string' && /^https:\/\//.test(p.image_url)) {
+          const img = document.createElement('img');
+          img.className = 'as-thumb'; img.alt = ''; img.loading = 'lazy';
+          img.src = p.image_url;
+          top.appendChild(img);
+        }
+        row.appendChild(top);
+        const i = info(top, org, saDay(p.posted_at) || 'date unknown');
+        if (p.caption) i.appendChild(el('div', 'as-item-meta as-clip', clip(p.caption, 200)));
+        const bx = el('div', 'as-btns');
+        if (okId(p.id)) {
+          const draft = btn('as-act-btn', 'Draft with Lumi');
+          draft.addEventListener('click', () => { window.open('/organizer?inbox=' + encodeURIComponent(p.id), '_blank', 'noopener'); });
+          const dis = btn('as-cancel', 'Dismiss');
+          dis.addEventListener('click', () => confirmIn(row, dis, 'Dismiss this post from “' + org + '”? It leaves the list.', 'Confirm: dismiss', errEl, async () => {
+            const err = await patch('/admin/organiser-posts/' + p.id, { status: 'dismissed' });
+            if (err) return err;
+            done();
+            refresh('loadOrganiserPosts');
+            return '';
+          }));
+          bx.append(draft, dis);
+        }
+        row.appendChild(bx);
+      });
+    } else failNote('organiser posts', posts);
+
+    // d. Location requests: count only. Approving moves a pin, so it's done in the tab with the map link.
+    if (locs.status === 'fulfilled') {
+      const n = arr(locs.value.requests).length;
+      if (n) {
+        waiting++;
+        const g = el('div', 'as-group');
+        g.appendChild(el('div', 'as-sec', 'Location requests (' + (n >= 100 ? '100+' : n) + ')'));
+        const row = el('div', 'as-item');
+        row.appendChild(el('div', 'as-item-meta', 'Check each pin on the map in the Locations tab before approving.'));
+        const bx = el('div', 'as-btns');
+        const b = btn('as-cancel', 'Review');
+        b.addEventListener('click', () => openTab('locations', 'loc-filter'));
+        bx.appendChild(b);
+        row.appendChild(bx);
+        g.appendChild(row);
+        card.appendChild(g);
+      }
+    } else failNote('location requests', locs);
+
+    allDone();
+  }
+
+  // "Weekly summary": GET /admin/weekly-summary (last 7 SA days incl. today). "–" = that number couldn't be read.
+  async function summaryCard(turn) {
+    const card = el('div', 'as-card');
+    card.appendChild(el('div', 'as-sec', 'Last 7 days'));
+    const note = el('div', 'as-note', 'Loading…');
+    card.appendChild(note);
+    turn.appendChild(card);
+    const res = await api('GET', '/admin/weekly-summary');
+    if (!res.r || !res.r.ok) { note.textContent = "Couldn't load the summary. " + failText(res, 'the server'); return; }
+    const s = res.j || {}, v = s.visitors || {};
+    note.textContent = s.since && saDay(s.since) ? 'Since ' + saDay(s.since) + ', including today (SA time).' : 'Including today (SA time).';
+    const n = x => typeof x === 'number' && isFinite(x) ? x.toLocaleString('en-ZA') : '–';
+    [
+      ['Visitors today', v.today_visitors, true],
+      ['Page views today', v.today_views, true],
+      ['Visitors this week', v.week_visitors, true],
+      ['Page views this week', v.week_views, true],
+      ['Get tickets taps', v.ticket_taps],
+      ['Sign-ups', s.signups],
+      ['New leads', s.leads_new],
+      ['Leads converted', s.leads_converted],
+      ['New events', s.events_new],
+    ].forEach(([label, val, bots]) => {
+      const r = el('div', 'as-stat');
+      const l = el('span', null, label + ': ');
+      if (bots) l.appendChild(el('small', null, '(includes likely robots)'));
+      r.append(l, el('b', null, n(val)));
+      card.appendChild(r);
+    });
   }
 
   // Show the button only once signed in as admin: showAdminUI() sets #admin-main to display:block.
