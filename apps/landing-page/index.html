@@ -3533,7 +3533,8 @@ async function openEv(evId) {
             <span>${fn(lc)} likes · ${vibe}% vibe</span>
           </div>
         </div>
-        ${ev.description ? `<div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:18px"><div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);margin-bottom:8px">About</div><div style="font-size:.82rem;line-height:1.65;color:var(--mu2)">${x(ev.description)}</div>${_evContactRow(ev)}</div>` : ''}
+        ${ev.description ? `<div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:18px"><div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);margin-bottom:8px">About</div><div style="font-size:.82rem;line-height:1.65;color:var(--mu2)">${x(ev.description)}</div>${_evContactRow(ev)}</div>`
+          : _evContactRow(ev) ? `<div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:10px 14px;margin-bottom:18px">${_evContactRow(ev, true)}</div>` : ''}
         ${tkHTML}
         <div id="similar-ev-sec-${x(ev.id)}" style="margin-bottom:20px">
           <div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--mu);margin-bottom:8px">✨ Similar events</div>
@@ -7312,12 +7313,15 @@ function _evContacts(desc) {
   if (out.whatsapp && !/^27\d{9}$/.test(out.whatsapp)) delete out.whatsapp;
   return out;
 }
-function _evContactRow(ev) {
+function _evContactRow(ev, bare) {   // bare: no divider above (the row has a box of its own)
+  // The organiser's own contact fields first, then whatever the description has, per platform
   const c = _evContacts(ev && ev.description);
+  [['whatsapp', 'organiser_whatsapp'], ['instagram', 'organiser_instagram'], ['tiktok', 'organiser_tiktok'], ['facebook', 'organiser_facebook']]
+    .forEach(([k, f]) => { if (ev && ev[f]) c[k] = ev[f]; });
   const on = _SL_META.filter(s => c[s.key]);
   if (!on.length) return '';
   const waText = encodeURIComponent(`Hi, I saw ${ev.name || 'your event'} on Pulsefy and have a question.`);
-  return `<div style="display:flex;align-items:center;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">` +
+  return `<div style="display:flex;align-items:center;gap:6px;${bare ? '' : 'margin-top:12px;padding-top:10px;border-top:1px solid var(--border)'}">` +
     `<span style="font-size:.7rem;color:var(--mu);margin-right:auto">Questions? Ask the organiser</span>` +
     on.map(s => `<a href="${x(s.key === 'whatsapp' ? `https://wa.me/${c.whatsapp}?text=${waText}` : _EC_BASE[s.key] + c[s.key])}" target="_blank" rel="noopener" ` +
       `aria-label="${s.label}" title="${s.label}" onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;` +
