@@ -305,6 +305,18 @@ select.inp option{background:#1C1140}
         <button type="button" class="btn-sec" id="lumi-cap-btn" style="padding:8px 14px;font-size:.78rem;min-height:44px;margin-bottom:4px" onclick="lumiCaption()">✨ Write it nicely with Lumi</button>
         <div id="lumi-cap-status" role="status" style="font-size:.72rem;color:var(--mu2);margin-bottom:10px;min-height:14px;line-height:1.5"></div>
         <input class="inp" id="ev-url" type="url" inputmode="url" maxlength="300" placeholder="Ticket link (optional), e.g. your Quicket page"/>
+        <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Contact for fans (optional)</div>
+        <div id="ev-org-wrap" style="display:none">
+          <input class="inp" id="ev-org-name" maxlength="80" placeholder="Organiser name shown on the event"/>
+          <div style="font-size:.7rem;color:var(--mu2);margin:-4px 0 10px;line-height:1.5">Posting for an organiser? Use their name, and only add their contact details with their OK.</div>
+        </div>
+        <input class="inp" id="ev-wa" type="tel" inputmode="tel" maxlength="20" placeholder="WhatsApp number, e.g. 082 123 4567"/>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <input class="inp" id="ev-ig" maxlength="100" autocapitalize="off" placeholder="Instagram @name"/>
+          <input class="inp" id="ev-tt" maxlength="100" autocapitalize="off" placeholder="TikTok @name"/>
+        </div>
+        <input class="inp" id="ev-fb" maxlength="100" autocapitalize="off" placeholder="Facebook page name"/>
+        <div style="font-size:.7rem;color:var(--mu2);margin:-4px 0 12px;line-height:1.5">Shows small WhatsApp/Instagram icons on your event so fans can ask you questions.</div>
         <div style="margin-bottom:8px">
           <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Banner Image (optional)</div>
           <div id="ev-img-preview" style="display:none;border-radius:10px;overflow:hidden;height:90px;background:#111;margin-bottom:8px"><img id="ev-img-thumb" alt="Event image preview" style="width:100%;height:100%;object-fit:cover"/></div>
@@ -878,6 +890,13 @@ select.inp option{background:#1C1140}
         <option value="other">Other</option>
       </select>
       <textarea class="inp" id="edit-ev-desc" placeholder="Description (optional)" maxlength="500" style="min-height:80px;resize:none"></textarea>
+      <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Contact for fans (optional)</div>
+      <input class="inp" id="edit-ev-wa" type="tel" inputmode="tel" maxlength="20" placeholder="WhatsApp number, e.g. 082 123 4567"/>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="inp" id="edit-ev-ig" maxlength="100" autocapitalize="off" placeholder="Instagram @name"/>
+        <input class="inp" id="edit-ev-tt" maxlength="100" autocapitalize="off" placeholder="TikTok @name"/>
+      </div>
+      <input class="inp" id="edit-ev-fb" maxlength="100" autocapitalize="off" placeholder="Facebook page name"/>
       <div style="margin-bottom:10px">
         <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Tickets</div>
         <div id="edit-ev-tiers"></div>
@@ -1853,6 +1872,7 @@ async function init() {
     return;
   }
   pickUpShare();
+  if (currentProfile.role === 'admin') document.getElementById('ev-org-wrap').style.display = '';
 
   document.getElementById('org-name').textContent = currentProfile.display_name || currentUser.email?.split('@')[0] || 'Organizer';
   document.getElementById('org-handle').textContent = '@' + (currentProfile.username || 'organizer') + ' · Event Organizer';
@@ -2184,6 +2204,9 @@ function fillEventForm(d, missing, file) {
   if (Array.isArray(d.lineup) && d.lineup.length) document.getElementById('ev-lineup').value = d.lineup.join(', ');
   set('ev-desc', d.description);
   set('ev-url', d.external_url);
+  if (/^27\d{9}$/.test(d.organiser_whatsapp || '')) set('ev-wa', d.organiser_whatsapp.replace(/^27(\d{2})(\d{3})(\d{4})$/, '0$1 $2 $3'));
+  if (d.organiser_instagram) set('ev-ig', '@' + d.organiser_instagram);
+  if (d.organiser_tiktok) set('ev-tt', '@' + d.organiser_tiktok);
   if (file) {
     try {
       const dt = new DataTransfer(); dt.items.add(file);
@@ -2198,7 +2221,8 @@ function fillEventForm(d, missing, file) {
     const clear = () => el.classList.remove('lumi-miss');
     el.addEventListener('input', clear, { once: true }); el.addEventListener('change', clear, { once: true });
   });
-  const seen = [d.contact_phone && 'phone ' + d.contact_phone, d.instagram && 'Instagram ' + d.instagram].filter(Boolean);
+  // Only what didn't fit the contact fields (e.g. a landline) is left here
+  const seen = [d.contact_phone && !d.organiser_whatsapp && 'phone ' + d.contact_phone, d.instagram && !d.organiser_instagram && 'Instagram ' + d.instagram].filter(Boolean);
   const seenEl = document.getElementById('lumi-seen');
   seenEl.textContent = seen.length ? 'Seen on the poster (not saved): ' + seen.join(' · ') : '';
   seenEl.style.display = seen.length ? 'block' : 'none';
@@ -2322,6 +2346,11 @@ async function submitEvent() {
         description: desc || null,
         lineup: document.getElementById('ev-lineup').value.split(/[,\n]/).map(s => s.trim()).filter(Boolean).slice(0, 20),
         external_url: document.getElementById('ev-url').value.trim() || null,
+        organiser_whatsapp: document.getElementById('ev-wa').value.trim() || null,
+        organiser_instagram: document.getElementById('ev-ig').value.trim() || null,
+        organiser_tiktok: document.getElementById('ev-tt').value.trim() || null,
+        organiser_facebook: document.getElementById('ev-fb').value.trim() || null,
+        organiser_name: currentProfile.role === 'admin' ? (document.getElementById('ev-org-name').value.trim() || null) : undefined,
         venue_lat: evLat,
         venue_lon: evLon,
         location_confidence: locConfidence,
@@ -2390,7 +2419,7 @@ async function submitEvent() {
     document.getElementById('ev-img-file').value = '';
     document.getElementById('ev-img-preview').style.display = 'none';
     document.getElementById('ev-img-name').textContent = 'No file chosen';
-    ['ev-addr', 'ev-lineup', 'ev-url'].forEach(id => { document.getElementById(id).value = ''; });
+    ['ev-addr', 'ev-lineup', 'ev-url', 'ev-wa', 'ev-ig', 'ev-tt', 'ev-fb', 'ev-org-name'].forEach(id => { document.getElementById(id).value = ''; });
     resetLumiBox();
     const mapChk = document.getElementById('ev-show-on-map'); if (mapChk) mapChk.checked = false;
     // Reset tiers to single default row
@@ -2414,7 +2443,7 @@ async function loadMyEvents(filter = 'upcoming') {
   const el = document.getElementById('my-events-list');
   if (!el || !currentUser) return;
   try {
-    const { data: evs } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min').eq('organiser_id', currentUser.id).order('created_at', { ascending: false }).limit(50);
+    const { data: evs } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook').eq('organiser_id', currentUser.id).order('created_at', { ascending: false }).limit(50);
     const today = new Date().toISOString().split('T')[0];
     const filtered = !evs ? [] : evs.filter(e => {
       if (filter === 'upcoming') return (e.date_local || '') >= today;
@@ -2519,7 +2548,7 @@ function removeEditPostPhoto() { _editPostFiles = []; _renderEditPostPhotos([]);
 async function editPostEvent() {
   const id = _postDataMap[_editPostId]?.event_id; if (!id) return;
   if (!_evMap[id]) {
-    const { data } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min').eq('id', id).eq('organiser_id', currentUser.id).maybeSingle();
+    const { data } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook').eq('id', id).eq('organiser_id', currentUser.id).maybeSingle();
     if (!data) { toast("That event isn't one of yours", 'err'); return; }
     _evMap[id] = data;
   }
@@ -2585,6 +2614,10 @@ function openEditEventSheet(evId) {
   document.getElementById('edit-ev-city').value  = e.venue_city || '';
   document.getElementById('edit-ev-genre').value = e.genre || '';
   document.getElementById('edit-ev-desc').value  = e.description || '';
+  document.getElementById('edit-ev-wa').value = /^27\d{9}$/.test(e.organiser_whatsapp || '') ? e.organiser_whatsapp.replace(/^27(\d{2})(\d{3})(\d{4})$/, '0$1 $2 $3') : (e.organiser_whatsapp || '');
+  document.getElementById('edit-ev-ig').value = e.organiser_instagram ? '@' + e.organiser_instagram.replace(/^@/, '') : '';
+  document.getElementById('edit-ev-tt').value = e.organiser_tiktok ? '@' + e.organiser_tiktok.replace(/^@/, '') : '';
+  document.getElementById('edit-ev-fb').value = e.organiser_facebook || '';
   document.getElementById('edit-ev-lat').value  = e.venue_lat  || '';
   document.getElementById('edit-ev-lon').value  = e.venue_lon  || '';
   const locEl = document.getElementById('edit-ev-loc-current');
@@ -2660,7 +2693,11 @@ async function saveEventEdit() {
     else { newImgUrl = sb.storage.from('post-images').getPublicUrl(path).data.publicUrl; }
   }
   const sizaToggle = document.getElementById('edit-siza-toggle');
-  const upd = { name, date_local: date, time_local: time||null, venue_name: venue, venue_city: city, genre: genre||null, description: desc||null, siza_enabled: sizaToggle ? sizaToggle.checked : false };
+  const upd = { name, date_local: date, time_local: time||null, venue_name: venue, venue_city: city, genre: genre||null, description: desc||null, siza_enabled: sizaToggle ? sizaToggle.checked : false,
+    organiser_whatsapp: document.getElementById('edit-ev-wa').value.trim() || null,
+    organiser_instagram: document.getElementById('edit-ev-ig').value.trim() || null,
+    organiser_tiktok: document.getElementById('edit-ev-tt').value.trim() || null,
+    organiser_facebook: document.getElementById('edit-ev-fb').value.trim() || null };
   if (newImgUrl) upd.image_url = newImgUrl;
   if (_editTiersLoaded) {
     upd.tiers = [...document.querySelectorAll('#edit-ev-tiers .edit-tier-row')].map(r => {

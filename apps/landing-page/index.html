@@ -7313,7 +7313,10 @@ function _evContacts(desc) {
   return out;
 }
 function _evContactRow(ev) {
+  // The organiser's own contact fields first, then whatever the description has, per platform
   const c = _evContacts(ev && ev.description);
+  [['whatsapp', 'organiser_whatsapp'], ['instagram', 'organiser_instagram'], ['tiktok', 'organiser_tiktok'], ['facebook', 'organiser_facebook']]
+    .forEach(([k, f]) => { if (ev && ev[f]) c[k] = ev[f]; });
   const on = _SL_META.filter(s => c[s.key]);
   if (!on.length) return '';
   const waText = encodeURIComponent(`Hi, I saw ${ev.name || 'your event'} on Pulsefy and have a question.`);

@@ -410,6 +410,19 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
 - Privacy policy lists Groq (Lumi + poster reading). `GET /siza/health` (admin) shows `vision_models`.
 - Admin accounts can use the organiser dashboard (owner's admin account posts events too).
 
+### Organiser contact on events (12 Dec 2026, `db/event_contact_fields.sql`)
+- `events.organiser_whatsapp` (27XXXXXXXXX, SA cellphones 06x/07x/081-085 only), `organiser_instagram` / `organiser_tiktok`
+  (account name), `organiser_facebook` (page name); DB CHECKs guard the formats (clients have table-level grants).
+- `cleanContacts` (api/events/index.js) on POST /events and PATCH /events/:id: 0XX… → 27…, strips '@', takes the name out of
+  a profile link, rejects path words (reel, events, share, profile.php…) with a 400; '' clears. Only keys sent are changed.
+- Admins may send `organiser_name` (POST and PATCH) so the event shows the organiser's name, not the admin's.
+- Lumi drafts fill them (`organiser_whatsapp` from the poster's phone if it's an SA mobile, `organiser_instagram`,
+  `organiser_tiktok`). Organiser form + Edit sheet have a "Contact for fans" group; admins also get "Organiser name".
+- Home `_evContactRow` (event About box, RSVP ticket card) uses these fields first, then per platform what
+  `_evContacts` finds in the description. `/user/bookings` embeds them.
+- Porting an organiser: the owner (admin) uses ✨ Post with Lumi on their poster, sets the organiser name, publishes,
+  only with the organiser's OK to show their contact details.
+
 ### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`
 The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, saved as organiser-placed (90).
 - `lib/shared.js` `townPoint(city, province)`: Nominatim settlements only (`class=place`, town/village/suburb… types,
