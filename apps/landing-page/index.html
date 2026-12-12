@@ -3330,15 +3330,26 @@ async function loadTrendingRail() {
   try {
     const today = _sastDate(0);
     let events = (await Api.get(`/events?from_date=${today}&limit=20&_t=${Date.now()}`)).events || [];
-    // Under 5 events the rail and ticker would only repeat the feed's first cards
-    if (events.length < 5) { wrap.style.display = 'none'; _fillTicker([]); return; }
+    // Under 5 events the rail would only repeat the feed's first cards; the ticker tops up with Quicket's next events
+    if (events.length < 5) { wrap.style.display = 'none'; _fillTicker(events); _tickerWithQuicket(events); return; }
     _fillTicker(events);
     const lbl = document.getElementById('trending-rail-lbl');
     if (lbl) lbl.lastChild.textContent = (userLat != null && userLon != null) ? 'Trending near you' : 'Trending';
     events = _proximityRank(events).slice(0, 8);
     row.innerHTML = events.map(buildTrendingCard).join('');
     wrap.style.display = '';
-  } catch (e) { wrap.style.display = 'none'; _fillTicker([]); console.warn('[TrendingRail]', e.message); }
+  } catch (e) { wrap.style.display = 'none'; _fillTicker([]); _tickerWithQuicket([]); console.warn('[TrendingRail]', e.message); }
+}
+
+// Pulsefy's own events first, then Quicket's next ones (same proxy and area as the feed), max 10 in the ticker
+function _tickerWithQuicket(dbEvs) {
+  const qp = new URLSearchParams({ city: feedCity || 'all', province: (feedCity && feedCity !== 'all') ? 'all' : (feedProvince || 'all'), limit: '20' });
+  fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + qp, { signal: _timeoutSignal(8000) })
+    .then(r => r.ok ? r.json() : {}).then(d => {
+      const seen = new Set();
+      const evs = [...dbEvs, ...(d.events || [])].filter(e => { const fp = _evFp(e); if (seen.has(fp)) return false; seen.add(fp); return true; });
+      if (evs.length > dbEvs.length) _fillTicker(evs);
+    }, () => {});
 }
 
 /* ══ TICKER — real upcoming events (same fetch as the Trending rail); collapses when empty ══ */
