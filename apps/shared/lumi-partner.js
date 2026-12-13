@@ -80,8 +80,8 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
 .lp-av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#FF5C00,#FF2D78);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .lp-title{font-family:'Syne',sans-serif;font-weight:700;font-size:.92rem}
 .lp-sub{font-size:.72rem;color:var(--mu,#8575AE)}
-.lp-new{background:none;border:1px solid var(--border,rgba(168,108,255,.16));color:var(--mu2,#B09CC8);font-size:.7rem;border-radius:14px;cursor:pointer;padding:5px 11px;font-family:'Syne',sans-serif;font-weight:700}
-.lp-x{background:none;border:none;color:var(--mu2,#B09CC8);font-size:1.3rem;cursor:pointer;padding:4px 6px;line-height:1}
+.lp-new{min-height:44px;background:none;border:1px solid var(--border,rgba(168,108,255,.16));color:var(--mu2,#B09CC8);font-size:.7rem;border-radius:14px;cursor:pointer;padding:5px 11px;font-family:'Syne',sans-serif;font-weight:700}
+.lp-x{min-width:44px;min-height:44px;background:none;border:none;color:var(--mu2,#B09CC8);font-size:1.3rem;cursor:pointer;padding:4px 6px;line-height:1}
 .lp-msgs{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
 .lp-row{display:flex}
 .lp-row.in{justify-content:flex-end}
@@ -95,7 +95,7 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
 .lp-typing i:nth-child(2){animation-delay:.15s}.lp-typing i:nth-child(3){animation-delay:.3s}
 @keyframes lpdot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 .lp-chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 10px}
-.lp-chip{background:rgba(255,92,0,.08);border:1px solid rgba(255,92,0,.25);color:var(--tx,#F4EDFF);font-size:.76rem;border-radius:50px;padding:7px 12px;cursor:pointer;font-family:'DM Sans',sans-serif}
+.lp-chip{min-height:44px;background:rgba(255,92,0,.08);border:1px solid rgba(255,92,0,.25);color:var(--tx,#F4EDFF);font-size:.76rem;border-radius:50px;padding:7px 12px;cursor:pointer;font-family:'DM Sans',sans-serif}
 .lp-inrow{padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border,rgba(168,108,255,.16));display:flex;gap:8px;flex-shrink:0}
 .lp-in{flex:1;min-width:0;padding:11px 14px;border-radius:24px;border:1px solid var(--border,rgba(168,108,255,.16));background:var(--surf,#241652);color:var(--tx,#F4EDFF);font-size:16px;outline:none;font-family:'DM Sans',sans-serif}
 .lp-in:focus{border-color:var(--or,#FF6B00)}
