@@ -409,6 +409,15 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   address); stash ignored after 1 h, deleted on use and for non-organisers. iPhone: no share target for web apps.
 - Privacy policy lists Groq (Lumi + poster reading). `GET /siza/health` (admin) shows `vision_models`.
 - Admin accounts can use the organiser dashboard (owner's admin account posts events too).
+- **From the dashboard Lumi chat (13 Dec 2026):** `apps/shared/lumi-partner.js` takes an opt-in `onAttach` (organiser
+  only; /business never passes it, so it has no 📎 or post buttons). 📎 picks a JPG/PNG/WebP poster (+ optional note),
+  "✨ Post an event with Lumi" chip / post-intent buttons open the card, a Quicket event link offers "Draft my event from
+  this link". `lumiFromChat` (organizer/index.html) loads the Lumi box and calls the same `lumiDraft()`; it starts at
+  once (in-page tap, unlike Share to Pulsefy), never publishes, and its `{ ok, message }` (30/day cap, rate limit) is
+  shown in the chat. The stored chat keeps text only ("📎 poster.jpg"), never the poster. Organiser prompt
+  (`PARTNER_GUIDE.organizer`) has no Premium/plan story and partner-chat no longer sends the plan or Rand revenue
+  (the model told an admin "you're on a premium plan"). Admins' events go live like trial/premium
+  (`POST /events`, still subject to `location_review`, which never applies to admins).
 
 ### Organiser contact on events (12 Dec 2026, `db/event_contact_fields.sql`)
 - `events.organiser_whatsapp` (27XXXXXXXXX, SA cellphones 06x/07x/081-085 only), `organiser_instagram` / `organiser_tiktok`
