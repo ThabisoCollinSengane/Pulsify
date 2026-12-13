@@ -1831,10 +1831,11 @@ function fmtDate(ts) {
     instagram_scan: 'This uses about $1 of the Apify credit ($5 a month).',
     organiser_pull: 'This uses about $0.03 per organiser of the Apify credit.',
   };
-  // Asking to run/find new leads or a scan (not "who are the new leads?").
-  const SCAN_ASK = /\b(run|start|do|get|load|fetch|pull|find|search|bring)\b[^?]{0,25}\b(new|more|fresh|latest)\s+(instagram\s+|tiktok\s+)?leads?\b|\b(run|start|do)\b[^?]{0,15}\b(scan|scrape)\b|\b(scan|scrape)\b[^?]{0,15}\b(instagram|leads?)\b/i;
-  // Not who Pulsefy is for (shops, churches, salons, property): never in "Contact these first".
-  const TOP_NOT_FIT = /homeware|boutique|fashion|clothing|apparel|\bchurch\b|ministr(y|ies)|christian (cent|fellowship)|\bsalon\b|beauty|\bnails\b|real ?estate|property/i;
+  // A request (not a question) to run/find new leads or a scan: "Run new leads", "Find more leads", "Start the scan".
+  const SCAN_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+)?((run|start|get|load|fetch|pull|find)\b[^?]{0,25}\b(new|more|fresh)\s+(instagram\s+|tiktok\s+)?leads?\b|(run|start)\b[^?]{0,15}\b(scan|scrape)\b|scan\s+(instagram|for (new\s+)?leads)\b)/i;
+  // Not who Pulsefy is for (shops, salons, churches, property): never in "Contact these first".
+  // Keep in step with NOT_FIT in scripts/scrape-durban-social.js.
+  const TOP_NOT_FIT = /homeware|clothing|apparel|christian (cent|fellowship)|\bsalon\b|\bnails\b|real ?estate|property/i;
   const hist = [];
   let mounted = false, busy = false, fab, sheet, list, inp, send;
 
@@ -2172,7 +2173,7 @@ function fmtDate(ts) {
     else if (type === 'whatsapp') build = turn => waCard(turn, typeof p.template_key === 'string' ? p.template_key : '');
     else if (type === 'add_consent') build = consentForm;
     else if (type === 'instagram_scan') build = turn => {
-      say(turn, 'The Instagram scan looks for new Durban organisers, venues, events and food places. It takes about 10–15 minutes; the new leads then show in the list.');
+      say(turn, 'The Instagram scan looks for new Durban organisers, venues, events and food places. It takes a few minutes; the new leads then show in the list.');
       const row = actionRow({ type, label: 'Run the Instagram lead scan' });
       turn.appendChild(row);
       row.querySelector('button').click();   // shows the cost + Confirm; nothing runs until Confirm
