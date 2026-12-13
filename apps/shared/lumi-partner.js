@@ -1,11 +1,14 @@
 /* Lumi for partners — the dashboard assistant for organizers and businesses.
  * Shared by /organizer and /business. Talks to POST /api/siza/partner-chat.
  *
- *   LumiPartner.init({ role: 'organizer' | 'business', getToken: async () => jwt, userId, onAttach })
+ *   LumiPartner.init({ role: 'organizer' | 'business', getToken: async () => jwt, userId, onAttach, onDetails })
  *
- * onAttach (organizer only, opt-in): async ({ file, text, url }) => { ok, message } hands a poster /
- * Quicket link to the dashboard's ✨ Post with Lumi (fills the form, never publishes); onAttach(null)
- * just opens that card. Without it the sheet has no 📎 or post buttons (/business never passes it).
+ * onAttach (organizer only, opt-in): async ({ file, text, url }) => { ok, message, ask, actions } hands a
+ * poster / Quicket link to the dashboard's ✨ Post with Lumi (fills the form, never publishes) while the chat
+ * stays open; onAttach(null) closes the chat and just opens that card. Without it the sheet has no 📎 or post
+ * buttons (/business never passes it). message = Lumi's reply; actions = [{ label, run }] buttons that close
+ * the chat, then run; ask = "details mode": the next typed message goes to onDetails(text) (same reply shape)
+ * instead of the chat model, until a reply without ask, ✕ Cancel, a chip or New chat (never saved).
  * Only text goes into the stored chat (e.g. "📎 poster.jpg"), never the poster itself.
  * The conversation lives in localStorage per user (7 days), so closing the sheet or
  * reloading the dashboard keeps it. Styling follows the landing-page Lumi sheet and
@@ -26,6 +29,7 @@
 
   let cfg = null, msgs = [], busy = false, storeKey = 'lumi_partner';
   let acts = null, pending = null; // post buttons under Lumi's last reply (never saved); poster picked for 📎
+  let waiting = false; // details mode: Lumi asked for missing event details (never saved)
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -76,8 +80,8 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
 .lp-av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#FF5C00,#FF2D78);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .lp-title{font-family:'Syne',sans-serif;font-weight:700;font-size:.92rem}
 .lp-sub{font-size:.72rem;color:var(--mu,#8575AE)}
-.lp-new{background:none;border:1px solid var(--border,rgba(168,108,255,.16));color:var(--mu2,#B09CC8);font-size:.7rem;border-radius:14px;cursor:pointer;padding:5px 11px;font-family:'Syne',sans-serif;font-weight:700}
-.lp-x{background:none;border:none;color:var(--mu2,#B09CC8);font-size:1.3rem;cursor:pointer;padding:4px 6px;line-height:1}
+.lp-new{min-height:44px;background:none;border:1px solid var(--border,rgba(168,108,255,.16));color:var(--mu2,#B09CC8);font-size:.7rem;border-radius:14px;cursor:pointer;padding:5px 11px;font-family:'Syne',sans-serif;font-weight:700}
+.lp-x{min-width:44px;min-height:44px;background:none;border:none;color:var(--mu2,#B09CC8);font-size:1.3rem;cursor:pointer;padding:4px 6px;line-height:1}
 .lp-msgs{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
 .lp-row{display:flex}
 .lp-row.in{justify-content:flex-end}
@@ -91,7 +95,7 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
 .lp-typing i:nth-child(2){animation-delay:.15s}.lp-typing i:nth-child(3){animation-delay:.3s}
 @keyframes lpdot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 .lp-chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 10px}
-.lp-chip{background:rgba(255,92,0,.08);border:1px solid rgba(255,92,0,.25);color:var(--tx,#F4EDFF);font-size:.76rem;border-radius:50px;padding:7px 12px;cursor:pointer;font-family:'DM Sans',sans-serif}
+.lp-chip{min-height:44px;background:rgba(255,92,0,.08);border:1px solid rgba(255,92,0,.25);color:var(--tx,#F4EDFF);font-size:.76rem;border-radius:50px;padding:7px 12px;cursor:pointer;font-family:'DM Sans',sans-serif}
 .lp-inrow{padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border,rgba(168,108,255,.16));display:flex;gap:8px;flex-shrink:0}
 .lp-in{flex:1;min-width:0;padding:11px 14px;border-radius:24px;border:1px solid var(--border,rgba(168,108,255,.16));background:var(--surf,#241652);color:var(--tx,#F4EDFF);font-size:16px;outline:none;font-family:'DM Sans',sans-serif}
 .lp-in:focus{border-color:var(--or,#FF6B00)}
@@ -140,7 +144,12 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
     if (POST_INTENT.test(text)) return [{ label: '✨ Post with Lumi', run: openCard }, { label: '📎 Attach a poster', run: () => el('lp-file').click() }];
     return null;
   }
-  function openCard() { acts = null; render(); close(); cfg.onAttach(null); }
+  function openCard() { acts = null; setWaiting(false); render(); close(); cfg.onAttach(null); }
+  function setWaiting(on) {
+    waiting = on;
+    const i = el('lp-in');
+    if (i) i.placeholder = on ? 'Name, date, time, venue, town…' : `Ask about your ${cfg.role === 'business' ? 'business' : 'events'}…`;
+  }
   function showAtt() {
     const a = el('lp-att');
     if (!a) return;
@@ -150,17 +159,32 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
   }
   async function attach(input, label) {
     if (busy) return;
-    acts = null;
     if (label) msgs.push({ dir: 'in', text: label });
-    msgs.push({ dir: 'out', text: "📎 Sending it to ✨ Post with Lumi on the 🎟 Event tab…" });
+    msgs.push({ dir: 'out', text: "📎 Reading it… I'm filling the event form on the 🎟 Event tab." });
+    return runPost(() => cfg.onAttach(input));
+  }
+  function details(text) {
+    if (busy) return;
+    msgs.push({ dir: 'in', text });
+    return runPost(() => cfg.onDetails(text));
+  }
+  function stopDetails() {
+    acts = null; setWaiting(false);
+    msgs.push({ dir: 'out', text: "OK. Fill the rest in the form on the 🎟 Event tab whenever you're ready." });
+    save(); render();
+  }
+  async function runPost(fn) {
+    acts = null; setWaiting(false);
     busy = true; el('lp-send').disabled = true;
-    save(); render(); close();
+    save(); render();
     let res;
-    try { res = await cfg.onAttach(input); } catch (e) { res = { ok: false, message: e && e.message }; }
+    try { res = await fn(); } catch (e) { res = { ok: false, message: e && e.message }; }
     busy = false; el('lp-send').disabled = false;
-    msgs.push({ dir: 'out', text: res && res.ok
-      ? 'Done ✨ I filled the event form. Check every detail (anything in pink is missing), place the map pin, then 👁 Preview and Publish. Nothing is published until you tap Publish.'
+    const ok = !!(res && res.ok);
+    msgs.push({ dir: 'out', text: ok ? String(res.message || 'Done ✨ Check the event form.')
       : (res && res.message) || "Lumi couldn't read that. Type the details in the form instead." });
+    if (ok && res.ask && cfg.onDetails) { setWaiting(true); acts = [{ label: '✕ Cancel', run: stopDetails }]; }
+    else if (ok && Array.isArray(res.actions)) acts = res.actions.map(a => ({ label: a.label, run: () => { close(); setTimeout(a.run, 320); } }));
     save(); render();
   }
 
@@ -201,7 +225,7 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
     document.body.appendChild(sheet);
 
     el('lp-x').onclick = close;
-    el('lp-new').onclick = () => { msgs = [{ dir: 'out', text: greeting() }]; acts = null; pending = null; showAtt(); save(); render(); };
+    el('lp-new').onclick = () => { msgs = [{ dir: 'out', text: greeting() }]; acts = null; pending = null; setWaiting(false); showAtt(); save(); render(); };
     el('lp-send').onclick = () => send();
     el('lp-in').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
     sheet.querySelectorAll('.lp-chip').forEach(b => { b.onclick = () => (b.dataset.act ? openCard() : send(b.textContent)); });
@@ -244,6 +268,8 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
     }
     if (!text) return;
     input.value = '';
+    if (waiting && !preset) return details(text);
+    setWaiting(false); // a chip leaves details mode
     acts = null;
     const history = msgs.slice(-8);
     msgs.push({ dir: 'in', text });
@@ -272,7 +298,8 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
     init(options) {
       if (cfg || !options || typeof options.getToken !== 'function') return;
       cfg = { role: options.role === 'business' ? 'business' : 'organizer', getToken: options.getToken,
-        onAttach: typeof options.onAttach === 'function' ? options.onAttach : null };
+        onAttach: typeof options.onAttach === 'function' ? options.onAttach : null,
+        onDetails: options.role !== 'business' && typeof options.onDetails === 'function' ? options.onDetails : null };
       storeKey = 'lumi_partner_' + (options.userId || 'me');
       injectStyles();
       build();

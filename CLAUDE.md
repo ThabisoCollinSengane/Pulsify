@@ -414,7 +414,13 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   "✨ Post an event with Lumi" chip / post-intent buttons open the card, a Quicket event link offers "Draft my event from
   this link". `lumiFromChat` (organizer/index.html) loads the Lumi box and calls the same `lumiDraft()`; it starts at
   once (in-page tap, unlike Share to Pulsefy), never publishes, and its `{ ok, message }` (30/day cap, rate limit) is
-  shown in the chat. The stored chat keeps text only ("📎 poster.jpg"), never the poster. Organiser prompt
+  shown in the chat. The stored chat keeps text only ("📎 poster.jpg"), never the poster.
+  Since 13 Dec 2026 the chat stays open while the form fills behind it, then Lumi sums up what the form now holds
+  (`_lumiChatReply`, from form values; "I couldn't find event details…" when the draft had nothing) and asks for any
+  missing name/date/venue/town (+ time; lineup once). That reply goes to opt-in `onDetails` (`lumiDetailsFromChat`):
+  the same `/events/draft` in text mode with "Already known: …" from the form, filling **only empty fields**
+  (`fillEventForm(d, file, onlyEmpty)`); max 3 replies, ✕ Cancel / a chip / New chat leave it (not saved). When
+  name/date/venue/town are set: "All set ✨" + 👁 Preview / 📍 Place the pin / ✏️ Edit in the form (close chat, then act). Organiser prompt
   (`PARTNER_GUIDE.organizer`) has no Premium/plan story and partner-chat no longer sends the plan or Rand revenue
   (the model told an admin "you're on a premium plan"). Admins' events go live like trial/premium
   (`POST /events`, still subject to `location_review`, which never applies to admins).
