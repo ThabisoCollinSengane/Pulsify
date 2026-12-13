@@ -22,7 +22,7 @@
 
   const S = {
     ready: false, mode: 'event', layout: 'type', size: 'pt',
-    events: [], page: 1, hasNext: false, search: '', todayOnly: false, loading: false, loadErr: false,
+    events: [], page: 1, hasNext: false, search: '', todayOnly: false, todayAuto: false, loading: false, loadErr: false,
     ev: null, tiers: [], picks: [], usePhoto: false, when: 'Tonight', city: 'Durban', cityTouched: false,
     adminId: null, blocked: new Set(), note: '',
   };
@@ -651,13 +651,20 @@
   function setMode(m) {
     S.mode = m; markChips($.modeRow, m);
     $.evBox.hidden = m !== 'event'; $.cuBox.hidden = m !== 'custom';
-    syncLayoutUi(); syncPhoto(); schedule();
+    syncTodayAuto(); syncLayoutUi(); syncPhoto(); schedule();
   }
   function setLayout(l, silent) {
     S.layout = l; markChips($.layRow, l);
-    if (l === 'list' && !S.todayOnly && S.mode === 'event' && S.when === 'Tonight') { S.todayOnly = true; $.today.checked = true; fetchEvents(true); }
+    syncTodayAuto();
     syncLayoutUi(); syncPhoto(); renderList();
     if (!silent) schedule();
+  }
+  // A Tonight list ticks "Today only" by itself; leaving it (other layout, This weekend, Custom) unticks it again.
+  // A tick the admin made by hand stays.
+  function syncTodayAuto() {
+    const want = S.layout === 'list' && S.mode === 'event' && S.when === 'Tonight';
+    if (want && !S.todayOnly) { S.todayOnly = true; S.todayAuto = true; $.today.checked = true; fetchEvents(true); }
+    else if (!want && S.todayAuto) { S.todayAuto = false; S.todayOnly = false; $.today.checked = false; fetchEvents(true); }
   }
   function setSize(s) { if (S.layout === 'list' && s === 'st') return; S.size = s; markChips($.sizeRow, s); schedule(); }
   function syncLayoutUi() {
@@ -724,10 +731,13 @@
 #tab-posters .pz-acts .btn{flex:1;min-height:48px}
 #tab-posters .pz-acts .btn:disabled{opacity:.45;cursor:default}
 #tab-posters .pz-note{width:100%;max-width:360px;margin:0}
+body.as-on #tab-posters{padding-bottom:88px}
 #tab-posters button:focus-visible,#tab-posters input:focus-visible,#tab-posters select:focus-visible,#tab-posters textarea:focus-visible{outline:2px solid var(--li);outline-offset:2px}
 @media(min-width:900px){
   #tab-posters .pz-wrap{grid-template-columns:minmax(0,1fr) 380px;align-items:start}
   #tab-posters .pz-prev{position:sticky;top:80px;background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:14px}
+  /* keep the whole preview + buttons on screen (and clear of the ✨ button) for tall Story posters */
+  #tab-posters canvas{width:auto;max-height:calc(100vh - 300px)}
 }`;
 
   function field(lbl, id, attrs, full) {
@@ -765,7 +775,7 @@
     srch.addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => { S.search = srch.value.trim(); fetchEvents(true); }, 300); });
     $.evBox.appendChild(srch);
     const tl = el('label', 'pz-check'); $.today = el('input'); $.today.type = 'checkbox';
-    $.today.onchange = () => { S.todayOnly = $.today.checked; fetchEvents(true); };
+    $.today.onchange = () => { S.todayOnly = $.today.checked; S.todayAuto = false; fetchEvents(true); };
     tl.append($.today, document.createTextNode('Today only'));
     $.evBox.appendChild(tl);
     $.pickHint = el('div', 'pz-hint', 'Tap an event.'); $.evBox.appendChild($.pickHint);
@@ -806,7 +816,7 @@
     $.listOpts = el('div', 'pz-grid'); $.listOpts.hidden = true; $.listOpts.style.marginTop = '12px';
     const wl = el('label'); wl.appendChild(document.createTextNode('Heading'));
     $.when = el('select', 'inp'); $.when.id = 'pz-when'; [['Tonight', 'Tonight in …'], ['This weekend', 'This weekend in …']].forEach(([v, x]) => { const o = el('option', '', x); o.value = v; $.when.appendChild(o); });
-    $.when.onchange = () => { S.when = $.when.value; renderList(); schedule(); };
+    $.when.onchange = () => { S.when = $.when.value; syncTodayAuto(); renderList(); schedule(); };
     wl.appendChild($.when);
     const cl = el('label'); cl.appendChild(document.createTextNode('City'));
     $.city = el('input', 'inp'); $.city.value = S.city; $.city.maxLength = 30;

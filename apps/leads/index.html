@@ -272,9 +272,8 @@ body.as-open .as-sheet{display:flex}
 .as-fab:focus-visible,.as-sheet button:focus-visible{outline:2px solid var(--li);outline-offset:2px}
 .as-hello{font-family:'Syne',sans-serif;font-size:1rem;font-weight:800;color:var(--tx);margin-bottom:6px}
 /* quick buttons above the input: run on the page, no model call */
-.as-quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 12px 0;border-top:1px solid var(--border);flex-shrink:0}
-.as-quick::-webkit-scrollbar{display:none}
-.as-quick .as-chip{flex-shrink:0;white-space:nowrap}
+.as-quick{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0;border-top:1px solid var(--border);flex-shrink:0}
+.as-quick .as-chip{white-space:nowrap;padding:0 12px}
 .as-quick+.as-form{border-top:none}
 .as-chip:disabled{opacity:.5;cursor:default}
 .as-lead{display:flex;align-items:center;gap:10px;padding-top:8px;border-top:1px solid var(--border)}
@@ -295,7 +294,6 @@ body.as-on .main-wrap{padding-bottom:96px}
 @media(max-width:600px){body.as-on .modal-ov{padding-bottom:80px}body.as-on .modal{max-height:min(88vh,calc(100vh - 96px))}}
 @media(min-width:760px){
   body.as-open .as-scrim{display:none}
-  .as-quick{flex-wrap:wrap}
   .as-fab{right:24px;bottom:24px}
   .as-sheet{left:auto;right:20px;bottom:20px;width:420px;height:min(640px,calc(100vh - 100px));border-bottom:1px solid var(--border2);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 }
@@ -2140,7 +2138,8 @@ function fmtDate(ts) {
     const byScore = (a, b) => num(b.score) - num(a.score) || num(b.follower_count) - num(a.follower_count);
     const isNew = l => l && l.id != null && l.status === 'new';
     const dated = soon.filter(l => isNew(l) && String(l.event_date || '').slice(0, 10) >= today);
-    const rest = best.filter(isNew);
+    const past = l => { const d = String(l.event_date || '').slice(0, 10); return !!d && d < today; };
+    const rest = best.filter(l => isNew(l) && !(l.category === 'event' && past(l)));   // a one-off event that's over isn't worth contacting
     const ordered = dated.concat(rest.filter(l => l.category === 'venue').sort(byScore), rest.filter(l => l.category !== 'venue').sort(byScore));
     const seen = new Set(), top = [];
     for (const l of ordered) {
@@ -2157,7 +2156,7 @@ function fmtDate(ts) {
       const row = el('div', 'as-lead');
       const info = el('div', 'as-lead-info');
       info.appendChild(el('div', 'as-lead-name', l.name || 'Unnamed'));
-      const ev = fmtEvDate(l.event_date);
+      const ev = past(l) ? '' : fmtEvDate(l.event_date);
       const meta = [CAT_LABEL[l.category] || l.category, ev ? '📅 ' + ev : '', l.city].filter(Boolean).join(' · ');
       if (meta) info.appendChild(el('div', 'as-lead-meta', meta));
       const open = btn('as-copy', 'Open');
