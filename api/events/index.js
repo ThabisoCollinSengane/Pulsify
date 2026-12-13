@@ -812,7 +812,7 @@ module.exports = async (req, res) => {
 
       if (auth.profile.subscription_type !== 'premium' && auth.profile.subscription_type !== 'trial') {
         const { count } = await sb().from('menu_items').select('id', { count: 'exact', head: true }).eq('business_id', menuBizId);
-        if ((count || 0) >= 10) return res.status(403).json({ error: 'MENU_LIMIT_REACHED', limit: 10, message: 'Free plan limit: 10 items. Upgrade to premium for unlimited.' });
+        if ((count || 0) >= 10) return res.status(403).json({ error: 'MENU_LIMIT_REACHED', limit: 10, message: 'You can list up to 10 menu items. Remove one to add another.' });
       }
 
       const { data: item, error } = await sb().from('menu_items').insert({
