@@ -754,7 +754,8 @@ function renderScanLine(j) {
   const ls = j && j.last_scan;
   if (ls && ls.at) {
     const day = new Date(ls.at).toLocaleDateString('en-GB', { timeZone: SA_TZ, day: 'numeric', month: 'short' });
-    el.textContent = `Last Instagram/TikTok scan: ${day} · ${ls.count || 0} leads · next scan ${next}`;
+    const n = ls.count || 0;
+    el.textContent = `Last Instagram/TikTok scan: ${day} · ${n} lead${n === 1 ? '' : 's'} · next scan ${next}`;
   } else if (j && 'last_scan' in j) {
     el.textContent = `No Instagram/TikTok scan yet · next scan ${next}`;
   } else {
@@ -1817,6 +1818,7 @@ function fmtDate(ts) {
   const PAGE = 'leads';
   const CHIPS = ['Which template for this lead?', 'Find new Instagram leads'];
   const QUICK = [
+    { label: 'Find new leads', type: 'instagram_scan' },
     { label: 'Who should I contact first?', type: 'top_leads' },
     { label: 'Mark as contacted', type: 'set_status', params: { status: 'contacted' } },
     { label: 'Open WhatsApp', type: 'whatsapp' },
@@ -1829,6 +1831,10 @@ function fmtDate(ts) {
     instagram_scan: 'This uses about $1 of the Apify credit ($5 a month).',
     organiser_pull: 'This uses about $0.03 per organiser of the Apify credit.',
   };
+  // Asking to run/find new leads or a scan (not "who are the new leads?").
+  const SCAN_ASK = /\b(run|start|do|get|load|fetch|pull|find|search|bring)\b[^?]{0,25}\b(new|more|fresh|latest)\s+(instagram\s+|tiktok\s+)?leads?\b|\b(run|start|do)\b[^?]{0,15}\b(scan|scrape)\b|\b(scan|scrape)\b[^?]{0,15}\b(instagram|leads?)\b/i;
+  // Not who Pulsefy is for (shops, churches, salons, property): never in "Contact these first".
+  const TOP_NOT_FIT = /homeware|boutique|fashion|clothing|apparel|\bchurch\b|ministr(y|ies)|christian (cent|fellowship)|\bsalon\b|beauty|\bnails\b|real ?estate|property/i;
   const hist = [];
   let mounted = false, busy = false, fab, sheet, list, inp, send;
 
@@ -2005,6 +2011,8 @@ function fmtDate(ts) {
     if (empty) empty.remove();
     line('me', q);
     inp.value = '';
+    // "Run new leads", "find more leads", "start the scan": the scan card straight away, no model call.
+    if (SCAN_ASK.test(q)) { await runIntent('instagram_scan'); return; }
     const wait = line('muted', 'Thinking…');
     setBusy(true);
     const res = await postRetry('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: leadInfo(), templates: tplList() });
@@ -2163,6 +2171,12 @@ function fmtDate(ts) {
     else if (type === 'set_status' && SET_TO.includes(p.status)) build = turn => statusCard(turn, p.status);
     else if (type === 'whatsapp') build = turn => waCard(turn, typeof p.template_key === 'string' ? p.template_key : '');
     else if (type === 'add_consent') build = consentForm;
+    else if (type === 'instagram_scan') build = turn => {
+      say(turn, 'The Instagram scan looks for new Durban organisers, venues, events and food places. It takes about 10–15 minutes; the new leads then show in the list.');
+      const row = actionRow({ type, label: 'Run the Instagram lead scan' });
+      turn.appendChild(row);
+      row.querySelector('button').click();   // shows the cost + Confirm; nothing runs until Confirm
+    };
     if (!build) return;
     const turn = el('div', 'as-turn');
     list.appendChild(turn);
@@ -2188,15 +2202,16 @@ function fmtDate(ts) {
         return r.ok && Array.isArray(j.leads) ? j.leads : null;
       } catch (e) { return null; }
     };
-    const [soon, best] = await Promise.all([get('status=new&sort=upcoming&limit=5'), get('status=new&sort=best&limit=30')]);
+    const [soon, best] = await Promise.all([get('status=new&sort=upcoming&limit=20'), get('status=new&sort=best&limit=30')]);
     if (!soon || !best) { note.textContent = "Couldn't load the leads. Try again."; return; }
     const today = sastToday();
     const num = v => (v == null || v === '' || !isFinite(+v)) ? -1 : +v;
     const byScore = (a, b) => num(b.score) - num(a.score) || num(b.follower_count) - num(a.follower_count);
-    const isNew = l => l && l.id != null && l.status === 'new';
-    const dated = soon.filter(l => isNew(l) && String(l.event_date || '').slice(0, 10) >= today);
-    const past = l => { const d = String(l.event_date || '').slice(0, 10); return !!d && d < today; };
-    const rest = best.filter(l => isNew(l) && !(l.category === 'event' && past(l)));   // a one-off event that's over isn't worth contacting
+    const isNew = l => l && l.id != null && l.status === 'new' && !TOP_NOT_FIT.test(l.name || '');
+    // Today's events are too late to get on board: dated leads start tomorrow.
+    const dated = soon.filter(l => isNew(l) && String(l.event_date || '').slice(0, 10) > today);
+    const past = l => { const d = String(l.event_date || '').slice(0, 10); return !!d && d <= today; };
+    const rest = best.filter(l => isNew(l) && !(l.category === 'event' && past(l)));   // a one-off event that's on today or over isn't worth contacting
     const ordered = dated.concat(rest.filter(l => l.category === 'venue').sort(byScore), rest.filter(l => l.category !== 'venue').sort(byScore));
     const seen = new Set(), top = [];
     for (const l of ordered) {
@@ -2206,7 +2221,7 @@ function fmtDate(ts) {
       top.push(l);
     }
     if (!top.length) { note.textContent = 'Nobody left to contact.'; return; }
-    note.textContent = 'Event dates first, then venues, then the best matches.';
+    note.textContent = 'Events from tomorrow on first, then venues, then the best matches.';
     top.forEach(l => {
       const id = String(l.id);
       _cache[id] = Object.assign(_cache[id] || {}, l);   // openLead reads _cache

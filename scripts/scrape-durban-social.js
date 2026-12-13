@@ -43,7 +43,7 @@ const VENUE = /lounge|\bbar\b|\bpub\b|tavern|\bclub\b|nightclub|rooftop|\bvenue\
 const PROMO = /events?\b|entertainment|\bent\b|productions?|promotions?|promoters?|presents|\bnights\b|\bsessions\b|\bfest/i;
 const isVenue = a => { const n = `${a.name} ${a.handle}`.replace(/[_.]/g, ' '); return VENUE.test(n) && !PROMO.test(n); };
 // Accounts that aren't going-out leads: property, jobs, car sales, politics/news, timeshares.
-const NOT_FIT = /real ?estate|property|apartment|bedroom|\bremax\b|\bhiring\b|job alert|vacanc|recruit|apply now|coalition|politic|\bmk party\b|protest|demonstrat|timeshare|toyota|hilux|dealership|car sales/i;
+const NOT_FIT = /real ?estate|property|apartment|bedroom|\bremax\b|\bhiring\b|job alert|vacanc|recruit|apply now|coalition|politic|\bmk party\b|protest|demonstrat|timeshare|toyota|hilux|dealership|car sales|homeware|boutique|fashion|clothing|apparel|\bchurch\b|ministr(y|ies)|christian (cent|fellowship)|\bsalon\b|\bnails\b/i;
 const VISIT = /\b(visited|tried|went to|hosted (us|me)|new fav|spot you need|my girls)\b/i;
 const ORG = /promoter|organi[sz]er|organi[sz]ing|\bevents?\b|entertainment|productions?|presents|bookings?|tickets?|line[- ]?up|hosted by|early ?bird|pre-?sale|general access|\bvip\b|dress ?code|\bdj\b|festival|launch party|day party|all white/gi;
 const EVENT_WORDS = /tickets?|entry|line[- ]?up|venue|doors open|rsvp|early ?bird|general access|\bvip\b|dress ?code|this (fri|sat|sun)|tonight|save the date|presents|\bR\s?\d{2,4}\b/i;
