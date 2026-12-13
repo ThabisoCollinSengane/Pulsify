@@ -22,7 +22,7 @@
   };
 
   const QK_LINK = /https?:\/\/(?:www\.)?quicket\.co\.za\/events\/\d+[^\s]*/i;
-  const POST_INTENT = /\b(post|add|create|publish|upload|list)\b.*\bevents?\b/i;
+  const POST_INTENT = /\b(post|create|publish|upload)\b.*\bevents?\b|\badd (a |an |my |our |the )?(new )?event\b/i;   // not "list my events" / "events I added"
 
   let cfg = null, msgs = [], busy = false, storeKey = 'lumi_partner';
   let acts = null, pending = null; // post buttons under Lumi's last reply (never saved); poster picked for 📎
@@ -95,7 +95,7 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
 .lp-inrow{padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border,rgba(168,108,255,.16));display:flex;gap:8px;flex-shrink:0}
 .lp-in{flex:1;min-width:0;padding:11px 14px;border-radius:24px;border:1px solid var(--border,rgba(168,108,255,.16));background:var(--surf,#241652);color:var(--tx,#F4EDFF);font-size:16px;outline:none;font-family:'DM Sans',sans-serif}
 .lp-in:focus{border-color:var(--or,#FF6B00)}
-.lp-send{width:42px;height:42px;border-radius:50%;background:var(--or,#FF6B00);border:none;color:#fff;font-size:1.05rem;cursor:pointer;flex-shrink:0}
+.lp-send{width:44px;height:44px;border-radius:50%;background:var(--or,#FF6B00);border:none;color:#fff;font-size:1.05rem;cursor:pointer;flex-shrink:0}
 .lp-send:disabled{opacity:.5;cursor:default}
 .lp-clip{width:44px;height:44px;border-radius:50%;background:none;border:1px solid var(--border,rgba(168,108,255,.16));color:var(--tx,#F4EDFF);font-size:1.1rem;cursor:pointer;flex-shrink:0}
 .lp-acts{display:flex;flex-wrap:wrap;gap:8px}
@@ -212,6 +212,7 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
         el('lp-file').value = '';
         if (!f) return;
         if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { msgs.push({ dir: 'out', text: 'Use a JPG, PNG or WebP poster.' }); save(); render(); return; }
+        if (f.size > 15 * 1024 * 1024) { msgs.push({ dir: 'out', text: 'That photo is too big (over 15 MB). Use a smaller copy of the poster.' }); save(); render(); return; }
         pending = f; showAtt();
       };
     }
