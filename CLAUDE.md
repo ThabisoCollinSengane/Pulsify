@@ -460,6 +460,11 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   `/admin/weekly-summary` (last 7 SA days incl. today, one boundary = `admin_visitor_stats(7)`'s; each number null on
   error; converted = distinct `lead_activities` `status_changed` → converted; visitor numbers include likely robots).
   🤝 Organisers add form: "How they said yes" starts at "Choose how…" and the add is refused until one is picked.
+  **Lookups** (13 Dec 2026): the model may ask for up to 3 read-only `lookups` (`ASSIST_LOOKUPS`, params clamped by
+  `cleanLookups`; ilike text 2–60 chars, PostgREST/wildcard characters stripped); the server runs them and returns `cards`
+  (plain fields, rendered with textContent; buttons only open tabs). PERSONAL ones (`new_signups`, `find_user`, `reports`)
+  never reach Groq; PUBLIC ones (`events`, `find_event`, `top_events`, `find_lead` (also /leads), `find_business`) send only
+  their `model` fields (no ids, email or phone) to a 2nd call that writes the answer. Both pages retry once on a network error.
 
 ### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`
 The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, saved as organiser-placed (90).

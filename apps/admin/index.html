@@ -3398,13 +3398,14 @@ async function adminSqpFeature(promoId, on) {
 <script>
 // ── Pulsefy assistant (✨) ────────────────────────────────────────────────────
 // Floating button + chat sheet, shown once the admin view is visible (#admin-main display:block).
-// POST /api/admin/assistant → { reply, actions:[{type,label}] } (no templates or lead on this page).
+// POST /api/admin/assistant → { reply, actions:[{type,label}], cards:[{type,title,rows,empty?,error?}] } (no templates or lead
+// on this page). Cards are server-built lookups (read-only); their buttons only open tabs.
 // Model text is only ever set with textContent. The chat lives for this page session only.
 // Intents (attention, weekly_summary) run here, from the quick buttons or a model action. They read the existing
 // admin GET routes; every write is a Confirm tap with the id kept in a closure. Nothing fetched goes to /assistant.
 (function () {
   const PAGE = 'admin';
-  const CHIPS = ["Pull organisers' posts", 'How do I port an organiser?'];
+  const CHIPS = ['Who signed up this week?', "Pull organisers' posts", 'How do I port an organiser?'];
   const QUICK = [
     { label: 'What needs my attention?', type: 'attention' },
     { label: 'Weekly summary', type: 'weekly_summary' },
@@ -3448,6 +3449,13 @@ async function adminSqpFeature(promoId, on) {
       j = await safeJson(r);
     } catch (e) { err = e; }
     return { r, j, err };
+  }
+  // A network error (fetch threw; not a timeout, not an HTTP error): one more try after 1.5 s.
+  async function postRetry(path, body) {
+    const res = await post(path, body);
+    if (res.r || !res.err || res.err.name === 'TimeoutError' || res.err.name === 'AbortError') return res;
+    await new Promise(ok => setTimeout(ok, 1500));
+    return post(path, body);
   }
   function failText(res, what) {
     if (!res.r) return res.err && (res.err.name === 'TimeoutError' || res.err.name === 'AbortError')
@@ -3548,7 +3556,7 @@ async function adminSqpFeature(promoId, on) {
     const hello = el('p', 'as-hello', 'Hi 👋 What can I help with?');
     box.appendChild(hello);
     firstName().then(n => { if (n) hello.textContent = 'Hi ' + n + ' 👋 What can I help with?'; });
-    box.appendChild(el('p', 'as-intro', 'Ask what needs your attention, how something works, or to pull organisers’ posts.'));
+    box.appendChild(el('p', 'as-intro', 'Ask what needs your attention, who signed up, how something works, or to pull organisers’ posts.'));
     const chips = el('div', 'as-chips');
     CHIPS.forEach(q => { const b = btn('as-chip', q); b.addEventListener('click', () => ask(q)); chips.appendChild(b); });
     box.appendChild(chips);
@@ -3571,7 +3579,7 @@ async function adminSqpFeature(promoId, on) {
     inp.value = '';
     const wait = line('muted', 'Thinking…');
     setBusy(true);
-    const res = await post('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: null, templates: [] });
+    const res = await postRetry('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: null, templates: [] });
     wait.remove();
     setBusy(false);
     if (!res.r || !res.r.ok || typeof res.j.reply !== 'string') { line('muted', failText(res, 'the assistant')); return; }
@@ -3579,6 +3587,7 @@ async function adminSqpFeature(promoId, on) {
     if (hist.length > 20) hist.splice(0, hist.length - 20);
     const turn = el('div', 'as-turn');
     turn.appendChild(el('div', 'as-msg as-ai', res.j.reply));
+    (Array.isArray(res.j.cards) ? res.j.cards : []).forEach(c => { const x = lookupCard(c); if (x) turn.appendChild(x); });
     (Array.isArray(res.j.actions) ? res.j.actions : []).forEach(a => { const c = actionRow(a); if (c) turn.appendChild(c); });
     list.appendChild(turn);
     list.scrollTop = Math.max(0, turn.offsetTop - 8);   // show the start of the answer
@@ -3664,10 +3673,10 @@ async function adminSqpFeature(promoId, on) {
       if (typeof f === 'function') { const p = f(); if (p && typeof p.then === 'function') p.then(null, () => {}); }
     } catch (e) {}
   }
-  // Opens an admin tab (with its Pending filter, if it has one). Phones: close the sheet so the tab is visible.
-  function openTab(tab, filterId) {
+  // Opens an admin tab (with its filter set, Pending by default, if it has one). Phones: close the sheet so the tab is visible.
+  function openTab(tab, filterId, filterValue) {
     try {
-      if (filterId) { const f = document.getElementById(filterId); if (f) f.value = 'pending'; }
+      if (filterId) { const f = document.getElementById(filterId); if (f) f.value = filterValue || 'pending'; }
       const b = Array.from(document.querySelectorAll('.tab-btn')).find(x => (x.getAttribute('onclick') || '').indexOf("switchTab('" + tab + "'") !== -1);
       switchTab(tab, b || null);
       if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -3904,6 +3913,81 @@ async function adminSqpFeature(promoId, on) {
       r.append(l, el('b', null, n(val)));
       card.appendChild(r);
     });
+  }
+
+  // ── Lookup cards (res.j.cards): server-built rows of plain fields, shown with textContent only. Buttons only open
+  //    a tab (search box filled where it has one); no writes from here. ──
+  const str = v => typeof v === 'string' ? v : v == null ? '' : String(v);
+  const join = a => a.filter(Boolean).join(' · ');
+  const saWhen = t => { const d = new Date(t); return t && !isNaN(d) ? d.toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Johannesburg' }) : ''; };
+  const evDay = d => /^\d{4}-\d{2}-\d{2}/.test(str(d)) ? saDay(str(d).slice(0, 10) + 'T12:00:00+02:00') : '';
+  const count = (v, word) => typeof v === 'number' && isFinite(v) ? v.toLocaleString('en-ZA') + ' ' + (v === 1 ? word.replace(/s$/, '') : word) : '';
+  // Fills a tab's search box, then opens the tab. A list already loaded is filtered now; one still loading reads the box when it renders.
+  function openSearch(tab, inputId, q, loaded, refilter) {
+    const f = document.getElementById(inputId);
+    if (f) f.value = q;
+    openTab(tab);
+    try { if (loaded()) refilter(); } catch (e) {}
+  }
+  const userRow = r => [
+    str(r.display_name) || (r.username ? '@' + str(r.username) : 'No name'),
+    join([r.display_name && r.username ? '@' + str(r.username) : '', str(r.role), str(r.city),
+      r.created_at ? 'joined ' + saWhen(r.created_at) : '', r.last_sign_in_at ? 'last in ' + saWhen(r.last_sign_in_at) : '']),
+    // The Users search only matches name and email, so a nameless account gets no button (it would show everyone).
+    r.display_name ? ['Open in Users', () => openSearch('users', 'user-search-inp', str(r.display_name), () => ALL_USERS.length, () => filterUsers())] : null,
+  ];
+  const eventRow = r => [
+    str(r.name) || 'Untitled event',
+    join([[evDay(r.date_local), str(r.time_local).slice(0, 5)].filter(Boolean).join(' ') || 'no date', str(r.venue_name), str(r.venue_city),
+      r.organiser_name ? 'by ' + str(r.organiser_name) : '', r.approved === false ? 'waiting for approval' : 'live']),
+    ['Open in Events', () => openTab('events', 'evt-filter', r.approved === false ? 'pending' : 'all')],
+  ];
+  const LOOKUP_ROW = {
+    new_signups: userRow,
+    find_user: userRow,
+    reports: r => [
+      str(r.target_name) || 'Untitled',
+      join([{ event: 'Event', business: 'Business', post: 'Post' }[r.report_type] || '', (typeof REASON_LABELS !== 'undefined' && REASON_LABELS[r.reason]) || str(r.reason).replace(/_/g, ' '), str(r.status), saWhen(r.created_at)]),
+      ['Open in Reports', () => openTab('reports')],
+    ],
+    events: eventRow,
+    find_event: eventRow,
+    top_events: r => [str(r.name) || 'Unknown event', join([evDay(r.date), count(r.taps, 'taps'), count(r.devices, 'devices')]), null],
+    find_lead: r => [
+      str(r.name) || 'Unnamed lead',
+      join([str(r.category), str(r.status), str(r.city), count(r.follower_count, 'followers'), r.event_date ? '📅 ' + evDay(r.event_date) : '']),
+      ['Open in Leads', () => { window.open('/leads', '_blank', 'noopener'); }],
+    ],
+    find_business: r => [
+      str(r.name) || 'Unnamed listing',
+      join([str(r.category), str(r.city), r.claimed === 'yes' ? 'claimed' : 'not claimed', r.is_active === false ? 'hidden' : 'active']),
+      ['Open in Biz', () => openSearch('businesses', 'search-inp', str(r.name), () => ALL_BIZ.length, () => filterTable())],
+    ],
+  };
+  function lookupCard(c) {
+    if (!c || typeof c !== 'object' || !Object.prototype.hasOwnProperty.call(LOOKUP_ROW, c.type)) return null;
+    const card = el('div', 'as-card');
+    card.appendChild(el('div', 'as-sec', str(c.title) || 'Results'));
+    if (c.error) { card.appendChild(el('div', 'as-err', str(c.error))); return card; }
+    const rows = arr(c.rows).filter(r => r && typeof r === 'object');
+    if (!rows.length) { card.appendChild(el('div', 'as-note', str(c.empty) || 'Nothing found.')); return card; }
+    rows.forEach(r => {
+      const [name, meta, action] = LOOKUP_ROW[c.type](r);
+      const row = el('div', 'as-item');
+      const i = el('div', 'as-item-info');
+      i.appendChild(el('div', 'as-item-name', name));
+      if (meta) i.appendChild(el('div', 'as-item-meta', meta));
+      row.appendChild(i);
+      if (action) {
+        const bx = el('div', 'as-btns');
+        const b = btn('as-cancel', action[0]);
+        b.addEventListener('click', action[1]);
+        bx.appendChild(b);
+        row.appendChild(bx);
+      }
+      card.appendChild(row);
+    });
+    return card;
   }
 
   // Show the button only once signed in as admin: showAdminUI() sets #admin-main to display:block.
