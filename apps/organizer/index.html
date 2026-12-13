@@ -2093,17 +2093,20 @@ function resetLumiBox() {
   document.querySelectorAll('.lumi-miss').forEach(el => el.classList.remove('lumi-miss'));
 }
 const _fileToDataUrl = f => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(f); });
-async function lumiDraft() {
-  const text = document.getElementById('lumi-text').value.trim();
-  const url = document.getElementById('lumi-url').value.trim();
-  if (!_lumiFile && !text && !url) return setLumiStatus('Add a poster, a link or a few words first.', true);
+// input (from the chat's details replies) = { text, onlyEmpty }: send that text instead of the box, fill only empty fields.
+// Returns { ok, filled: [draft keys that got a value], missing: [required keys still empty in the form], message }.
+async function lumiDraft(input) {
+  const file = input ? null : _lumiFile;
+  const text = input ? input.text : document.getElementById('lumi-text').value.trim();
+  const url = input ? '' : document.getElementById('lumi-url').value.trim();
+  if (!file && !text && !url) { setLumiStatus('Add a poster, a link or a few words first.', true); return { ok: false, message: 'Add a poster, a link or a few words first.' }; }
   const btn = document.getElementById('lumi-btn');
   btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Lumi is reading…';
   setLumiStatus('');
   try {
     let image = null;
-    if (_lumiFile) {
-      const up = await compressImage(_lumiFile, 1280, 0.75);
+    if (file) {
+      const up = await compressImage(file, 1280, 0.75);
       if (!/^image\/(jpeg|png|webp)$/.test(up.type)) throw new Error('Use a JPG, PNG or WebP poster.');
       image = await _fileToDataUrl(up);
       if (image.length > 3 * 1024 * 1024) throw new Error('That poster is too big. Try a smaller photo or a screenshot.');
@@ -2117,8 +2120,8 @@ async function lumiDraft() {
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.message || d.error || 'Lumi couldn\'t read that. Type the details instead.');
-    fillEventForm(d.draft || {}, d.missing || [], _lumiFile);
-    return { ok: true };
+    const filled = fillEventForm(d.draft || {}, file, input && input.onlyEmpty);
+    return { ok: true, filled, missing: _lumiFormMissing() };
   } catch (e) {
     setLumiStatus(e.message || 'Lumi couldn\'t read that. Type the details instead.', true);
     return { ok: false, message: e.message || 'Lumi couldn\'t read that. Type the details instead.' };
@@ -2176,41 +2179,51 @@ async function lumiCaption() {
     btn.disabled = false; btn.textContent = '✨ Write it nicely with Lumi';
   }
 }
-function fillEventForm(d, missing, file) {
-  const set = (id, v) => { if (v) document.getElementById(id).value = v; };
+// Fills the form from a draft; onlyEmpty = never overwrite a field that already has a value. Returns the draft keys it filled.
+function fillEventForm(d, file, onlyEmpty) {
+  const filled = [];
+  const set = (id, v, key) => {
+    const el = document.getElementById(id);
+    if (!v || (onlyEmpty && el.value.trim())) return;
+    el.value = v; filled.push(key);
+  };
   document.querySelectorAll('.lumi-miss').forEach(el => el.classList.remove('lumi-miss'));
-  set('ev-name', d.name);
-  set('ev-date', d.date_local);
+  set('ev-name', d.name, 'name');
+  set('ev-date', d.date_local, 'date_local');
   const tm = /^(\d{2}):(\d{2})$/.exec(d.time_local || '');
-  if (tm) {
+  if (tm && !(onlyEmpty && readOrgEvTime())) {
     const h = parseInt(tm[1], 10);
     document.getElementById('ev-time-h').value = String(h % 12 || 12);
     document.getElementById('ev-time-m').value = tm[2];
     document.getElementById('ev-time-ap').value = h >= 12 ? 'PM' : 'AM';
+    filled.push('time_local');
   }
-  set('ev-venue', d.venue_name);
-  set('ev-addr', d.venue_address);
-  if (d.venue_city) {
+  set('ev-venue', d.venue_name, 'venue_name');
+  set('ev-addr', d.venue_address, 'venue_address');
+  if (d.venue_city && !(onlyEmpty && readEvCity())) {
     const sel = document.getElementById('ev-city-sel'), inp = document.getElementById('ev-city');
     const match = SA_CITIES.find(c => c.toLowerCase() === d.venue_city.toLowerCase());
     if (match) { sel.value = match; onEvCitySel(); }
     else { sel.value = '__other'; inp.style.display = 'block'; inp.value = d.venue_city; }
+    filled.push('venue_city');
   }
-  if (Array.isArray(d.tiers) && d.tiers.length) {
+  const tierPriced = () => [...document.querySelectorAll('#ev-tiers-list .ev-tier-row')].some(r => (r.querySelectorAll('input')[1]?.value || '') !== '');
+  if (Array.isArray(d.tiers) && d.tiers.length && !(onlyEmpty && tierPriced())) {
     document.getElementById('ev-tiers-list').innerHTML = '';
     d.tiers.forEach(t => {
       const inputs = addEvTierRow().querySelectorAll('input');
       inputs[0].value = t.name || 'General Admission';
       inputs[1].value = t.price != null ? t.price : '';
     });
+    filled.push('tiers');
   }
-  if (d.genre && d.genre !== 'other') { _evGenres.clear(); _evGenres.add(d.genre); renderEvGenreChips(); }
-  if (Array.isArray(d.lineup) && d.lineup.length) document.getElementById('ev-lineup').value = d.lineup.join(', ');
-  set('ev-desc', d.description);
-  set('ev-url', d.external_url);
-  if (/^27\d{9}$/.test(d.organiser_whatsapp || '')) set('ev-wa', d.organiser_whatsapp.replace(/^27(\d{2})(\d{3})(\d{4})$/, '0$1 $2 $3'));
-  if (d.organiser_instagram) set('ev-ig', '@' + d.organiser_instagram);
-  if (d.organiser_tiktok) set('ev-tt', '@' + d.organiser_tiktok);
+  if (d.genre && d.genre !== 'other' && !(onlyEmpty && _evGenres.size)) { _evGenres.clear(); _evGenres.add(d.genre); renderEvGenreChips(); filled.push('genre'); }
+  if (Array.isArray(d.lineup) && d.lineup.length) set('ev-lineup', d.lineup.join(', '), 'lineup');
+  set('ev-desc', d.description, 'description');
+  set('ev-url', d.external_url, 'external_url');
+  if (/^27\d{9}$/.test(d.organiser_whatsapp || '')) set('ev-wa', d.organiser_whatsapp.replace(/^27(\d{2})(\d{3})(\d{4})$/, '0$1 $2 $3'), 'organiser_whatsapp');
+  if (d.organiser_instagram) set('ev-ig', '@' + d.organiser_instagram, 'organiser_instagram');
+  if (d.organiser_tiktok) set('ev-tt', '@' + d.organiser_tiktok, 'organiser_tiktok');
   if (file) {
     try {
       const dt = new DataTransfer(); dt.items.add(file);
@@ -2219,6 +2232,7 @@ function fillEventForm(d, missing, file) {
   }
   const ids = { name: 'ev-name', date_local: 'ev-date', time_local: 'ev-time-h', venue_name: 'ev-venue',
     venue_city: document.getElementById('ev-city-sel').value === '__other' ? 'ev-city' : 'ev-city-sel' };
+  const missing = _lumiFormMissing();
   missing.forEach(k => {
     const el = ids[k] && document.getElementById(ids[k]); if (!el) return;
     el.classList.add('lumi-miss');
@@ -2232,6 +2246,13 @@ function fillEventForm(d, missing, file) {
   seenEl.style.display = seen.length ? 'block' : 'none';
   setLumiStatus(missing.length ? 'Check the details, then publish. Please add the ones marked in pink.' : 'Check the details, then publish.');
   document.getElementById('ev-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return filled;
+}
+// Form keys Lumi checks, still empty in the form (time is asked for but not required).
+function _lumiFormMissing() {
+  const v = { name: document.getElementById('ev-name').value.trim(), date_local: document.getElementById('ev-date').value,
+    time_local: readOrgEvTime(), venue_name: document.getElementById('ev-venue').value.trim(), venue_city: readEvCity() };
+  return Object.keys(v).filter(k => !v[k]);
 }
 
 // Android "Share to Pulsefy": sw.js stashes the shared poster/text in Cache Storage 'pf-share'.
@@ -2263,20 +2284,72 @@ async function pickUpShare() {
 }
 // Lumi chat (apps/shared/lumi-partner.js onAttach): 📎 poster / Quicket link → this Lumi box → lumiDraft().
 // The signed-in organiser tapped it on this page, so it starts at once (unlike Share to Pulsefy). Never publishes.
-// null = just open the card. Returns lumiDraft's { ok, message } so the chat can show errors (cap, rate limit).
+// null = just open the card (the chat closes). Otherwise the chat stays open while the form fills behind it, and
+// gets { ok, message, ask, actions }: a summary of the form, a question for what's missing (ask = the next typed
+// message goes to lumiDetailsFromChat), or "All set" buttons. Errors (cap, rate limit) come back as { ok:false, message }.
+let _lumiChatRounds = 0, _lumiAskedLineup = false;
 async function lumiFromChat(a) {
   const tab = document.querySelector('.tab[onclick*="pane-event"]');
   if (tab) switchTab(tab, 'pane-event');
-  await new Promise(r => setTimeout(r, 320)); // let the chat sheet finish closing before scrolling
-  document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
-  if (!a) return { ok: true };
+  if (!a) {
+    await new Promise(r => setTimeout(r, 320)); // let the chat sheet finish closing before scrolling
+    document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
+    return { ok: true };
+  }
   if (document.getElementById('lumi-btn').disabled) return { ok: false, message: 'Lumi is still reading the last one. Try again in a moment.' };
   _lumiFile = a.file || null;
   document.getElementById('lumi-img').value = '';
   document.getElementById('lumi-img-name').textContent = _lumiFile ? _lumiFile.name : 'No poster chosen';
   document.getElementById('lumi-text').value = String(a.text || '').slice(0, 2000);
   document.getElementById('lumi-url').value = String(a.url || '').slice(0, 300);
-  return lumiDraft();
+  _lumiChatRounds = 0; _lumiAskedLineup = false;
+  const res = await lumiDraft();
+  return res.ok ? _lumiChatReply(res, a.file ? 'photo' : 'text') : res;
+}
+// Details mode (onDetails): the organiser's typed reply + what the form already has → the same /events/draft
+// (text, counts toward the 30/day cap), filling only fields that are still empty. Max 3 replies.
+async function lumiDetailsFromChat(text) {
+  if (document.getElementById('lumi-btn').disabled) return { ok: false, message: 'Lumi is still reading the last one. Try again in a moment.' };
+  const f = _lumiFormFacts(), known = [f.name && 'name ' + f.name, f.date && 'date ' + f.date, f.time && 'start time ' + f.time,
+    f.venue && 'venue ' + f.venue, f.city && 'town ' + f.city, f.lineup && 'lineup ' + f.lineup].filter(Boolean);
+  _lumiChatRounds++;
+  const res = await lumiDraft({ text: String(text).slice(0, 1000) + (known.length ? '\nAlready known: ' + known.join('; ') : ''), onlyEmpty: true });
+  return res.ok ? _lumiChatReply(res, 'details') : res;
+}
+function _lumiFormFacts() {
+  const h = document.getElementById('ev-time-h').value, m = document.getElementById('ev-time-m').value;
+  return { name: document.getElementById('ev-name').value.trim(), date: document.getElementById('ev-date').value,
+    time: h && m ? h + ':' + m + ' ' + document.getElementById('ev-time-ap').value : '',
+    venue: document.getElementById('ev-venue').value.trim(), city: readEvCity(),
+    lineup: document.getElementById('ev-lineup').value.split(/[,\n]/).map(s => s.trim()).filter(Boolean).join(', ') };
+}
+// Chat text is built from the form's values (the chat escapes it); never publishes.
+function _lumiChatReply(res, from) {
+  const f = _lumiFormFacts(), lines = [];
+  const found = res.filled.some(k => ['name', 'date_local', 'time_local', 'venue_name', 'venue_city', 'lineup'].includes(k));
+  if (!found) lines.push(from === 'photo' ? "I couldn't find event details in that picture (it looks like a photo, not a poster). I've used it as the banner."
+    : from === 'details' ? "I couldn't pick out any new details from that." : "I couldn't find event details in that.");
+  const date = f.date ? new Date(f.date + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  const parts = [f.name, date, f.time, [f.venue, f.city].filter(Boolean).join(', '), f.lineup && 'Lineup: ' + f.lineup].filter(Boolean);
+  if (found && parts.length) lines.push("Here's what I found: " + parts.join(' · '));
+  const need = res.missing.filter(k => k !== 'time_local');
+  const edit = { label: '✏️ Edit in the form', run: () => document.getElementById('ev-name').scrollIntoView({ behavior: 'smooth', block: 'center' }) };
+  if (!need.length) {
+    if (!f.time) lines.push('No start time yet. Add it in the form if you know it.');
+    lines.push('All set ✨ Check it, place the map pin if you can, then preview and publish.');
+    return { ok: true, message: lines.join('\n\n'), actions: [
+      { label: '👁 Preview', run: previewEventForm },
+      { label: '📍 Place the pin', run: () => { document.getElementById('ev-pin-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); openEvPin(); } },
+      edit] };
+  }
+  if (_lumiChatRounds >= 3) { lines.push('Fill the rest in the form below.'); return { ok: true, message: lines.join('\n\n'), actions: [edit] }; }
+  const label = { name: 'event name', date_local: 'date', time_local: 'start time', venue_name: 'venue', venue_city: 'town' };
+  const ask = res.missing.map(k => label[k]);
+  const words = ask.length > 1 ? ask.slice(0, -1).join(', ') + ' and ' + ask[ask.length - 1] : ask[0];
+  const lineup = !f.lineup && !_lumiAskedLineup;
+  _lumiAskedLineup = true;
+  lines.push(`What's the ${words}${lineup ? " (and who's playing, if anyone)" : ''}? Send ${ask.length > 1 ? 'them' : 'it'} in one message, e.g. 'Groovy Sundaze, Sun 13 Dec 3pm, The Werehouse, Durban, DJ Jed'`);
+  return { ok: true, message: lines.join('\n\n'), ask: true };
 }
 // Admin 🤝 Organisers → "Draft with Lumi" opens /organizer?inbox=<id>: loads a post pulled from an organiser who
 // said yes (db/organiser_post_inbox.sql) into the Lumi box. Admins only; never starts Lumi by itself.
@@ -3980,6 +4053,7 @@ window.addEventListener('load', async () => {
       userId: session.user.id,
       getToken: async () => (await c.auth.getSession()).data.session?.access_token || null,
       onAttach: lumiFromChat, // 📎 / ✨ in the chat → Post with Lumi (organiser dashboard only)
+      onDetails: lumiDetailsFromChat, // the organiser's reply when Lumi asked for missing details
       });
     };
     start((await c.auth.getSession()).data.session);
