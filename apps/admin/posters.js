@@ -737,7 +737,8 @@ body.as-on #tab-posters{padding-bottom:88px}
   #tab-posters .pz-wrap{grid-template-columns:minmax(0,1fr) 380px;align-items:start}
   #tab-posters .pz-prev{position:sticky;top:80px;background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:14px}
   /* keep the whole preview + buttons on screen (and clear of the ✨ button) for tall Story posters */
-  #tab-posters canvas{width:auto;max-height:calc(100vh - 300px)}
+  #tab-posters canvas{width:auto;max-height:calc(100vh - 360px)}
+  body.as-on #tab-posters .pz-wrap{padding-right:72px}
 }`;
 
   function field(lbl, id, attrs, full) {
