@@ -1735,7 +1735,7 @@ module.exports = async (req, res) => {
         venue_name: b.venue_name, venue_city: b.venue_city, venue_lat: lat, venue_lon: lon, location_confidence: 50,
         genre: b.genre || 'other', description: b.description || null, image_url: cleanImg(b.image_url),
         price_min: b.price_min != null && b.price_min !== '' ? Number(b.price_min) : null, is_free: !!b.is_free,
-        organiser_name: b.organiser_name || 'Pulsefy', source: 'admin', is_active: true, approved: true,
+        organiser_name: b.organiser_name || 'Pulsefy', source: 'manual', is_active: true, approved: true,
       }).select().single();
       if (error) return res.status(400).json({ error: error.message });
       await logAdminAction(auth.user.id, auth.profile.display_name || auth.user.email || 'Admin', 'event_add', id, b.name, {});
