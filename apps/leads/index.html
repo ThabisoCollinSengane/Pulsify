@@ -1850,6 +1850,13 @@ function fmtDate(ts) {
     } catch (e) { err = e; }
     return { r, j, err };
   }
+  // A network error (fetch threw; not a timeout, not an HTTP error): one more try after 1.5 s.
+  async function postRetry(path, body) {
+    const res = await post(path, body);
+    if (res.r || !res.err || res.err.name === 'TimeoutError' || res.err.name === 'AbortError') return res;
+    await new Promise(ok => setTimeout(ok, 1500));
+    return post(path, body);
+  }
   function failText(res, what) {
     if (!res.r) return res.err && (res.err.name === 'TimeoutError' || res.err.name === 'AbortError')
       ? 'No answer after a minute. Try again.' : "Couldn't reach " + what + '. Check your connection and try again.';
@@ -2000,7 +2007,7 @@ function fmtDate(ts) {
     inp.value = '';
     const wait = line('muted', 'Thinking…');
     setBusy(true);
-    const res = await post('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: leadInfo(), templates: tplList() });
+    const res = await postRetry('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: leadInfo(), templates: tplList() });
     wait.remove();
     setBusy(false);
     if (!res.r || !res.r.ok || typeof res.j.reply !== 'string') { line('muted', failText(res, 'the assistant')); return; }
@@ -2012,10 +2019,60 @@ function fmtDate(ts) {
   function renderReply(j) {
     const turn = el('div', 'as-turn');
     turn.appendChild(el('div', 'as-msg as-ai', j.reply));
+    (Array.isArray(j.cards) ? j.cards : []).forEach(c => { const x = leadLookupCard(c); if (x) turn.appendChild(x); });
     (Array.isArray(j.templates) ? j.templates : []).forEach(t => { const c = tplCard(t); if (c) turn.appendChild(c); });
     (Array.isArray(j.actions) ? j.actions : []).forEach(a => { const c = actionRow(a); if (c) turn.appendChild(c); });
     list.appendChild(turn);
     list.scrollTop = Math.max(0, turn.offsetTop - 8);   // show the start of the answer
+  }
+
+  // find_lead cards from the server (id, name, category, status, city, follower_count, event_date; no email/phone).
+  // "Open" uses the full row in _cache, else fetches it through GET /leads?search= (the list's own search) by id.
+  function leadLookupCard(c) {
+    if (!c || c.type !== 'find_lead') return null;
+    const card = el('div', 'as-tpl');
+    card.appendChild(el('div', 'as-tpl-name', typeof c.title === 'string' ? c.title : 'Leads'));
+    if (c.error) { card.appendChild(el('div', 'as-tpl-note', String(c.error))); return card; }
+    const rows = (Array.isArray(c.rows) ? c.rows : []).filter(r => r && typeof r === 'object' && r.id != null);
+    if (!rows.length) { card.appendChild(el('div', 'as-tpl-note', typeof c.empty === 'string' ? c.empty : 'No leads match.')); return card; }
+    rows.forEach(l => {
+      const id = String(l.id), name = typeof l.name === 'string' && l.name ? l.name : 'Unnamed';
+      const row = el('div', 'as-lead');
+      const info = el('div', 'as-lead-info');
+      info.appendChild(el('div', 'as-lead-name', name));
+      const f = Number(l.follower_count);
+      const ev = fmtEvDate(l.event_date);
+      const meta = [CAT_LABEL[l.category] || l.category, l.status, ev ? '📅 ' + ev : '', l.city, Number.isFinite(f) && f > 0 ? fmtNum(f) + ' followers' : '']
+        .filter(x => typeof x === 'string' && x).join(' · ');
+      if (meta) info.appendChild(el('div', 'as-lead-meta', meta));
+      const err = el('div', 'as-tpl-note');
+      info.appendChild(err);
+      const open = btn('as-copy', 'Open');
+      open.setAttribute('aria-label', 'Open ' + name);
+      open.addEventListener('click', async () => {
+        if (open.disabled) return;
+        err.textContent = '';
+        if (!_cache[id]) {
+          open.disabled = true;
+          // The list search drops quotes, brackets, commas, % and * so search for the longest plain part of the name.
+          const part = name.split(/[,()%*\\'"\x60]+/).map(x => x.trim()).sort((a, b) => b.length - a.length)[0] || '';
+          try {
+            const r = await fetch(API + '/leads?search=' + encodeURIComponent(part) + '&limit=100', { headers: authHeaders(), signal: timeout(30000) });
+            const j = await safeJson(r);
+            const hit = r.ok && Array.isArray(j.leads) ? j.leads.find(x => x && String(x.id) === id) : null;
+            if (hit) _cache[id] = hit;
+          } catch (e) {}
+          open.disabled = false;
+          if (!_cache[id]) { err.textContent = "Couldn't open this lead. Search for it in the list."; return; }
+        }
+        // Under 900px the panel covers the lead window; wider, the window moves beside it.
+        if (!matchMedia('(min-width:900px)').matches) close();
+        openLead(id);
+      });
+      row.append(info, open);
+      card.appendChild(row);
+    });
+    return card;
   }
 
   function tplCard(t) {
