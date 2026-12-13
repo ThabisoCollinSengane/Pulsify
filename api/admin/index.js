@@ -428,7 +428,8 @@ async function runLookups(lookups) {
 function lookupModelData(cards) {
   const data = cards.filter(c => !ASSIST_LOOKUPS[c.type].personal).map(c => ({
     lookup: c.type, title: c.title, ...(c.error ? { note: c.error } : c.empty ? { note: c.empty } : {}),
-    rows: c.rows.map(r => Object.fromEntries(ASSIST_LOOKUPS[c.type].model.map(k => [k, r[k] ?? null]))),
+    // An organiser's name on an event that isn't public yet stays off the model.
+    rows: c.rows.map(r => Object.fromEntries(ASSIST_LOOKUPS[c.type].model.map(k => [k, k === 'organiser_name' && r.approved === false ? null : (r[k] ?? null)]))),
   }));
   let s = JSON.stringify(data);
   while (s.length > 6000) {
@@ -2258,6 +2259,7 @@ module.exports = async (req, res) => {
     /* ─── POST /admin/assistant ── { page, message, history[], lead, templates[] } → { reply, templates[], actions[], cards[] } ── */
     if (url === '/admin/assistant' && req.method === 'POST') {
       if (rateLimited(req, res, { limit: 12, windowMs: 60000, key: 'assistant' })) return;
+      const t0 = Date.now();   // the whole request must finish inside Vercel's 30 s
       const auth = await authUser(req);
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
       const input = cleanAssistInput(req.body || {});
@@ -2278,7 +2280,6 @@ module.exports = async (req, res) => {
         'Question from the Pulsefy team member:',
         message,
       ].join('\n');
-      const t0 = Date.now();
       let out = null, lookups = [];
       try {
         const o = await groqJson(userText, ASSIST_SYSTEM);

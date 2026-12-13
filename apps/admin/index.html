@@ -3921,7 +3921,7 @@ async function adminSqpFeature(promoId, on) {
   const join = a => a.filter(Boolean).join(' · ');
   const saWhen = t => { const d = new Date(t); return t && !isNaN(d) ? d.toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Johannesburg' }) : ''; };
   const evDay = d => /^\d{4}-\d{2}-\d{2}/.test(str(d)) ? saDay(str(d).slice(0, 10) + 'T12:00:00+02:00') : '';
-  const count = (v, word) => typeof v === 'number' && isFinite(v) ? v.toLocaleString('en-ZA') + ' ' + word : '';
+  const count = (v, word) => typeof v === 'number' && isFinite(v) ? v.toLocaleString('en-ZA') + ' ' + (v === 1 ? word.replace(/s$/, '') : word) : '';
   // Fills a tab's search box, then opens the tab. A list already loaded is filtered now; one still loading reads the box when it renders.
   function openSearch(tab, inputId, q, loaded, refilter) {
     const f = document.getElementById(inputId);
@@ -3933,7 +3933,8 @@ async function adminSqpFeature(promoId, on) {
     str(r.display_name) || (r.username ? '@' + str(r.username) : 'No name'),
     join([r.display_name && r.username ? '@' + str(r.username) : '', str(r.role), str(r.city),
       r.created_at ? 'joined ' + saWhen(r.created_at) : '', r.last_sign_in_at ? 'last in ' + saWhen(r.last_sign_in_at) : '']),
-    ['Open in Users', () => openSearch('users', 'user-search-inp', str(r.display_name), () => ALL_USERS.length, () => filterUsers())],
+    // The Users search only matches name and email, so a nameless account gets no button (it would show everyone).
+    r.display_name ? ['Open in Users', () => openSearch('users', 'user-search-inp', str(r.display_name), () => ALL_USERS.length, () => filterUsers())] : null,
   ];
   const eventRow = r => [
     str(r.name) || 'Untitled event',
@@ -3946,7 +3947,7 @@ async function adminSqpFeature(promoId, on) {
     find_user: userRow,
     reports: r => [
       str(r.target_name) || 'Untitled',
-      join([{ event: 'Event', business: 'Business', post: 'Post' }[r.report_type] || '', str(r.reason), str(r.status), saWhen(r.created_at)]),
+      join([{ event: 'Event', business: 'Business', post: 'Post' }[r.report_type] || '', (typeof REASON_LABELS !== 'undefined' && REASON_LABELS[r.reason]) || str(r.reason).replace(/_/g, ' '), str(r.status), saWhen(r.created_at)]),
       ['Open in Reports', () => openTab('reports')],
     ],
     events: eventRow,
