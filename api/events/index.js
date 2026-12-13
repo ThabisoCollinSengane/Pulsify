@@ -337,8 +337,9 @@ module.exports = async (req, res) => {
       const price_max = Math.max(...tiers.map(t => t.price));
       const is_free = tiers.every(t => t.price === 0);
 
-      // approved is decided server-side from the organizer's subscription — never trust the client for this.
-      const approved = !location_review && (auth.profile.subscription_type === 'premium' || auth.profile.subscription_type === 'trial');
+      // approved is decided server-side from the role/subscription — never trust the client for this.
+      // Admins go live like trial/premium organisers (location_review never applies to them).
+      const approved = !location_review && (auth.profile.role === 'admin' || auth.profile.subscription_type === 'premium' || auth.profile.subscription_type === 'trial');
 
       const eventId = 'org_' + auth.user.id.slice(0, 8) + '_' + Date.now();
 

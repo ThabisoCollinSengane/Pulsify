@@ -439,11 +439,12 @@ ${text.slice(0, 4000)}`;
         return res.status(400).json({ error: 'Message is required (max 1000 characters).' });
 
       const { data: profile } = await sb().from('profiles')
-        .select('display_name,role,city,subscription_type').eq('id', user.id).single();
+        .select('display_name,role,city').eq('id', user.id).single();
       const role = profile?.role === 'business' ? 'business' : profile?.role === 'organizer' ? 'organizer' : profile?.role === 'admin' ? 'organizer' : null;
       if (!role) return res.status(403).json({ error: 'Lumi for partners is available to organizer and business accounts.' });
 
-      const lines = [`Account: ${profile.display_name || 'Unnamed'} (${role}${profile.subscription_type ? ', plan: ' + profile.subscription_type : ', free plan'})${profile.city ? ', ' + profile.city : ''}`];
+      // No plan in here: the model turned it into "you're on a premium plan" (Premium isn't offered).
+      const lines = [`Account: ${profile.display_name || 'Unnamed'} (${role})${profile.city ? ', ' + profile.city : ''}`];
       const since = addDays(saToday(), -30);
       const { data: evs } = await sb().from('events')
         .select('id,name,date_local,time_local,venue_name,venue_city,approved,is_active,like_count')
@@ -451,20 +452,19 @@ ${text.slice(0, 4000)}`;
         .order('date_local', { ascending: true }).limit(15);
       if (evs?.length) {
         const { data: bks } = await sb().from('bookings')
-          .select('event_id,quantity,unit_price,checked_in').eq('status', 'confirmed').in('event_id', evs.map(e => e.id));
+          .select('event_id,quantity,checked_in').eq('status', 'confirmed').in('event_id', evs.map(e => e.id));
         const agg = {};
         for (const b of bks || []) {
-          const a = agg[b.event_id] || (agg[b.event_id] = { tickets: 0, revenue: 0, checkedIn: 0 });
+          const a = agg[b.event_id] || (agg[b.event_id] = { tickets: 0, checkedIn: 0 });
           a.tickets += b.quantity || 0;
-          a.revenue += (Number(b.unit_price) || 0) * (b.quantity || 0);
           if (b.checked_in) a.checkedIn += b.quantity || 0;
         }
         const today = saToday();
         lines.push('Events (last 30 days + upcoming):');
         for (const e of evs) {
-          const a = agg[e.id] || { tickets: 0, revenue: 0, checkedIn: 0 };
+          const a = agg[e.id] || { tickets: 0, checkedIn: 0 };
           const state = !e.is_active ? 'inactive' : e.approved === false ? 'awaiting admin approval' : e.date_local < today ? 'past' : 'live';
-          lines.push(`- ${e.name} — ${fmtDay(e.date_local)} ${e.date_local}${e.time_local ? ' ' + String(e.time_local).slice(0, 5) : ''} @ ${e.venue_name || 'venue TBA'}${e.venue_city ? ', ' + e.venue_city : ''} | ${state} | ${a.tickets} tickets sold, R${a.revenue.toFixed(0)} ticket revenue (before fees), ${a.checkedIn} checked in | ${e.like_count || 0} likes | https://pulsefy.co.za/?ev=${e.id}`);
+          lines.push(`- ${e.name} — ${fmtDay(e.date_local)} ${e.date_local}${e.time_local ? ' ' + String(e.time_local).slice(0, 5) : ''} @ ${e.venue_name || 'venue TBA'}${e.venue_city ? ', ' + e.venue_city : ''} | ${state} | ${a.tickets} RSVPs/tickets on Pulsefy, ${a.checkedIn} checked in | ${e.like_count || 0} likes | https://pulsefy.co.za/?ev=${e.id}`);
         }
       } else {
         lines.push('Events: none in the last 30 days or upcoming.');
