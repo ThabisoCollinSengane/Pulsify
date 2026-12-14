@@ -2413,9 +2413,10 @@ async function _takeHandoff() {
   }
 }
 async function pickUpHandoff() {
-  if (new URLSearchParams(location.search).get('handoff') !== '1' || currentProfile?.role !== 'admin') return;
-  const h = await _takeHandoff();
+  if (new URLSearchParams(location.search).get('handoff') !== '1') return;
+  const h = await _takeHandoff();   // always empties the stash
   history.replaceState(history.state, '', '/organizer');
+  if (currentProfile?.role !== 'admin') return;
   if (!h || (!h.file && !h.text && !h.url)) return;
   if (h.organiser) document.getElementById('ev-org-name').value = h.organiser;
   const tab = document.querySelector('.tab[onclick*="pane-event"]');

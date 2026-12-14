@@ -58,13 +58,14 @@
     org.autocomplete = 'off';
     org.value = String((opts && opts.organiser) || '').trim().slice(0, 80);
     orgLbl.appendChild(org);
+    const orgNote = el('div', 'as-tpl-note', "Only post under an organiser's name if they've said yes.");
 
     const err = el('div', 'as-err');
     const row = el('div', 'as-confirm-row');
     const go = btn('as-act-btn as-go', GO_LABEL);
     const no = btn('as-cancel', 'Cancel');
     row.append(go, no);
-    box.append(file, pick, fname, txtLbl, orgLbl, err, row);
+    box.append(file, pick, fname, txtLbl, orgLbl, orgNote, err, row);
 
     pick.addEventListener('click', () => file.click());
     file.addEventListener('change', () => {
@@ -102,6 +103,8 @@
         go.textContent = GO_LABEL;
         return;
       }
+      // Back from /organizer (page restored from the back/forward cache): the buttons work again.
+      addEventListener('pageshow', () => { go.disabled = no.disabled = pick.disabled = false; go.textContent = GO_LABEL; }, { once: true });
       location.href = '/organizer?handoff=1';
     });
     return box;
