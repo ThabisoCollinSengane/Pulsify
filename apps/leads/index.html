@@ -1806,6 +1806,7 @@ function fmtDate(ts) {
 }
 </script>
 
+<script src="/apps/shared/event-handoff.js" defer></script>
 <script>
 // ── Pulsefy assistant (✨) ────────────────────────────────────────────────────
 // Floating button + chat sheet, shown once signed in (the auth gate is hidden).
@@ -1818,6 +1819,7 @@ function fmtDate(ts) {
   const PAGE = 'leads';
   const CHIPS = ['Which template for this lead?', 'Find new Instagram leads'];
   const QUICK = [
+    { label: 'Post an event', type: 'post_event' },
     { label: 'Find new leads', type: 'instagram_scan' },
     { label: 'Who should I contact first?', type: 'top_leads' },
     { label: 'Mark as contacted', type: 'set_status', params: { status: 'contacted' } },
@@ -1833,6 +1835,8 @@ function fmtDate(ts) {
   };
   // A request (not a question) to run/find new leads or a scan: "Run new leads", "Find more leads", "Start the scan".
   const SCAN_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+)?((run|start|get|load|fetch|pull|find)\b[^?]{0,25}\b(new|more|fresh)\s+(instagram\s+|tiktok\s+)?leads?\b|(run|start)\b[^?]{0,15}\b(scan|scrape)\b|scan\s+(instagram|for (new\s+)?leads)\b)/i;
+  // "Post an event", "please create an event", "upload a poster": the poster card straight away, no model call.
+  const POST_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+)?((post|create|add)\s+(an?\s+|new\s+|an?\s+new\s+)?events?|upload\s+(an?\s+)?poster)\s*[.!]?\s*$/i;
   // Not who Pulsefy is for (shops, salons, churches, property): never in "Contact these first".
   // Keep in step with NOT_FIT in scripts/scrape-durban-social.js.
   const TOP_NOT_FIT = /homeware|clothing|apparel|christian (cent|fellowship)|\bsalon\b|\bnails\b|real ?estate|property/i;
@@ -2014,6 +2018,7 @@ function fmtDate(ts) {
     inp.value = '';
     // "Run new leads", "find more leads", "start the scan": the scan card straight away, no model call.
     if (SCAN_ASK.test(q)) { await runIntent('instagram_scan'); return; }
+    if (POST_ASK.test(q)) { await runIntent('post_event'); return; }
     const wait = line('muted', 'Thinking…');
     setBusy(true);
     const res = await postRetry('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: leadInfo(), templates: tplList() });
@@ -2177,6 +2182,10 @@ function fmtDate(ts) {
       const row = actionRow({ type, label: 'Run the Instagram lead scan' });
       turn.appendChild(row);
       row.querySelector('button').click();   // shows the cost + Confirm; nothing runs until Confirm
+    };
+    else if (type === 'post_event') build = turn => {   // page-only (never /assistant/run): apps/shared/event-handoff.js
+      if (!window.EventHandoff) { turn.appendChild(el('div', 'as-msg as-muted', "Couldn't load the poster tool. Reload the page.")); return; }
+      turn.appendChild(EventHandoff.card({ organiser: _activeLead ? String(_activeLead.name || '') : '' }));
     };
     if (!build) return;
     const turn = el('div', 'as-turn');

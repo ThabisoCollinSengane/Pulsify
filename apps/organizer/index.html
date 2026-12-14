@@ -1874,6 +1874,7 @@ async function init() {
   }
   pickUpShare();
   pickUpInbox();
+  pickUpHandoff();
   if (currentProfile.role === 'admin') document.getElementById('ev-org-wrap').style.display = '';
 
   document.getElementById('org-name').textContent = currentProfile.display_name || currentUser.email?.split('@')[0] || 'Organizer';
@@ -2393,6 +2394,43 @@ async function pickUpInbox() {
   } catch (e) {
     setLumiStatus(e.message || 'Couldn\'t load that post.', true);
   }
+}
+// Admin assistants (/admin, /leads: "Post an event", apps/shared/event-handoff.js) put a poster/details in Cache
+// Storage 'pf-handoff' and open /organizer?handoff=1. Only our own pages write that cache (sw.js only writes
+// 'pf-share', which any site can fill), so Lumi starts at once in the chat (LumiPartner.post). Admins only; never publishes.
+async function _takeHandoff() {
+  try {
+    if (!(await caches.has('pf-handoff'))) return null;
+    const c = await caches.open('pf-handoff');
+    const [metaRes, posterRes] = await Promise.all([c.match('/__handoff/meta'), c.match('/__handoff/poster')]);
+    const meta = metaRes ? await metaRes.json() : null;
+    const blob = posterRes ? await posterRes.blob() : null;
+    if (!meta || !meta.at || Date.now() - meta.at > 3600e3) return null;
+    const file = blob && blob.size && /^image\/(jpeg|png|webp)$/.test(blob.type) ? new File([blob], String(meta.name || 'poster').slice(0, 100), { type: blob.type }) : null;
+    return { file, text: String(meta.text || '').slice(0, 2000), url: String(meta.url || '').slice(0, 300), organiser: String(meta.organiser || '').trim().slice(0, 80) };
+  } catch (_) { return null; } finally {
+    try { await caches.delete('pf-handoff'); } catch (_) {}
+  }
+}
+async function pickUpHandoff() {
+  if (new URLSearchParams(location.search).get('handoff') !== '1') return;
+  const h = await _takeHandoff();   // always empties the stash
+  history.replaceState(history.state, '', '/organizer');
+  if (currentProfile?.role !== 'admin') return;
+  if (!h || (!h.file && !h.text && !h.url)) return;
+  if (h.organiser) document.getElementById('ev-org-name').value = h.organiser;
+  const tab = document.querySelector('.tab[onclick*="pane-event"]');
+  if (tab) switchTab(tab, 'pane-event');
+  const label = h.file ? '📎 ' + h.file.name.slice(0, 60) + (h.text ? '\n' + h.text.slice(0, 80) : '') : (h.text || h.url).slice(0, 80);
+  for (let i = 0; i < 100; i++) {   // LumiPartner starts on window load + a profile read (wait up to ~20 s)
+    if (window.LumiPartner?.post && LumiPartner.post({ file: h.file, text: h.text, url: h.url }, label)) return;
+    await new Promise(r => setTimeout(r, 200));
+  }
+  if (h.file) { _lumiFile = h.file; document.getElementById('lumi-img-name').textContent = h.file.name; }
+  document.getElementById('lumi-text').value = h.text;
+  document.getElementById('lumi-url').value = h.url;
+  setLumiStatus('Loaded. Tap "Fill the form for me".');
+  document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
 }
 
 async function submitEvent() {

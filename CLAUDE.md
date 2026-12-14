@@ -424,6 +424,10 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   (`PARTNER_GUIDE.organizer`) has no Premium/plan story and partner-chat no longer sends the plan or Rand revenue
   (the model told an admin "you're on a premium plan"). Admins' events go live like trial/premium
   (`POST /events`, still subject to `location_review`, which never applies to admins).
+- **From the admin assistants (14 Dec 2026):** /admin + /leads "Post an event" (quick button or typed; page-only intent `post_event`)
+  shows `EventHandoff.card` (`apps/shared/event-handoff.js`), which stores poster/text/organiser in Cache Storage `pf-handoff` and opens
+  `/organizer?handoff=1`; `pickUpHandoff` (admins only, ≤ 1 h, always deleted) sets `#ev-org-name` and calls `LumiPartner.post()` (same
+  path as 📎). It starts Lumi at once since only our page JS writes `pf-handoff` (unlike `pf-share`, any site). Never publishes.
 
 ### Organiser contact on events (12 Dec 2026, `db/event_contact_fields.sql`)
 - `events.organiser_whatsapp` (27XXXXXXXXX, SA cellphones 06x/07x/081-085 only), `organiser_instagram` / `organiser_tiktok`

@@ -10,6 +10,12 @@
  * the chat, then run; ask = "details mode": the next typed message goes to onDetails(text) (same reply shape)
  * instead of the chat model, until a reply without ask, ✕ Cancel, a chip or New chat (never saved).
  * Only text goes into the stored chat (e.g. "📎 poster.jpg"), never the poster itself.
+ *
+ *   LumiPartner.post({ file, text, url }, label) → true if started
+ *
+ * Opens the sheet and runs the same path as 📎 (label = the user's chat line, e.g. "📎 poster.jpg").
+ * /organizer calls it for an admin handoff (apps/shared/event-handoff.js). false (nothing done) before init,
+ * without onAttach, or while Lumi is busy.
  * The conversation lives in localStorage per user (7 days), so closing the sheet or
  * reloading the dashboard keeps it. Styling follows the landing-page Lumi sheet and
  * the dashboards' CSS variables. */
@@ -305,5 +311,11 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
       build();
     },
     open() { if (cfg) open(); },
+    post(input, label) {
+      if (!cfg || !cfg.onAttach || busy || !input) return false;
+      open();
+      attach(input, label);
+      return true;
+    },
   };
 })();

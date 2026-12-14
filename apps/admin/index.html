@@ -186,7 +186,7 @@ body.as-open .as-sheet{display:flex}
 .as-chip:hover{border-color:var(--or);color:var(--or)}
 .as-chip:disabled{opacity:.5;cursor:default}
 /* quick buttons above the input: run on the page, no model call */
-.as-quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 12px 0;border-top:1px solid var(--border);flex-shrink:0}
+.as-quick{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0;border-top:1px solid var(--border);flex-shrink:0}
 .as-quick::-webkit-scrollbar{display:none}
 .as-quick .as-chip{flex-shrink:0;white-space:nowrap}
 .as-quick+.as-form{border-top:none}
@@ -221,6 +221,12 @@ body.as-open .as-sheet{display:flex}
 .as-confirm{width:100%;background:var(--surf);border:1px solid var(--border2);border-radius:14px;padding:12px}
 .as-cost{font-size:.8rem;color:var(--mu2);line-height:1.5;margin-bottom:10px}
 .as-confirm-row{display:flex;gap:8px;flex-wrap:wrap}
+/* "Post an event" card (apps/shared/event-handoff.js) */
+.as-tpl{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.as-tpl-name{font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--or);letter-spacing:.03em}
+.as-tpl-note{font-size:.76rem;color:var(--mu2);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.as-lbl{display:block;font-size:.72rem;color:var(--mu2)}
+.as-lbl .inp{display:block;width:100%;min-height:44px;margin:4px 0 0;font-size:16px}
 .as-form{display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--border);flex-shrink:0}
 .as-inp{flex:1;min-width:0;min-height:44px;background:rgba(255,255,255,.04);border:1px solid var(--border2);border-radius:12px;padding:0 14px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:16px;outline:none}
 .as-inp:focus{border-color:var(--or)}
@@ -229,7 +235,6 @@ body.as-open .as-sheet{display:flex}
 .as-fab:focus-visible,.as-sheet button:focus-visible{outline:2px solid var(--li);outline-offset:2px}
 @media(min-width:760px){
   body.as-open .as-scrim{display:none}
-  .as-quick{flex-wrap:wrap}
   .as-fab{right:24px;bottom:24px}
   .as-sheet{left:auto;right:20px;bottom:20px;width:420px;height:min(640px,calc(100vh - 100px));border-bottom:1px solid var(--border2);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 }
@@ -1109,6 +1114,7 @@ body.as-open .as-sheet{display:flex}
 </div>
 
 <script src="/admin/posters.js"></script>
+<script src="/apps/shared/event-handoff.js" defer></script>
 <script>
 /* ── Supabase client ── */
 const SUPA_URL = 'https://cjzewfvtdayjgjdpdmln.supabase.co';
@@ -3407,10 +3413,13 @@ async function adminSqpFeature(promoId, on) {
   const PAGE = 'admin';
   const CHIPS = ['Who signed up this week?', "Pull organisers' posts", 'How do I port an organiser?'];
   const QUICK = [
+    { label: 'Post an event', type: 'post_event' },
     { label: 'What needs my attention?', type: 'attention' },
     { label: 'Weekly summary', type: 'weekly_summary' },
   ];
   const INTENTS = ['attention', 'weekly_summary'];
+  // "Post an event", "please create an event", "upload a poster": the poster card straight away, no model call.
+  const POST_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+)?((post|create|add)\s+(an?\s+|new\s+|an?\s+new\s+)?events?|upload\s+(an?\s+)?poster)\s*[.!]?\s*$/i;
   const SAFE_ID = /^[A-Za-z0-9_.:-]{1,120}$/;   // events.id rule (db/safe_ids_and_urls.sql); UUIDs pass too
   const COST = {
     instagram_scan: 'This uses about $1 of the Apify credit ($5 a month).',
@@ -3577,6 +3586,7 @@ async function adminSqpFeature(promoId, on) {
     if (empty) empty.remove();
     line('me', q);
     inp.value = '';
+    if (POST_ASK.test(q)) { await runIntent('post_event'); return; }
     const wait = line('muted', 'Thinking…');
     setBusy(true);
     const res = await postRetry('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: null, templates: [] });
@@ -3638,13 +3648,18 @@ async function adminSqpFeature(promoId, on) {
 
   // ── Intents: data from the admin GET routes, ids kept in closures, text only via textContent ──
   async function runIntent(type) {
-    const build = type === 'attention' ? attentionCard : type === 'weekly_summary' ? summaryCard : null;
+    const build = type === 'attention' ? attentionCard : type === 'weekly_summary' ? summaryCard : type === 'post_event' ? postEventCard : null;
     if (!build) return;
     const turn = el('div', 'as-turn');
     list.appendChild(turn);
     const shown = build(turn);
     list.scrollTop = Math.max(0, turn.offsetTop - 8);
     await shown;
+  }
+  // Page-only (never /assistant/run): poster + details → /organizer?handoff=1 (apps/shared/event-handoff.js).
+  function postEventCard(turn) {
+    if (!window.EventHandoff) { turn.appendChild(el('div', 'as-msg as-muted', "Couldn't load the poster tool. Reload the page.")); return; }
+    turn.appendChild(EventHandoff.card({ organiser: '' }));
   }
   async function getJson(path) {
     const res = await api('GET', path);
