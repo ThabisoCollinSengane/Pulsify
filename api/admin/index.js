@@ -618,12 +618,16 @@ module.exports = async (req, res) => {
       if (!auth2 || auth2.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
       const leadToken = tokenFrom(req);
 
-      const { status, notes } = req.body || {};
+      const { status, notes, email } = req.body || {};
       // Same list as STATUSES in GET /leads.
       if (status !== undefined && !['new', 'contacted', 'converted', 'ignored'].includes(status)) return res.status(400).json({ error: 'Invalid status' });
+      // An address the team got from the lead (DM, call): one plain address, saved lower-case.
+      const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : null;
+      if (email !== undefined && !(cleanEmail && cleanEmail.length <= 120 && /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[a-z]{2,}$/.test(cleanEmail))) return res.status(400).json({ error: 'That email address doesn\'t look right.' });
       const updates = { updated_at: new Date().toISOString() };
       if (status !== undefined) updates.status = status;
       if (notes  !== undefined) updates.notes  = notes;
+      if (email  !== undefined) updates.email  = cleanEmail;
 
       const { data, error } = await sbAs(leadToken).from('scraped_leads')
         .update(updates).eq('id', leadId).select().single();
@@ -1469,7 +1473,7 @@ module.exports = async (req, res) => {
       if (acts.length) await sb().from('lead_activities').insert(acts);
       if (sentIds.length) await sb().from('scraped_leads').update({ status: 'contacted', updated_at: new Date().toISOString() }).in('id', sentIds);
 
-      return res.status(200).json({ sent, skipped });
+      return res.status(200).json({ sent, skipped, sent_ids: sentIds });
     }
 
     /* ─── GET /leads/followups ─── all pending follow-ups ─────────── */
