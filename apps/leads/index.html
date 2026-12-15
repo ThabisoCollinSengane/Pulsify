@@ -41,6 +41,14 @@ body{padding-top:58px}
 .tm-item:hover,.tm-item:focus-visible{background:rgba(255,255,255,.05)}
 .tm-item:disabled{opacity:.6;cursor:default}
 .tm-sub{font-family:'DM Sans',sans-serif;font-weight:400;font-size:.7rem;color:var(--mu2);margin-top:2px}
+/* new email replies (POST /leads/check-replies) */
+.rp-banner{background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.25);border-radius:14px;padding:6px 12px;margin-bottom:14px}
+.rp-banner[hidden]{display:none}
+.rp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--cy)}
+.rp-x{min-width:44px;min-height:44px;background:none;border:none;color:var(--mu2);font-size:1rem;cursor:pointer}
+.rp-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--border)}
+.rp-txt{flex:1;min-width:0;font-size:.78rem;color:var(--tx);overflow-wrap:anywhere}
+.rp-row .btn-sm{min-height:44px;flex-shrink:0}
 /* segmented view switch */
 .seg{display:flex;gap:4px;background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:4px;margin-bottom:14px;max-width:440px}
 .seg-btn{flex:1;min-height:44px;background:none;border:none;border-radius:50px;color:var(--mu2);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;white-space:nowrap}
@@ -333,8 +341,10 @@ body.as-on .main-wrap{padding-bottom:96px}
       <button class="tm-item" role="menuitem" id="hs-sync-btn" onclick="syncAllToHubSpot(this)">⇪ Sync all to HubSpot</button>
       <button class="tm-item" role="menuitem" onclick="closeTools();openScrapeModal()">🔍 Scrape map venues (OSM)<span class="tm-sub">May return 0 — the map server often blocks us</span></button>
       <button class="tm-item" role="menuitem" id="tm-email" onclick="emailToolClick()">✉️ Email status<span class="tm-sub" id="tm-email-sub">Checking…</span></button>
+      <button class="tm-item" role="menuitem" id="tm-replies" onclick="checkRepliesTool()">↩ Check email replies<span class="tm-sub" id="tm-replies-sub">Replies to our emails in hello@pulsefy.co.za</span></button>
     </div>
   </div>
+  <div class="rp-banner" id="rp-banner" hidden></div>
 
   <div class="seg" role="tablist">
     <button class="seg-btn active" id="seg-leads" role="tab" onclick="setView('leads')">Leads</button>
@@ -693,6 +703,7 @@ async function init() {
   setView(_ui.view);
   checkEmailStatus();
   loadDraftsBadge();
+  checkReplies().then(showReplies);   // quiet: only says something when there are new replies
   await loadTemplates();
 }
 
@@ -739,6 +750,71 @@ async function sendTestEmail() {
   const r = await fetch(`${API}/admin/test-email`, { method: 'POST', headers: authHeaders() });
   const j = await safeJson(r);
   toast(r.ok ? `✅ Test email sent to ${j.to}` : `❌ ${j.error || 'Send failed'}`, r.ok);
+}
+
+// ── Email replies (POST /leads/check-replies: reads hello@pulsefy.co.za, saves replies as email_reply activity) ──
+// → { configured, new, replies:[{lead_id,name,subject,date}], message?, error?, throttled? } or { error } on failure.
+async function checkReplies() {
+  try {
+    const r = await fetch(`${API}/leads/check-replies`, { method: 'POST', headers: authHeaders() });
+    const j = await safeJson(r);
+    return r.ok ? j : { error: j.error || `Couldn't check replies (${r.status}).` };
+  } catch (e) { return { error: "Couldn't check replies. Check your connection and try again." }; }
+}
+function repliesText(j) {
+  if (j.configured === false) return j.message || "Replies aren't set up yet.";
+  if (j.error) return j.error;
+  const n = j.new || 0;
+  return n ? `↩ ${n} new email repl${n === 1 ? 'y' : 'ies'}` : 'No new replies';
+}
+// Toast + banner when there are new replies (up to 5 rows, each with Open).
+function showReplies(j) {
+  if (!j || !(j.new > 0) || !Array.isArray(j.replies)) return;
+  toast(repliesText(j));
+  const box = document.getElementById('rp-banner');
+  box.textContent = '';
+  const head = document.createElement('div'); head.className = 'rp-head';
+  const title = document.createElement('span'); title.textContent = repliesText(j);
+  const x = document.createElement('button'); x.className = 'rp-x'; x.type = 'button'; x.textContent = '✕';
+  x.setAttribute('aria-label', 'Hide replies');
+  x.onclick = () => { box.hidden = true; };
+  head.append(title, x); box.appendChild(head);
+  j.replies.slice(0, 5).forEach(rp => {
+    const row = document.createElement('div'); row.className = 'rp-row';
+    const t = document.createElement('div'); t.className = 'rp-txt';
+    t.textContent = `↩ ${rp.name || 'A lead'} replied: ${rp.subject || '(no subject)'}`;
+    const b = document.createElement('button'); b.className = 'btn-sm'; b.type = 'button'; b.textContent = 'Open';
+    b.onclick = async () => {
+      b.disabled = true;
+      const ok = await ensureLead(rp.lead_id, rp.name);
+      b.disabled = false;
+      if (ok) openLead(String(rp.lead_id)); else toast("Couldn't open this lead. Search for it in the list.", false);
+    };
+    row.append(t, b); box.appendChild(row);
+  });
+  box.hidden = false;
+}
+async function checkRepliesTool() {
+  const sub = document.getElementById('tm-replies-sub');
+  sub.textContent = 'Checking…';
+  const j = await checkReplies();
+  sub.textContent = repliesText(j);
+  if (j.new > 0) showReplies(j); else toast(repliesText(j), !j.error && j.configured !== false);
+}
+// Puts the lead in _cache (openLead reads it): GET /leads?search= with the longest plain part of the name
+// (the list search drops quotes, brackets, commas, % and *), then the row with this id.
+async function ensureLead(id, name) {
+  id = String(id);
+  if (_cache[id]) return true;
+  const part = String(name || '').split(/[,()%*\\'"\x60]+/).map(x => x.trim()).sort((a, b) => b.length - a.length)[0] || '';
+  if (!part) return false;
+  try {
+    const r = await fetch(`${API}/leads?search=${encodeURIComponent(part)}&limit=100`, { headers: authHeaders() });
+    const j = await safeJson(r);
+    const hit = r.ok && Array.isArray(j.leads) ? j.leads.find(x => x && String(x.id) === id) : null;
+    if (hit) _cache[id] = hit;
+  } catch (e) {}
+  return !!_cache[id];
 }
 
 // ── Last scan line ───────────────────────────────────────────────────────────
@@ -1141,7 +1217,7 @@ async function loadActivity() {
   const r = await fetch(`${API}/leads/${l.id}/activity`, { headers: authHeaders() });
   if (!r.ok) { document.getElementById('tab-activity').innerHTML = '<div class="act-empty">Failed to load</div>'; return; }
   const { activities } = await safeJson(r);
-  const icons = { email_sent:'✉️', whatsapp_sent:'💬', status_changed:'🔄', note_added:'📝', follow_up_scheduled:'📅', follow_up_completed:'✅', event_created:'🎉' };
+  const icons = { email_sent:'✉️', email_reply:'↩', whatsapp_sent:'💬', status_changed:'🔄', note_added:'📝', follow_up_scheduled:'📅', follow_up_completed:'✅', event_created:'🎉' };
   const html = (activities||[]).map(a => `<div class="act-item">
     <div class="act-icon">${icons[a.type]||'📌'}</div>
     <div class="act-body"><div class="act-sum">${escH(a.summary||a.type)}</div>${a.data?.text || a.data?.body ? `<details style="margin-top:4px;font-size:.72rem;color:var(--mu)"><summary style="cursor:pointer">Full message</summary><div style="white-space:pre-wrap;margin-top:4px">${escH(a.data.text || a.data.body)}</div></details>` : ''}<div class="act-time">${fmtDate(a.created_at)}</div></div>
@@ -1843,6 +1919,7 @@ function fmtDate(ts) {
     { label: 'Mark as contacted', type: 'set_status', params: { status: 'contacted' } },
     { label: 'Open WhatsApp', type: 'whatsapp' },
     { label: 'Send email', type: 'email' },
+    { label: 'Check replies', type: 'check_replies' },
     { label: 'They said yes', type: 'add_consent' },
   ];
   const INTENTS = ['top_leads', 'set_status', 'whatsapp', 'add_consent'];
@@ -2201,6 +2278,7 @@ function fmtDate(ts) {
       close();
       openEmailForActive();
     };
+    else if (type === 'check_replies') build = repliesCard;   // page-only, never the model
     else if (type === 'add_consent') build = consentForm;
     else if (type === 'instagram_scan') build = turn => {
       say(turn, 'The Instagram scan looks for new Durban organisers, venues, events and food places. It takes a few minutes; the new leads then show in the list.');
@@ -2222,6 +2300,42 @@ function fmtDate(ts) {
   function say(turn, text) { turn.appendChild(el('div', 'as-msg as-ai', text)); }
   function noLead(turn) { say(turn, 'Open a lead first: tap one in the list, then try again.'); }
   const LEAD_CHANGED = 'The open lead changed, open it again.';
+
+  // New email replies (same POST /leads/check-replies as Tools), each with Open.
+  async function repliesCard(turn) {
+    const card = el('div', 'as-tpl');
+    card.appendChild(el('div', 'as-tpl-name', 'Email replies'));
+    const note = el('div', 'as-tpl-note', 'Checking hello@pulsefy.co.za…');
+    card.appendChild(note);
+    turn.appendChild(card);
+    const j = await checkReplies();
+    note.textContent = repliesText(j) + (j.throttled ? ' (checked in the last 2 minutes)' : '');
+    if (!(j.new > 0) || !Array.isArray(j.replies)) return;
+    j.replies.forEach(rp => {
+      const id = String(rp.lead_id), name = rp.name || 'A lead';
+      const row = el('div', 'as-lead');
+      const info = el('div', 'as-lead-info');
+      info.appendChild(el('div', 'as-lead-name', name));
+      info.appendChild(el('div', 'as-lead-meta', rp.subject || '(no subject)'));
+      const err = el('div', 'as-tpl-note');
+      info.appendChild(err);
+      const open = btn('as-copy', 'Open');
+      open.setAttribute('aria-label', 'Open ' + name);
+      open.addEventListener('click', async () => {
+        if (open.disabled) return;
+        err.textContent = '';
+        open.disabled = true;
+        const ok = await ensureLead(id, rp.name);
+        open.disabled = false;
+        if (!ok) { err.textContent = "Couldn't open this lead. Search for it in the list."; return; }
+        // Under 900px the panel covers the lead window; wider, the window moves beside it.
+        if (!matchMedia('(min-width:900px)').matches) close();
+        openLead(id);
+      });
+      row.append(info, open);
+      card.appendChild(row);
+    });
+  }
 
   // Top 5 "To contact": event date from today (soonest first), then venues, then the rest (score, then followers).
   async function topLeadsCard(turn) {

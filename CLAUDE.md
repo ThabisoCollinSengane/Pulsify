@@ -484,6 +484,14 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   (plain fields, rendered with textContent; buttons only open tabs). PERSONAL ones (`new_signups`, `find_user`, `reports`)
   never reach Groq; PUBLIC ones (`events`, `find_event`, `top_events`, `find_lead` (also /leads), `find_business`) send only
   their `model` fields (no ids, email or phone) to a 2nd call that writes the answer. Both pages retry once on a network error.
+- **Lead email replies** (15 Dec 2026): `POST /leads/check-replies` (api/admin/index.js, admin only) reads the INBOX of
+  hello@pulsefy.co.za (the outreach reply-to) through `lib/inbox.js` (imapflow + mailparser): **read-only** (EXAMINE,
+  BODY.PEEK; never flags, moves or deletes), last 30 days, ≤ 50 messages whose From is a lead's email, text cut before the
+  quoted part, ≤ 3000 chars. Saved as `lead_activities` `email_reply` (`data.message_id/from/subject/date/body`), deduped per
+  lead by `message_id`; 1 read per 2 min per instance, 20 s IMAP deadline. Env (Vercel, server only): `IMAP_PASS` (+ optional
+  `IMAP_HOST`, `IMAP_PORT` 993, `IMAP_USER`), falling back to `SMTP_HOST`/`SMTP_USER`/`SMTP_PASS`; without a password it
+  answers `configured:false`. /leads checks on load (toast + banner), Tools "↩ Check email replies", assistant "Check
+  replies" (page-only). Privacy policy v1.5 says replies are kept with the lead record.
 
 ### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`
 The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, saved as organiser-placed (90).

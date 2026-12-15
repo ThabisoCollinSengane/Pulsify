@@ -9,6 +9,7 @@ const cleanImg = u => {
 const { upsertContact, pushLead, hubspotStatus } = require('../../lib/hubspot');
 const { sendLeadEmail, sendMarketingEmail, sendEventApprovedEmail, sendEventRejectedEmail, sendClaimLinkEmail, EMAIL_CONFIGURED } = require('../../lib/email');
 const { queueEmail } = require('../../lib/email-queue');
+const { fetchLeadReplies, safeReason, INBOX_CONFIGURED } = require('../../lib/inbox');
 const PUBLIC_URL = process.env.PUBLIC_URL || 'https://pulsefy.co.za';
 
 /* ─── Organiser consent list (db/organiser_consents.sql) ───
@@ -80,6 +81,56 @@ async function removeInboxPosts(posts) {
   }
   const { error } = await sb().from('organiser_post_inbox').delete().in('id', posts.map(p => p.id));
   if (error) console.error('[organiser-inbox] row delete failed');
+}
+
+/* ─── Lead email replies (POST /leads/check-replies, lib/inbox.js) ─── */
+let _lastReplyCheck = null;   // { at, result }: one mailbox read per 2 minutes per instance
+async function checkLeadReplies() {
+  const since = new Date(Date.now() - 30 * 86400000);
+  // Every lead with an address: lower-case address → leads.
+  const byAddr = new Map();
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await sb().from('scraped_leads').select('id,name,email')
+      .not('email', 'is', null).order('id').range(from, from + 999);
+    if (error) return { configured: true, error: "Couldn't load the leads. Try again." };
+    for (const l of data || []) {
+      const a = String(l.email).trim().toLowerCase();
+      if (!a) continue;
+      if (!byAddr.has(a)) byAddr.set(a, []);
+      byAddr.get(a).push(l);
+    }
+    if (!data || data.length < 1000) break;
+  }
+  if (!byAddr.size) return { configured: true, new: 0, replies: [] };
+
+  let msgs;
+  try { msgs = await fetchLeadReplies({ addresses: new Set(byAddr.keys()), since, timeoutMs: 20000 }); }
+  catch (e) {
+    console.warn('[inbox] read failed:', e.code || (e.timedOut ? 'timeout' : 'error'));
+    return { configured: true, error: `Couldn't read the mailbox: ${safeReason(e)}.` };
+  }
+  if (!msgs.length) return { configured: true, new: 0, replies: [] };
+
+  // Already stored replies: every one is inserted after its email arrived, so after `since`.
+  const { data: known, error: kErr } = await sb().from('lead_activities').select('lead_id,msg:data->>message_id')
+    .eq('type', 'email_reply').gte('created_at', since.toISOString()).limit(5000);
+  if (kErr) return { configured: true, error: "Couldn't check which replies are already saved. Try again." };
+  const seen = new Set((known || []).map(k => k.lead_id + '|' + k.msg));
+
+  const rows = [], replies = [];
+  for (const m of msgs) {
+    for (const l of byAddr.get(m.from) || []) {
+      if (seen.has(l.id + '|' + m.message_id)) continue;
+      rows.push({ lead_id: l.id, type: 'email_reply', summary: `Reply: ${m.subject}`.slice(0, 140),
+        data: { message_id: m.message_id, from: m.from, subject: m.subject, date: m.date, body: m.text } });
+      replies.push({ lead_id: l.id, name: l.name || null, subject: m.subject, date: m.date });
+    }
+  }
+  if (rows.length) {
+    const { error } = await sb().from('lead_activities').insert(rows);
+    if (error) return { configured: true, error: "Couldn't save the replies. Try again." };
+  }
+  return { configured: true, new: rows.length, replies };
 }
 
 /* ─── Admin assistant (POST /admin/assistant, /admin/assistant/run) ─── */
@@ -1487,6 +1538,19 @@ module.exports = async (req, res) => {
       if (sentIds.length) await sb().from('scraped_leads').update({ status: 'contacted', updated_at: new Date().toISOString() }).in('id', sentIds).eq('status', 'new');
 
       return res.status(200).json({ sent, skipped, sent_ids: sentIds });
+    }
+
+    /* ─── POST /leads/check-replies ─── replies from leads in the hello@ mailbox → lead_activities ─── */
+    if (url === '/leads/check-replies' && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      if (!INBOX_CONFIGURED) return res.status(200).json({ configured: false, message: "Replies aren't set up yet: add IMAP_PASS (the hello@pulsefy.co.za mailbox password) in Vercel → Settings → Environment Variables." });
+      if (_lastReplyCheck && Date.now() - _lastReplyCheck.at < 120000) return res.status(200).json({ ..._lastReplyCheck.result, throttled: true });
+      // Claimed before the read so a second tap meanwhile gets the throttled answer, not a second login.
+      _lastReplyCheck = { at: Date.now(), result: { configured: true, new: 0, replies: [] } };
+      const result = await checkLeadReplies();
+      _lastReplyCheck.result = result;
+      return res.status(200).json(result);
     }
 
     /* ─── GET /leads/followups ─── all pending follow-ups ─────────── */
