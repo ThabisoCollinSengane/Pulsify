@@ -427,6 +427,10 @@ body.as-on .main-wrap{padding-bottom:96px}
     <div class="modal-body">
       <div class="dl-label" style="margin-bottom:6px">Recipients</div>
       <div id="email-recipients" style="font-size:.8rem;color:var(--mu2);margin-bottom:14px;max-height:80px;overflow-y:auto"></div>
+      <div id="email-to-wrap" style="display:none;margin-bottom:14px">
+        <label class="dl-label" for="email-to" style="display:block;margin-bottom:6px">Their email address (saved to this lead)</label>
+        <input type="email" id="email-to" class="email-subject-inp" maxlength="120" autocomplete="off" placeholder="name@example.com"/>
+      </div>
       <div class="dl-label" style="margin-bottom:6px">Template</div>
       <div class="tpl-btns" id="tpl-btns"></div>
       <div class="merge-hint" id="email-hint"></div>
@@ -1207,6 +1211,10 @@ function openEmailModal() {
   document.getElementById('email-modal-title').textContent = ids.length === 1 ? `📧 Email — ${leads[0]?.name||''}` : `📧 Bulk Email (${ids.length})`;
   document.getElementById('email-recipients').innerHTML = leads.map(l => `<span style="display:inline-block;background:var(--surf);border-radius:50px;padding:2px 10px;margin:2px;font-size:.72rem">${escH(l.name)}${l.email ? '' : ' <span style="color:var(--pk)">no email</span>'}</span>`).join('');
   const l = sendLead();
+  // One lead with no address yet: type the one they gave you (DM, call); it's saved to the lead before sending.
+  const askTo = ids.length === 1 && !!leads[0] && !leads[0].email;
+  document.getElementById('email-to-wrap').style.display = askTo ? '' : 'none';
+  document.getElementById('email-to').value = '';
   pickEmailTpl(tplFor(l || leads[0]));
   document.getElementById('email-hint').textContent = fillHint(l, 'sends');
   document.getElementById('email-modal').classList.add('open');
@@ -1237,13 +1245,23 @@ async function sendEmail() {
   const subject = document.getElementById('email-subject').value.trim();
   const body    = document.getElementById('email-body').value.trim();
   if (!subject || !body) { toast('Subject and message required', false); return; }
+  if (document.getElementById('email-to-wrap').style.display !== 'none') {
+    const to = document.getElementById('email-to').value.trim();
+    if (!to) { toast('Type their email address first', false); return; }
+    const pr = await fetch(`${API}/leads/${ids[0]}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ email: to }) });
+    const pj = await safeJson(pr);
+    if (!pr.ok) { toast(pj.error || "Couldn't save that address", false); return; }
+    if (_cache[ids[0]]) _cache[ids[0]].email = (pj.lead && pj.lead.email) || to.toLowerCase();
+  }
   const r = await fetch(`${API}/leads/bulk-email`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ lead_ids:ids, subject, body }) });
   const j = await safeJson(r);
   if (r.ok) {
     if (j.warning) toast('⚠️ '+j.warning, false);
+    else if (!j.sent) toast(ids.length === 1 ? "Not sent. The lead's Activity tab says why." : `Sent 0 · Skipped ${j.skipped}`, false);
     else toast(`Sent ${j.sent} · Skipped ${j.skipped}`);
-    // Auto-move "new" leads to "contacted"
-    await Promise.all(ids.filter(id => _cache[id]?.status === 'new').map(id =>
+    // Auto-move "new" leads that were really emailed to "contacted"
+    const sentIds = new Set((j.sent_ids || []).map(String));
+    await Promise.all(ids.filter(id => sentIds.has(String(id)) && _cache[id]?.status === 'new').map(id =>
       fetch(`${API}/leads/${id}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ status:'contacted' }) })
         .then(() => { if (_cache[id]) _cache[id].status = 'contacted'; })
         .catch(() => {})
@@ -1824,6 +1842,7 @@ function fmtDate(ts) {
     { label: 'Who should I contact first?', type: 'top_leads' },
     { label: 'Mark as contacted', type: 'set_status', params: { status: 'contacted' } },
     { label: 'Open WhatsApp', type: 'whatsapp' },
+    { label: 'Send email', type: 'email' },
     { label: 'They said yes', type: 'add_consent' },
   ];
   const INTENTS = ['top_leads', 'set_status', 'whatsapp', 'add_consent'];
@@ -2176,6 +2195,12 @@ function fmtDate(ts) {
     if (type === 'top_leads') build = topLeadsCard;
     else if (type === 'set_status' && SET_TO.includes(p.status)) build = turn => statusCard(turn, p.status);
     else if (type === 'whatsapp') build = turn => waCard(turn, typeof p.template_key === 'string' ? p.template_key : '');
+    else if (type === 'email') build = turn => {   // the lead's email window (templates, send); page-only, never the model
+      if (!_activeLead) return noLead(turn);
+      say(turn, 'Opening the email window for "' + (_activeLead.name || 'this lead') + '". Pick a template, check it, then tap Send.');
+      close();
+      openEmailForActive();
+    };
     else if (type === 'add_consent') build = consentForm;
     else if (type === 'instagram_scan') build = turn => {
       say(turn, 'The Instagram scan looks for new Durban organisers, venues, events and food places. It takes a few minutes; the new leads then show in the list.');

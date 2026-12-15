@@ -9,7 +9,7 @@
 - Two views: **Leads** | **Event drafts** (`lead_events`, moved here from the admin dashboard).
 - Leads view: status tabs To contact (`new`) / Contacted / Signed up (`converted`) / Not a fit (`ignored`), type chips (`TYPES` maps a chip to a `category=a,b` list), search, source, sort (`best|upcoming|newest|followers`), "Has email/phone" (`has_contact=1`). One card list, 30 per page; "Load more" asks for the page that holds the next unseen row and skips ids already shown (cards leave the list when their status changes).
 - Card taps use `data-act` delegation (no ids inside inline JS). Status buttons PATCH `/leads/:id`, remove the card, adjust counts locally and offer Undo. Tapping the card body opens the lead modal (Details/Notes/Activity/Follow-ups, HubSpot push, "+ Event draft").
-- Email/WhatsApp modals send to `_sendIds` (one card, or the selection from Select mode).
+- Email/WhatsApp modals send to `_sendIds` (one card, or the selection from Select mode). One lead with no address: the email window asks for it (saved via PATCH, then sent). `bulk-email` never emails `ignored` leads or leads with an `unsubscribed` activity (the public `/unsubscribe` link logs it and sets the lead `ignored`); only `new` leads move to `contacted`.
 - Outreach templates: one `OUTREACH` list of 6 (already listed / food spot / organiser / upcoming event / creator / follow-up) shared by the WhatsApp window, the email window and the Templates sheet. One lead → the text is filled with its name + city (`fillTpl`); several → `{{name}}`/`{{city}}` stay and are filled per lead (wa.me links in the browser, bulk email on the server). `tplFor` picks the first chip from category/status. Email also lists templates the admin saved (`email_templates` keys starting `custom_`). Keep claims true (free listing; no Premium offers, prices, payments or ticket sales: Pulsefy has no payment provider since 4 Dec 2026). POPIA/ECTA: every first-contact template ends with `OPTOUT` ("Reply STOP"); the follow-up is the last message unless they reply. "Already listed" explains the listing uses only public facts and offers claim or removal within 48 h.
 - Contact record: WhatsApp opens and emails store the full message in `lead_activities.data` (`text` / `body`), shown under "Full message" in the Activity tab. Status changes are logged with an awaited insert (un-awaited ones can be lost on Vercel).
 - Filters/tab/view live in `localStorage.pf_leads_ui`. `onAuthStateChange` keeps `p_token` fresh; a 401/403 shows "This page is for Pulsefy admins".
@@ -25,7 +25,7 @@ All `/api/leads/*` and `/api/admin/*` requests are served by **`api/admin/index.
 |---|---|---|
 | `POST` | `/api/leads/ingest` | Bulk insert via `x-ingest-key` header |
 | `GET` | `/api/leads` | List + filter (`status, category=a,b, source, search, sort, has_contact, page, limit`); returns `stats`, `by_status`, `by_category`, `last_scan`, `has_next` |
-| `PATCH` | `/api/leads/:id` | Update `status` / `notes` |
+| `PATCH` | `/api/leads/:id` | Update `status` / `notes` / `email` (one plain address; logged as `email_set` with the old one) |
 | `GET` | `/api/leads/:id/events` | Lead_event drafts for a lead |
 | `POST` | `/api/leads/:id/events` | Create a lead_event draft |
 | `GET` | `/api/admin/lead-events` | All drafts (joins scraped_leads) |

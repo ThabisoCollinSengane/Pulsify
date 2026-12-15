@@ -618,17 +618,29 @@ module.exports = async (req, res) => {
       if (!auth2 || auth2.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
       const leadToken = tokenFrom(req);
 
-      const { status, notes } = req.body || {};
+      const { status, notes, email } = req.body || {};
       // Same list as STATUSES in GET /leads.
       if (status !== undefined && !['new', 'contacted', 'converted', 'ignored'].includes(status)) return res.status(400).json({ error: 'Invalid status' });
+      // An address the team got from the lead (DM, call): one plain address, saved lower-case.
+      const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : null;
+      if (email !== undefined && !(cleanEmail && cleanEmail.length <= 120 && /^[^\s@,;<>"']+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(cleanEmail))) return res.status(400).json({ error: 'That email address doesn\'t look right.' });
       const updates = { updated_at: new Date().toISOString() };
       if (status !== undefined) updates.status = status;
       if (notes  !== undefined) updates.notes  = notes;
+      if (email  !== undefined) updates.email  = cleanEmail;
 
+      let oldEmail = null;
+      if (email !== undefined) {
+        const { data: before } = await sbAs(leadToken).from('scraped_leads').select('email').eq('id', leadId).maybeSingle();
+        oldEmail = before ? before.email || null : null;
+      }
       const { data, error } = await sbAs(leadToken).from('scraped_leads')
         .update(updates).eq('id', leadId).select().single();
 
       if (error) return res.status(400).json({ error: error.message });
+      if (email !== undefined && oldEmail !== cleanEmail) {
+        await sb().from('lead_activities').insert({ lead_id: leadId, type: 'email_set', summary: oldEmail ? `Email changed from ${oldEmail} to ${cleanEmail}` : `Email set to ${cleanEmail}`, data: { from: oldEmail, to: cleanEmail } }).then(null, () => {});
+      }
 
       // Auto-log status changes and note additions to activity timeline. Awaited: Vercel stops
       // the function after the response, so an un-awaited insert could be lost (it's our contact record).
@@ -1452,7 +1464,11 @@ module.exports = async (req, res) => {
 
       if (!EMAIL_CONFIGURED) return res.status(200).json({ sent: 0, skipped: lead_ids.length, warning: 'No email provider configured — set RESEND_API_KEY (preferred) or SMTP_HOST / SMTP_PASS to enable.' });
 
-      const { data: leads } = await sb().from('scraped_leads').select('id,name,email,city').in('id', lead_ids);
+      const { data: leads } = await sb().from('scraped_leads').select('id,name,email,city,status').in('id', lead_ids);
+      // Leads who unsubscribed (GET /unsubscribe logs it) or were marked "Not a fit" are never emailed.
+      const { data: unsub, error: unsubErr } = await sb().from('lead_activities').select('lead_id').eq('type', 'unsubscribed').in('lead_id', lead_ids);
+      if (unsubErr) return res.status(500).json({ error: 'Could not check unsubscribes. Nothing was sent.' });
+      const optedOut = new Set((unsub || []).map(a => String(a.lead_id)));
       let sent = 0, skipped = 0;
       const acts = [];
       const sentIds = [];
@@ -1461,15 +1477,16 @@ module.exports = async (req, res) => {
         const sub  = subject.replace(/\{\{name\}\}/g, lead.name).replace(/\{\{business_name\}\}/g, lead.name).replace(/\{\{city\}\}/g, lead.city || '');
         const bod  = emailBody.replace(/\{\{name\}\}/g, lead.name).replace(/\{\{business_name\}\}/g, lead.name).replace(/\{\{city\}\}/g, lead.city || '');
         if (!lead.email) { skipped++; acts.push({ lead_id: lead.id, type: 'email_sent', summary: `Email skipped — no address`, data: { subject: sub } }); continue; }
+        if (lead.status === 'ignored' || optedOut.has(String(lead.id))) { skipped++; acts.push({ lead_id: lead.id, type: 'email_sent', summary: optedOut.has(String(lead.id)) ? 'Email skipped — they unsubscribed' : 'Email skipped — marked Not a fit', data: { subject: sub } }); continue; }
         const ok = await sendLeadEmail(lead.email, sub, bod);
         if (ok) { sent++; sentIds.push(lead.id); acts.push({ lead_id: lead.id, type: 'email_sent', summary: `Email sent: ${sub}`, data: { subject: sub, to: lead.email, body: bod.slice(0, 3000) } }); }
         else { skipped++; acts.push({ lead_id: lead.id, type: 'email_sent', summary: `Email failed (SMTP error)`, data: { subject: sub } }); }
       }
 
       if (acts.length) await sb().from('lead_activities').insert(acts);
-      if (sentIds.length) await sb().from('scraped_leads').update({ status: 'contacted', updated_at: new Date().toISOString() }).in('id', sentIds);
+      if (sentIds.length) await sb().from('scraped_leads').update({ status: 'contacted', updated_at: new Date().toISOString() }).in('id', sentIds).eq('status', 'new');
 
-      return res.status(200).json({ sent, skipped });
+      return res.status(200).json({ sent, skipped, sent_ids: sentIds });
     }
 
     /* ─── GET /leads/followups ─── all pending follow-ups ─────────── */

@@ -627,6 +627,12 @@ module.exports = async (req, res) => {
         return res.status(400).send(page('Invalid link', 'This unsubscribe link is invalid or has expired. You can manage email preferences in the app under Profile → Settings.'));
       }
       await sb().from('profiles').update({ marketing_opt_in: false }).ilike('email', email);
+      // Outreach to leads (/leads emails) stops too: logged per lead, and bulk-email skips them. Escape ilike wildcards.
+      const { data: optLeads } = await sb().from('scraped_leads').select('id').ilike('email', email.replace(/[\\%_]/g, '\\$&'));
+      if (optLeads && optLeads.length) {
+        await sb().from('lead_activities').insert(optLeads.map(l => ({ lead_id: l.id, type: 'unsubscribed', summary: 'Unsubscribed from Pulsefy emails', data: {} }))).then(null, () => {});
+        await sb().from('scraped_leads').update({ status: 'ignored', updated_at: new Date().toISOString() }).in('id', optLeads.map(l => l.id)).then(null, () => {});
+      }
       return res.status(200).send(page('You\'re unsubscribed', 'You won\'t receive any more promotional emails from Pulsefy. You\'ll still get essential emails like ticket and order confirmations.'));
     }
 
