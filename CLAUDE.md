@@ -708,6 +708,17 @@ The app is a client-rendered SPA, so Google only saw one page. Crawlable, server
 - Page links into the app use `/?bid=<id>` (business), `/?city=<name>` and `/e/:id`.
 - Home help box WhatsApp button = the owner's number (`wa.me/27679132678`). Its Facebook/Instagram/Twitter links still point at "pulsify" accounts that may not be the owner's (owner to confirm).
 
+### Drops, PR 1 (16 Dec 2026, `db/drops.sql`): admin core only, no public UI yet
+A creator films a real visit to a business/event; Pulsefy arranges the offer (business-provided, or Pulsefy up to
+R1500). No money moves in the app: `pulsefy_budget_zar` is a record. Creators and businesses never get each other's contacts.
+- Tables `drop_creators` (user_id pk), `drops`, `drop_status_history`: RLS on, no policies, service role only;
+  history is append-only (service_role has SELECT + INSERT only). `drops.business_id`/`event_id` have no FK (id-shape CHECKs).
+- `POST /creator/apply` (3/hour, back to `applied` only from none/applied/rejected), `GET /creator/me` (api/index.js).
+  `drop_creators` is in `/account/export` and wiped by `/account/delete`.
+- Admin 🎬 Drops tab + `/admin/creators`, `/admin/drops` (+ `/:id/history`) in api/admin/index.js. Status moves =
+  `DROP_MOVES`; ACCEPTED+ needs an approved creator, CONTENT_SUBMITTED+ a content link, SCHEDULED/IN_PROGRESS a date, and a
+  night drop a safety plan (buddy, ride home, check-in time). Only these admin routes return creator handles.
+
 ### Poster maker (12 Dec 2026) — admin 🎨 Posters tab
 - All logic in `apps/admin/posters.js` (served by the `/admin/(.*)` rewrite, `<script src="/admin/posters.js">` before the
   main inline script); index.html only has the tab button, an empty `#tab-posters`, the script tag and one `switchTab` line.

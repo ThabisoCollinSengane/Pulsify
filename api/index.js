@@ -3291,6 +3291,46 @@ module.exports = async (req, res) => {
       return res.status(200).json({ social_links: data.social_links });
     }
 
+    /* ─── POST /creator/apply ── Drops creator application (db/drops.sql) ──
+       { handle_instagram, handle_tiktok, city, followers_note, about }. Back to 'applied' only from
+       none/applied/rejected; approved or suspended creators can't re-apply. */
+    if (url === '/creator/apply' && req.method === 'POST') {
+      if (rateLimited(req, res, { key: 'creator-apply', limit: 3, windowMs: 3600000 })) return;
+      const user = await verifyToken(tokenFrom(req));
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const b = req.body || {};
+      const line = v => v == null ? '' : String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+      const handle = v => { const s = line(v).replace(/^@/, ''); return s ? (/^[A-Za-z0-9._]{1,30}$/.test(s) ? s : false) : null; };
+      const ig = handle(b.handle_instagram), tt = handle(b.handle_tiktok);
+      if (ig === false || tt === false) return res.status(400).json({ error: 'Handles: your account name only, e.g. @yourname (letters, numbers, . and _; up to 30)' });
+      if (!ig && !tt) return res.status(400).json({ error: 'Add your Instagram or TikTok' });
+      const city = line(b.city), note = line(b.followers_note), about = line(b.about);
+      if (city.length > 60 || note.length > 100 || about.length > 500) return res.status(400).json({ error: 'City up to 60 characters, followers up to 100, about up to 500' });
+      const app = { status: 'applied', handle_instagram: ig, handle_tiktok: tt, city: city || null,
+        followers_note: note || null, about: about || null, applied_at: new Date().toISOString(), reviewed_at: null, reviewed_by: null };
+      // New row, or re-apply only from applied/rejected (one guarded UPDATE, so an approval or hold in between is never undone)
+      const { error: iErr } = await sb().from('drop_creators').upsert({ user_id: user.id, ...app }, { onConflict: 'user_id', ignoreDuplicates: true });
+      if (iErr) { console.error('[creator/apply]', iErr.message); return res.status(500).json({ error: 'Could not save your application' }); }
+      const { data, error } = await sb().from('drop_creators').update(app).eq('user_id', user.id).in('status', ['applied', 'rejected'])
+        .select('status,handle_instagram,handle_tiktok,city,followers_note,about,applied_at').maybeSingle();
+      if (error) { console.error('[creator/apply]', error.message); return res.status(500).json({ error: 'Could not save your application' }); }
+      if (!data) {
+        const { data: row } = await sb().from('drop_creators').select('status').eq('user_id', user.id).maybeSingle();
+        return res.status(409).json({ error: row && row.status === 'suspended' ? 'Your creator account is on hold' : "You're already a Pulsefy creator" });
+      }
+      return res.status(200).json({ creator: data });
+    }
+
+    /* ─── GET /creator/me ── own creator row (or null) ── */
+    if (url === '/creator/me' && req.method === 'GET') {
+      const user = await verifyToken(tokenFrom(req));
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const { data, error } = await sb().from('drop_creators')
+        .select('status,handle_instagram,handle_tiktok,city,followers_note,about,applied_at,reviewed_at').eq('user_id', user.id).maybeSingle();
+      if (error) return res.status(500).json({ error: 'Could not load' });
+      return res.status(200).json({ creator: data || null });
+    }
+
     /* ─── GET /account/export ── POPIA s23 / GDPR art. 15+20: a copy of your own data ── */
     if (url === '/account/export' && req.method === 'GET') {
       if (rateLimited(req, res, { key: 'export', limit: 5, windowMs: 3600000 })) return;
@@ -3313,6 +3353,7 @@ module.exports = async (req, res) => {
         reactions: own('reactions'),
         places_visited: own('place_visits', 'user_id', 'place_type,place_id,name,city,visits,first_visited_at,last_visited_at'),
         mission_rewards: own('mission_claims'),
+        creator_application: own('drop_creators', 'user_id', 'status,handle_instagram,handle_tiktok,city,followers_note,about,applied_at,reviewed_at'),
         squads: own('squad_members'),
         squad_messages: own('squad_messages'),
         notifications: own('notifications', 'user_id', '*', 1000),
@@ -3355,7 +3396,7 @@ module.exports = async (req, res) => {
         ['squad_members', 'user_id'], ['squad_messages', 'user_id'], ['squad_plan_rsvps', 'user_id'],
         ['squad_invites', 'inviter_id', 'invitee_id'], ['squad_points', 'user_id'],
         ['notifications', 'user_id', 'from_user_id'],
-        ['place_visits', 'user_id'], ['place_visit_log', 'user_id'],
+        ['place_visits', 'user_id'], ['place_visit_log', 'user_id'], ['drop_creators', 'user_id'],
       ];
       // Remove stored files first (ID docs, face scan, avatar, cover) — best effort, logged.
       const [{ data: prof }, { data: kyc }] = await Promise.all([

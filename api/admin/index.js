@@ -67,6 +67,65 @@ function cleanConsent(b) {
   return { value: v };
 }
 
+/* ─── Drops (db/drops.sql) ─── no money moves in the app: budget is a record only. */
+const DROP_MOVES = {
+  LEAD: ['PITCHED', 'REJECTED'],
+  PITCHED: ['ACCEPTED', 'REJECTED'],
+  ACCEPTED: ['BRIEFED', 'REJECTED'],
+  BRIEFED: ['SCHEDULED', 'REJECTED'],
+  SCHEDULED: ['IN_PROGRESS', 'NO_SHOW', 'SKIP_ATTEMPT', 'REJECTED'],
+  IN_PROGRESS: ['CONTENT_SUBMITTED', 'NO_SHOW', 'SKIP_ATTEMPT'],
+  CONTENT_SUBMITTED: ['IN_REVIEW'],
+  IN_REVIEW: ['APPROVED', 'REJECTED'],
+  APPROVED: ['POSTED'],
+  POSTED: ['COMPLETED'],
+  COMPLETED: [], REJECTED: [], SKIP_ATTEMPT: [], NO_SHOW: [],
+};
+const DROP_NEEDS_CREATOR = ['ACCEPTED', 'BRIEFED', 'SCHEDULED', 'IN_PROGRESS', 'CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED', 'COMPLETED'];
+const DROP_NEEDS_CONTENT = ['CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED', 'COMPLETED'];
+const DROP_SAFETY_KEYS = ['buddy', 'ride_home', 'check_in_by', 'notes'];
+const DROP_ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
+const DROP_COLS = 'id,kind,business_id,event_id,title,brief,offer_text,funded_by,pulsefy_budget_zar,status,creator_id,scheduled_for,night,safety_plan,content_url,created_at,updated_at';
+const dropSafetyOk = p => !!p && ['buddy', 'ride_home', 'check_in_by'].every(k => p[k]);
+// Editable fields from b (PATCH passes b merged over the stored row) → { value } or { error }.
+function cleanDrop(b) {
+  const text = (v, n, label, req) => {
+    const s = v == null ? '' : String(v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim();
+    if (req && !s) return { error: `${label} is required` };
+    return s.length > n ? { error: `${label}: up to ${n} characters` } : { s: s || null };
+  };
+  const v = {};
+  for (const [k, n, label, req] of [['title', 80, 'Title', true], ['brief', 1000, 'Brief'], ['offer_text', 200, 'Offer']]) {
+    const t = text(b[k], n, label, req); if (t.error) return t; v[k] = t.s;
+  }
+  if (!['business', 'pulsefy'].includes(b.funded_by)) return { error: 'Choose who provides the offer' };
+  v.funded_by = b.funded_by;
+  const budget = b.pulsefy_budget_zar === '' || b.pulsefy_budget_zar == null ? null : Number(b.pulsefy_budget_zar);
+  if (budget != null && (!Number.isInteger(budget) || budget < 0 || budget > 1500)) return { error: 'Pulsefy budget: a whole number of Rand, 0 to 1500' };
+  if (budget != null && v.funded_by !== 'pulsefy') return { error: 'A Pulsefy budget only applies when Pulsefy pays' };
+  v.pulsefy_budget_zar = budget;
+  v.night = !!b.night;
+  if (b.safety_plan == null || b.safety_plan === '') v.safety_plan = null;
+  else if (typeof b.safety_plan !== 'object' || Array.isArray(b.safety_plan)) return { error: 'Invalid safety plan' };
+  else {
+    v.safety_plan = {};
+    for (const k of DROP_SAFETY_KEYS) {
+      const t = text(b.safety_plan[k], 200, 'Safety plan'); if (t.error) return t;
+      if (t.s) v.safety_plan[k] = t.s;
+    }
+    if (!Object.keys(v.safety_plan).length) v.safety_plan = null;
+  }
+  if (b.scheduled_for == null || b.scheduled_for === '') v.scheduled_for = null;
+  else {
+    const d = new Date(b.scheduled_for);
+    if (isNaN(d)) return { error: 'Invalid date and time' };
+    v.scheduled_for = d.toISOString();
+  }
+  v.content_url = b.content_url == null || b.content_url === '' ? null : String(b.content_url).trim();
+  if (v.content_url && !(v.content_url.length <= 300 && /^https?:\/\/[^"'<>\s]+$/.test(v.content_url))) return { error: 'Content link must be a full web address starting with https://' };
+  return { value: v };
+}
+
 /* ─── Organiser post inbox (db/organiser_post_inbox.sql) ─── */
 const INBOX_BUCKET = 'organiser-inbox';
 const inboxPostUrl = u => typeof u === 'string' && /^https:\/\/www\.(instagram|tiktok)\.com\/[^"'<>\s]*$/.test(u) ? u : null;
@@ -2426,6 +2485,174 @@ module.exports = async (req, res) => {
         .eq('id', adminMissionMatch[1]).is('business_id', null).select('id,is_active').single();
       if (error) return res.status(400).json({ error: error.message });
       return res.status(200).json({ mission: data });
+    }
+
+    /* ═══ Drops — admin 🎬 Drops; db/drops.sql. Creator handles are returned only by these admin routes. ═══ */
+
+    /* ─── GET /admin/creators ── ?status=applied|approved|rejected|suspended (default all) ── */
+    if (url === '/admin/creators' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      let query = sb().from('drop_creators').select('*').order('applied_at', { ascending: false }).limit(300);
+      if (['applied', 'approved', 'rejected', 'suspended'].includes(q.status)) query = query.eq('status', q.status);
+      const { data, error } = await query;
+      if (error) return res.status(400).json({ error: error.message });
+      const ids = (data || []).map(c => c.user_id);
+      const { data: profs } = ids.length ? await sb().from('profiles').select('id,display_name,username').in('id', ids) : { data: [] };
+      const pm = Object.fromEntries((profs || []).map(p => [p.id, p]));
+      return res.status(200).json({ creators: (data || []).map(c => ({ ...c, display_name: pm[c.user_id]?.display_name || null, username: pm[c.user_id]?.username || null })) });
+    }
+
+    /* ─── PATCH /admin/creators/:user_id ── { status: approved|rejected|suspended } ── */
+    const adminCreatorMatch = url.match(/^\/admin\/creators\/([^/]+)$/);
+    if (adminCreatorMatch && req.method === 'PATCH') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const id = adminCreatorMatch[1], status = (req.body || {}).status;
+      if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid id' });
+      if (!['approved', 'rejected', 'suspended'].includes(status)) return res.status(400).json({ error: 'Status must be approved, rejected or suspended' });
+      const { data: before } = await sb().from('drop_creators').select('status').eq('user_id', id).maybeSingle();
+      const { data, error } = await sb().from('drop_creators')
+        .update({ status, reviewed_at: new Date().toISOString(), reviewed_by: auth.user.id }).eq('user_id', id).select().maybeSingle();
+      if (error) return res.status(400).json({ error: error.message });
+      if (!data) return res.status(404).json({ error: 'Not found' });
+      // Log the user id only: account delete removes the application, not admin log rows
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'creator_' + status, id, 'creator', {});
+      if (before && before.status === status) return res.status(200).json({ creator: data });   // no repeat notification
+      const note = {
+        approved: ["You're a Pulsefy creator", "Your creator application was approved. We'll let you know when there's a Drop for you."],
+        rejected: ['Creator application', "Your creator application wasn't approved this time."],
+        suspended: ['Creator account on hold', 'Your Pulsefy creator account is on hold. Contact Pulsefy support if you have questions.'],
+      }[status];
+      const { error: nErr } = await sb().from('notifications').insert({
+        user_id: id, type: 'system', read: false, title: note[0], body: note[1], data: { entity_type: 'creator', status },
+      });
+      if (nErr) console.error('[admin/creators] notification', nErr.message);
+      return res.status(200).json({ creator: data });
+    }
+
+    /* ─── GET /admin/drops ── ?status=<STATUS> (default all) + budget summary ── */
+    if (url === '/admin/drops' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      let query = sb().from('drops').select(DROP_COLS).order('created_at', { ascending: false }).limit(200);
+      if (DROP_MOVES[q.status]) query = query.eq('status', q.status);
+      const [{ data, error }, { data: all, error: aErr }] = await Promise.all([
+        query, sb().from('drops').select('funded_by,pulsefy_budget_zar,status,created_at').limit(10000),
+      ]);
+      if (error || aErr) return res.status(400).json({ error: (error || aErr).message });
+      const list = data || [];
+      const ids = k => [...new Set(list.map(d => d[k]).filter(Boolean))];
+      const [bz, ev, cr] = await Promise.all([
+        ids('business_id').length ? sb().from('businesses').select('id,name,city').in('id', ids('business_id')) : { data: [] },
+        ids('event_id').length ? sb().from('events').select('id,name,date_local,venue_city').in('id', ids('event_id')) : { data: [] },
+        ids('creator_id').length ? sb().from('drop_creators').select('user_id,handle_instagram,handle_tiktok').in('user_id', ids('creator_id')) : { data: [] },
+      ]);
+      const map = (r, k) => Object.fromEntries((r.data || []).map(x => [x[k], x]));
+      const bm = map(bz, 'id'), em = map(ev, 'id'), cm = map(cr, 'user_id');
+      // Budget = planned Pulsefy spend (rejected drops left out); month = SA calendar month of created_at.
+      const month = s => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit' }).format(new Date(s));
+      const thisMonth = month(Date.now());
+      const budget = { month_zar: 0, all_time_zar: 0, count_business: 0, count_pulsefy: 0 };
+      for (const d of all || []) {
+        budget[d.funded_by === 'pulsefy' ? 'count_pulsefy' : 'count_business']++;
+        if (d.status === 'REJECTED' || !d.pulsefy_budget_zar) continue;
+        budget.all_time_zar += d.pulsefy_budget_zar;
+        if (month(d.created_at) === thisMonth) budget.month_zar += d.pulsefy_budget_zar;
+      }
+      return res.status(200).json({
+        drops: list.map(d => ({ ...d, place: d.business_id ? bm[d.business_id] || null : em[d.event_id] || null, creator: cm[d.creator_id] || null, moves: DROP_MOVES[d.status] })),
+        budget,
+      });
+    }
+
+    /* ─── POST /admin/drops ── { kind, business_id|event_id, title, brief, offer_text, funded_by, pulsefy_budget_zar, night, safety_plan, scheduled_for } ── */
+    if (url === '/admin/drops' && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const b = req.body || {};
+      const c = cleanDrop({ ...b, content_url: null });
+      if (c.error) return res.status(400).json({ error: c.error });
+      const kind = b.kind === 'event' ? 'event' : b.kind === 'venue' ? 'venue' : null;
+      const placeId = String((kind === 'event' ? b.event_id : b.business_id) || '').trim();
+      if (!kind || !DROP_ID_RE.test(placeId)) return res.status(400).json({ error: 'Pick a place or an event' });
+      const { data: place, error: pErr } = kind === 'venue'
+        ? await sb().from('businesses').select('id,name').eq('id', placeId).eq('is_active', true).maybeSingle()
+        : await sb().from('events').select('id,name').eq('id', placeId).maybeSingle();
+      if (pErr) return res.status(400).json({ error: pErr.message });
+      if (!place) return res.status(400).json({ error: kind === 'venue' ? 'That place is not an active listing' : 'That event does not exist' });
+      const { data, error } = await sb().from('drops').insert({
+        ...c.value, kind, business_id: kind === 'venue' ? placeId : null, event_id: kind === 'event' ? placeId : null,
+        status: 'LEAD', created_by: auth.user.id,
+      }).select(DROP_COLS).single();
+      if (error) return res.status(400).json({ error: error.message });
+      const { error: hErr } = await sb().from('drop_status_history').insert({ drop_id: data.id, from_status: null, to_status: 'LEAD', actor_id: auth.user.id });
+      if (hErr) console.error('[admin/drops] history', hErr.message);
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'drop_create', data.id, data.title, { kind, place: place.name, funded_by: data.funded_by, budget: data.pulsefy_budget_zar });
+      return res.status(200).json({ drop: data });
+    }
+
+    /* ─── GET /admin/drops/:id/history ── */
+    const adminDropHistMatch = url.match(/^\/admin\/drops\/([^/]+)\/history$/);
+    if (adminDropHistMatch && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      if (!UUID_RE.test(adminDropHistMatch[1])) return res.status(400).json({ error: 'Invalid id' });
+      const { data, error } = await sb().from('drop_status_history').select('from_status,to_status,actor_id,note,created_at')
+        .eq('drop_id', adminDropHistMatch[1]).order('created_at', { ascending: true });
+      if (error) return res.status(400).json({ error: error.message });
+      const actors = [...new Set((data || []).map(h => h.actor_id).filter(Boolean))];
+      const { data: profs } = actors.length ? await sb().from('profiles').select('id,display_name').in('id', actors) : { data: [] };
+      const pm = Object.fromEntries((profs || []).map(p => [p.id, p.display_name]));
+      return res.status(200).json({ history: (data || []).map(h => ({ ...h, actor_name: pm[h.actor_id] || null })) });
+    }
+
+    /* ─── PATCH /admin/drops/:id ── { status?, creator_id?, note?, + any cleanDrop field } ── */
+    const adminDropMatch = url.match(/^\/admin\/drops\/([^/]+)$/);
+    if (adminDropMatch && req.method === 'PATCH') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const id = adminDropMatch[1], b = req.body || {};
+      if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid id' });
+      const { data: row, error: rErr } = await sb().from('drops').select(DROP_COLS).eq('id', id).maybeSingle();
+      if (rErr) return res.status(400).json({ error: rErr.message });
+      if (!row) return res.status(404).json({ error: 'Not found' });
+      const c = cleanDrop({ ...row, ...b });
+      if (c.error) return res.status(400).json({ error: c.error });
+      const to = b.status === undefined || b.status === row.status ? row.status : b.status;
+      if (to !== row.status && !(DROP_MOVES[row.status] || []).includes(to))
+        return res.status(400).json({ error: `Can't move a drop from ${row.status} to ${to}` });
+      let creatorId = row.creator_id;
+      if (b.creator_id !== undefined) {
+        creatorId = b.creator_id || null;
+        if (creatorId && creatorId !== row.creator_id) {
+          if (!UUID_RE.test(creatorId)) return res.status(400).json({ error: 'Invalid creator' });
+          const { data: cr, error: cErr } = await sb().from('drop_creators').select('status').eq('user_id', creatorId).maybeSingle();
+          if (cErr) return res.status(400).json({ error: cErr.message });
+          if (cr?.status !== 'approved') return res.status(400).json({ error: 'That creator is not approved' });
+        }
+      }
+      const v = c.value;
+      if (DROP_NEEDS_CREATOR.includes(to) && !creatorId) return res.status(400).json({ error: 'Assign an approved creator first' });
+      if (DROP_NEEDS_CONTENT.includes(to) && !v.content_url) return res.status(400).json({ error: 'Add the content link first' });
+      if (['SCHEDULED', 'IN_PROGRESS'].includes(to) && !v.scheduled_for) return res.status(400).json({ error: 'Set the date and time first' });
+      if (v.night && ['SCHEDULED', 'IN_PROGRESS'].includes(to) && !dropSafetyOk(v.safety_plan))
+        return res.status(400).json({ error: 'Night drop: add the safety plan (buddy, ride home, check-in time) first' });
+      const noteT = b.note == null ? '' : String(b.note).replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+      if (noteT.length > 300) return res.status(400).json({ error: 'Note: up to 300 characters' });
+      // Guarded on the stored status so two admins can't both move the same drop.
+      const { data, error } = await sb().from('drops')
+        .update({ ...v, status: to, creator_id: creatorId, updated_at: new Date().toISOString() })
+        .eq('id', id).eq('status', row.status).select(DROP_COLS).maybeSingle();
+      if (error) return res.status(400).json({ error: error.message });
+      if (!data) return res.status(409).json({ error: 'Someone else just changed this drop. Reload and try again.' });
+      if (to !== row.status) {
+        const { error: hErr } = await sb().from('drop_status_history').insert({ drop_id: id, from_status: row.status, to_status: to, actor_id: auth.user.id, note: noteT || null });
+        if (hErr) { console.error('[admin/drops] history', hErr.message); return res.status(500).json({ error: 'Saved, but the history line could not be written: ' + hErr.message }); }
+      }
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'drop_update', id, data.title,
+        { from: row.status, to, creator_changed: creatorId !== row.creator_id });
+      return res.status(200).json({ drop: { ...data, moves: DROP_MOVES[data.status] } });
     }
 
     /* ═══ Organiser consent list — admin 🤝 Organisers; db/organiser_consents.sql ═══ */
