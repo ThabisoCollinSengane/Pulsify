@@ -1,4 +1,4 @@
-const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode } = require('../../lib/shared');
+const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode, DROP_MOVES } = require('../../lib/shared');
 // Scraped/typed image links: fix protocol-relative ones, drop anything the events URL check
 // (db/safe_ids_and_urls.sql) would reject instead of failing the whole save.
 const cleanImg = u => {
@@ -68,19 +68,6 @@ function cleanConsent(b) {
 }
 
 /* ─── Drops (db/drops.sql) ─── no money moves in the app: budget is a record only. */
-const DROP_MOVES = {
-  LEAD: ['PITCHED', 'REJECTED'],
-  PITCHED: ['ACCEPTED', 'REJECTED'],
-  ACCEPTED: ['BRIEFED', 'REJECTED'],
-  BRIEFED: ['SCHEDULED', 'REJECTED'],
-  SCHEDULED: ['IN_PROGRESS', 'NO_SHOW', 'SKIP_ATTEMPT', 'REJECTED'],
-  IN_PROGRESS: ['CONTENT_SUBMITTED', 'NO_SHOW', 'SKIP_ATTEMPT'],
-  CONTENT_SUBMITTED: ['IN_REVIEW'],
-  IN_REVIEW: ['APPROVED', 'REJECTED'],
-  APPROVED: ['POSTED'],
-  POSTED: ['COMPLETED'],
-  COMPLETED: [], REJECTED: [], SKIP_ATTEMPT: [], NO_SHOW: [],
-};
 const DROP_NEEDS_CREATOR = ['ACCEPTED', 'BRIEFED', 'SCHEDULED', 'IN_PROGRESS', 'CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED', 'COMPLETED'];
 const DROP_NEEDS_CONTENT = ['CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED', 'COMPLETED'];
 const DROP_SAFETY_KEYS = ['buddy', 'ride_home', 'check_in_by', 'notes'];

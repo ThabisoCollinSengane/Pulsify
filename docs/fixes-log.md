@@ -1,0 +1,738 @@
+# Pulsify fixes log + roadmap
+
+Moved out of CLAUDE.md on 16 Dec 2026 (owner: shrink CLAUDE.md to save tokens).
+Read the section for the area you are about to touch: `grep -n '^### ' docs/fixes-log.md`.
+Add new dated notes here, not in CLAUDE.md.
+
+## 7. Fixes Log (branch `claude/fix-event-organizer-feeds-ZCzRM`)
+
+Major fixes applied. Read this before touching the related areas — these are non-obvious and easy to regress.
+
+### Overlay z-index hierarchy + back button
+Overlays must stack and close in descending z-index order.
+- `fl-overlay` (followers/following) **4000** → `comments-overlay` **3600** → `prof-overlay` **3500** → `friends-list-overlay` **3000** → `squad-invite-overlay` **2700** → `social-sheet-ov` **2600** → `notif-overlay` **2000** → `#map-panel` **400**.
+- The `popstate` handler's `styleOverlays` array must list overlays in this same descending order so the back button closes the topmost one first.
+- **PWA exit guard:** `DOMContentLoaded` seeds two history entries (`replaceState` base sentinel + `pushState` current). When `popstate` reaches the sentinel, `showExitConfirm()` shows an "Exit Pulsify?" dialog instead of letting the app close. `_exitConfirmed` flag lets the real exit through on the second back.
+- **Back + tabs (10 Dec 2026):** a tab tap that changes tab **pushes** a history entry (`showTab`), so Back returns to the previous tab, then the previous page. The base sentinel + "Exit Pulsefy?" exist **only in the installed app** (`_isPWA()`) and are seeded only on a fresh entry; returning to an entry we made earlier (Back from another page, reload) reopens `history.state.tab` without re-seeding. In a browser tab, popstate's exit branch returns early. Overlays that don't push their own entry restore the popped one with `_keepEntry()` (pushState) when Back closes them — never `replaceState`, which relabels the previous tab's entry; `biz-lb` and `loc-sheet` push their own entry and keep `replaceState`. A head script sets `html[data-boot-tab]` so `/?tab=map` (bottom nav on /feeds, /user-profile) doesn't flash Home first; `showTab` removes it.
+- **Map search (🔍, 10 Dec 2026):** finds events and places by name (`_mapSearchInput` → loaded pins at once, then `/events/search` + `quicket-proxy?q=` across SA, like the home search), list under the bar; tap = fly to the pin + open its card. The last row ("Go to the area") is the old Mapbox place lookup (`doMapSearch`). The Explored bar is a small pill (title only, no subtitle line).
+- **App-or-browser box (`#launch-ov`, `checkLaunchPref`):** asked at most once per visit, never when the referrer is pulsefy itself, and any saved answer (`p_launch_pref`, "Don't ask me again" ticked by default) means never again; a saved "app" no longer auto-reloads with `?pwa=1`. Logout (`profile-settings` `_clearAccountStorage`) keeps `p_launch_pref` and `p_pwa_installed`.
+
+### Map marker positioning (CSS specificity — the big one)
+**Root cause:** the page `<style>` loads *after* `mapbox-gl.css` with equal specificity, so `.mp-dot { position:relative }` overrode Mapbox's required `.mapboxgl-marker { position:absolute; top:0; left:0 }`. This caused markers to drift (correct at max zoom, drifting to the ocean at low zoom — flow-offset that's tiny in pixels but huge in km when zoomed out).
+- **Fix:** `.mp-dot` must explicitly set `position:absolute; top:0; left:0`. **Never** set `position:relative` on a marker element.
+- **Pins (10 Dec 2026):** markers are now teardrop pins (`.mp-pin`, built by `_makeMarkerEl`; outdoor POIs use the same shape, smaller) with `anchor: 'bottom'`, so the tip sits on the spot. The rotation lives on the child `.mp-shape` only; the marker element still gets `position:absolute;top:0;left:0` inline and is never transformed. Events with a picture show it inside the pin's head (`.mp-photo`); multi-event venues get a `.mp-count` bubble. Size = `--pw` × `--mz`.
+- Removed `will-change:transform` from `.mp-dot` and `#mc` (GPU compositor fought Mapbox's main-thread positioning on Android Chrome).
+- Hover/active effects use `filter`/`box-shadow` only — **never `transform`** (Mapbox owns the element's `transform`).
+- Marker rings & the "YOU" pin use explicit `width/height` + negative margins for centering — **never `inset:-Npx`** (on Android Chrome `inset` on an absolutely-positioned child resolved against the map canvas, blowing the ring up to full-screen size).
+
+### Map "snap back to Durban"
+Every `placeMapMarkers()` call used to filter to KZN and `fitBounds`. Replaced with a `_mapFitDone` flag — fit to **all** markers exactly once per explicit map-tab open, never on filter changes or background refreshes.
+
+### Map popup card not opening
+**Root cause:** `#map-panel` lived inside `#tab-map` (`position:fixed; z-index:20`), which creates a stacking context — capping the panel's effective z-index at 20 globally, so the bottom nav (`z-index:800`) painted over it.
+- **Fix:** `#map-panel` must be a **direct child of `<body>`**, not nested in any positioned/z-indexed panel.
+- Markers listen to both `click` and `touchend` (Android Chrome sometimes drops `click` on Mapbox elements).
+
+### Marker icons render as text
+`el.textContent = svgString` printed raw `<svg>` markup. Icons are SVG strings now — use `el.innerHTML` / `insertAdjacentHTML` with a `pointer-events:none` wrapper span.
+
+### Live-location help sheet showed raw JS
+`showLocationHelp` built its retry button with `retryFn.toString()` inlined into an `onclick` attribute — the function body contained `<div>` tags that broke HTML parsing and dumped source as visible text. **Fix:** store the retry fn in `window._locRetry` and call `window._locRetry()` from the handler. Never inline `.toString()` of a function into HTML.
+- The 📍 location button is a **toggle**: if the "YOU" marker is already shown, tapping hides it; otherwise it requests geolocation. Active state = bright cyan border.
+
+### Map: globe projection + free navigation
+Map uses `projection:'globe'` with `minZoom:1.5`, `dragRotate/pitch/touchPitch` enabled, touch rotation on, and `setFog()` atmosphere — gives the spinnable "circle/sphere" look. `maxBounds` was **removed** for free navigation.
+- **This does NOT affect marker positioning** — that's a pure-CSS concern (see above). Globe/rotation/pitch are orthogonal; Mapbox recomputes marker transforms every frame.
+- `snapMapBack()` (⌂ button) resets `bearing:0, pitch:0` too, so users can undo free rotation.
+- **Trade-off:** removing `maxBounds` lets users pan off South Africa. The ⌂ reset and the once-per-open auto-fit keep the default view anchored on SA.
+
+### Database coordinates
+Inspected `cjzewfvtdayjgjdpdmln` — coordinates were clean (no positive lats, no zeros, 1 null). A one-time geocoding migration (`_archive/patches/geocode_migration.py`, Nominatim) and SA-bounds validation triggers exist for future bad data. SA bounds: **lat -35 to -22, lon 16 to 33** (Hard rule #5).
+
+### `ticket_tiers.is_free` / `sold_out` are GENERATED columns — never insert them
+`is_free` is `(price = 0)` and `sold_out` is `(capacity IS NOT NULL AND sold >= capacity)`, both `GENERATED ALWAYS`. Inserting an explicit value raises Postgres `428C9: cannot insert a non-DEFAULT value into column`. Both the organizer and business dashboards used to insert `is_free` into `ticket_tiers` inside a `.catch(()=>{})`, so paid events were saved with **zero tiers** and the event detail panel fell through to "Contact the organiser" instead of showing the Paystack buy flow. **Fix:** insert only `event_id, name, price, sort_order`; surface (don't swallow) the error. The buy flow in `index.html` `openEv()` keys entirely off `ticket_tiers` rows existing.
+
+### Home feed breaks (businesses / community / trust) — MUST use string injection
+**Do NOT use DOM-movement** and **never add a static skeleton placeholder** for these sections in the page HTML. DOM-movement (`appendChild`) broke 3× because `feedEl.innerHTML = injectPromos(...)` destroys any live node moved into `feedEl`. A static `#frontline-row` skeleton left in the HTML also caused a permanent **empty "ghost"** section near the top because the string-based `loadFrontline()` no longer fills it. There must be **no** `#frontline-row`, `#feed-break-src`, or static "Where to go" / Trust / Community blocks in the page flow — only the JS-injected ones.
+
+**Correct pattern (enforced in production — Phase-1 business-first order):** the breaks are woven INTO `#events-feed`:
+- **businesses** (`_frontlineHtml`, id `feed-break-biz`) → **TOP**, prepended above the first event card (`_placeBizBreak`). Header is "📍 Spots near you" only when the cards shown are within 50 km of the user (`_bizNear`, request radius 50; 16 Dec 2026), else "🔥 Trending spots" with all places. Discover's places header works the same ("Trending spots" otherwise). Cards are proximity-ranked client-side (`_rankBusinesses`: proximity 0.5 / rating-as-hype 0.3 / frontline+reviews-as-popularity 0.2) and show an `_bizDist` "Xkm" badge — both no-ops without `userLat/userLon`.
+- **this weekend** (`_weekendHtml()`, id `feed-break-weekend`) → after **4** events (`_placeWeekendBreak`). Fri–Sun events (`_weekendDates`, SA time) from `eventsForMap` (DB + Quicket), so it waits for `_quicketDone`; hidden while a quick filter is on. Replaced the mini map (1 Dec 2026) — the hero's "Explore Map" button already opens the map.
+- **host card** (`_HOST_HTML`, id `feed-break-host`) → after **18** events, signed-out visitors only: "I organise events" / "I run a business" → `/create-account?type=organizer|business` (preselects the account type).
+- **category chips** (`_CATEGORY_HTML`, id `feed-break-categories`) → after **6** events (`_placeCategoryBreak`, fixed count — no longer anchored to the businesses break)
+- **trust + why Pulsefy** (`_TRUST_HTML` const, id `feed-break-trust`) → compact strip anchored directly under the category break (`_placeTrustBreak`)
+- **community** (`_communityHtml`, id `feed-break-community`) → after **12** events
+
+Mechanics:
+- Each section is a **plain string**, built when its data is ready (`loadFrontline`, `loadCommunityPosts`) or a constant/function (`_TRUST_HTML`, `_HOST_HTML`, `_weekendHtml`).
+- `_placeBreak(id, html, afterCount, fallbackLast)`: queries `feedEl.querySelectorAll('.fc')`, inserts `html` via `insertAdjacentHTML('afterend')` after the Nth `.fc` card. **Idempotent** — if `#id` already exists it leaves it. `fallbackLast` (only true when `_feedFinal`, i.e. last page loaded) lets a break drop to the last card when there aren't enough events. `_placeBizBreak` prepends above the first `.fc` instead (idempotent on `feed-break-biz`).
+- `_injectFeedBreaks(final)` calls `_placeBizBreak`/`_placeWeekendBreak`/`_placeCategoryBreak`/`_placeTrustBreak`/`_placeBreak` for all five; `_ejectFeedBreaks()` removes all five by id (called before clearing the feed).
+- Break content uses `.bc` / `.rd-why-card` / inline divs — **never `.fc`** — so the `.fc` index stays = event cards only.
+- `loadFeed` calls `_injectFeedBreaks(_feedFinal)` after page-1 render, after promos replace innerHTML, and after each infinite-scroll append. `loadFrontline` / `loadCommunityPosts` also call it (race-safe).
+- `featured-weekend` is the only remaining standalone hidden div (admin promo renderer finds it by id).
+- **Few DB events (1 Dec 2026):** breaks count Quicket cards too. `_injectFeedBreaks` only drops a break to the last card once `_quicketDone` (set in `loadQuicketEvents`' `finally`, which re-runs the breaks); fallback breaks stack below earlier ones, in order. With 0 DB events the empty state still calls `loadQuicketEvents`, which removes `.no-results` when it adds cards. The Trending rail hides under 5 DB events (it'd repeat the feed). The top ticker never hides just for that: under 5 DB events it shows them plus Quicket's next events (`_tickerWithQuicket`, 12 Dec 2026, owner: "why did you remove the top moving banner"); it only hides when there's nothing at all. Trust strip makes no payment/verification claims while checkout is in beta. The two seeded Ticketmaster NYE galas were set inactive.
+
+### Likes on Quicket events (3 Dec 2026, `db/event_likes_quicket.sql`)
+Quicket events (`qkt_<n>`) are not rows in `events`. `event_likes` has no FK any more: a trigger allows a real event id or `qkt_<n>`, and an `events` delete trigger keeps the cascade; Quicket like counts are counted from `event_likes`. `event_attendances` keeps its FK (user-profile.html embeds `events` through it), so "going" is hidden on Quicket events.
+
+### Quicket events (`supabase/functions/quicket-proxy`, 1 Dec 2026)
+Quicket's `/api/events` **ignores** location/date/search params and returns every listing (~3000) sorted by start date, **oldest first** — the first pages are long-running "evergreen" listings (permits, season passes) that started months ago. Fetching only pages 1–2 is why the feed showed no Quicket events. The proxy reads all pages (`pageSize=500`, ~2 MB each, slow), keeps events starting in the next 90 days and lasting ≤ 14 days, takes city/province from Quicket's `locality` (levelThree/levelTwo), and stores the one list in `public.quicket_cache` (key `all`, service-role only). Fresh 30 min; older copies are served at once and refreshed in the background (`EdgeRuntime.waitUntil`). Requests filter it: `city` (distance from the centre for big cities, `CITY_AREA`), `province` (code, e.g. `KZN`), `genre` (comma list vs tags from Quicket category + name keywords), `free=1`. The browser calls the proxy directly (`loadQuicketDirect`) — Quicket blocks Vercel's IPs.
+
+### Sport (12 Dec 2026)
+Sport sat only in the hidden "More" category strip and the Discover chips, and Quicket only tagged events Quicket filed
+under "Sports & Fitness" (41 of 1645). Now:
+- Home chip row has **Sport** (`browseVibe('sport')`, `VIBE_MAP.sport = ['sport']`); map chips have **⚽ Sport**
+  (`setMapFilter('sport')` → `_isSportEv`: genre/tag `sport` or `_SPORT_NAME`). Discover + feeds.html already had it.
+- The sport word list (soccer, rugby, cricket, fun/trail/park runs, `5 km`, races, padel, golf days, boxing but not
+  "Boxing Day", MMA, horse racing, Durban July, derby…; never "… Club/Estate/Grounds/Course" venue names) lives in four
+  copies kept identical: quicket-proxy `NAME_TAGS`, index.html `_SPORT_NAME`, lib/seo-pages.js `SPORT_NAME`,
+  api/siza `SPORT_NAME`. quicket-proxy applies `NAME_TAGS` when **filtering** too (`nameTags`), because the stored
+  list keeps the tags it was saved with (all name rules, not just sport). Words like rugby/tennis/hockey/cricket
+  don't count when followed by "club" (venue names); `race` only as "fun/tube/road/cycle… race", "race day".
+- The home Sport chip sends `genre=sport`, so a **DB** event shows there only if its genre is sport; the map chip also
+  goes by name. Lumi keeps sport words in typed text when looking up event names ("Padel Day", "Soweto Derby").
+- SEO guides `/durban/sport`, `/johannesburg/sport`, `/cape-town/sport`. Big PSL/rugby fixtures are often sold by the
+  clubs' ticket partners, not Quicket, so they may be missing: an organiser/admin can post them with genre `sport`.
+
+### Home search is live (2 Dec 2026)
+`handleSearch` (index.html) searches as you type: first the events already loaded (`eventsForMap`), then, 250 ms after the last key, `/api/events/search` (DB: name, venue, city, genre, organiser, description) + `quicket-proxy?q=` (all of SA, every word must match name/venue/area/organiser/tags; the chosen city/province comes first). There are often 0 approved upcoming DB events, so Quicket is what search mostly finds. Results live in `_searchHits` (openEv falls back to it). While `_searchQ` is set: no feed breaks, no infinite scroll, late promos/feed loads are ignored (`_feedReqId`/`_feedGen` bumped). Any feed reload (filters, refresh) clears the search; clearing the box reloads the feed.
+
+### Lumi knows the Quicket events (2 Dec 2026)
+Lumi's discovery mode (`findEvents` in api/siza/index.js) used only DB events (often 0), so it said "no events". It now also reads `quicket_cache` directly (service role, kept 10 min per instance) and filters it like the proxy (city by distance, SA only, genre → tags, date range, free); DB events come first. The prompt gets upcoming events per province (`eventsByArea`) and is told never to say "no events" when the list has some. Quicket events link to `/?ev=qkt_…`; `openEv` fetches one from `quicket-proxy?id=` when it isn't in the loaded feed. The Discover tab also adds Quicket events (first page).
+
+### Unclaimed listings: facts only (2 Dec 2026)
+Business listings made by Pulsefy (`owner_id` null) show only public facts: name, address, hours, category, public business phone. Their photos, menus and written descriptions are the business's copyright: they need the owner's OK first. Menus on unclaimed listings are hidden (`is_available=false`, `db/hide_unclaimed_menus.sql`, undo inside). Don't seed menus, photos or ratings onto unclaimed listings. The business page shows "Listed by Pulsefy from public information. Not managed by this business." plus a **Remove this listing** link: the claim form in remove mode (`openClaimForm(true)`), stored in `profile_claims` with reason prefixed `REMOVAL REQUEST:`; admins get a "Listing removal request (reply within 48h)" notification. Honour removals within 48 h (set `is_active=false`). Outreach: one message with an opt-out (see apps/leads/CLAUDE.md).
+
+### Vibes row (Phase 2 — UX layer over genres, not a new feature)
+A static `#vibe-chip-row` (5 pills: Party/Chill/Luxury/Social/Cultural) sits in the home header directly under the Quick Actions row — **static markup, NOT a woven feed-break**. It's a fast "decide what to do" layer on top of the existing genre system. `browseVibe(vibe, btn)` maps the vibe to a set of real genre tokens via `VIBE_MAP` and sets `feedGenre` to the comma-joined list, which `loadFeed` passes straight through (CAT_MAP miss → `[feedGenre]` fallback) to the events API as `genre=a,b,c`. **No new backend, no DB column.** Re-tapping the active vibe toggles back to all. Selecting a vibe clears the genre-chip highlight (and vice versa) so the two rows never show conflicting active states. The genre chips (`feed-break-categories`) remain the deeper dive-in layer woven after 6 events. **`luxury` has no DB flag** — it's a best-effort proxy (`nightlife,festival,food`) until a real `is_premium` tag exists on events/businesses.
+
+### Map quick-jump, style toggle, stacked-marker fan-out
+- **City jump** (`<select id="map-city-jump">` → `jumpToCity()`): flies to Durban/Joburg/Cape Town/Pretoria/Gqeberha; "All SA" resets `_mapFitDone=false` and re-fits to all markers. A manual jump sets `_mapFitDone=true` so the auto-fit doesn't fight it.
+- **Auto-jump on feed filter:** `showTab('map')` maps `feedCity`/`feedProvince` via `_cityKeyFromName()` and focuses the map there on open. First-open uses `_pendingCityJump` (applied in the `load` handler since init is async).
+- **Style toggle** (🌗 `toggleMapStyle()`): satellite-streets ⇄ dark-v11. `setStyle()` wipes custom sources/layers/images, so the cluster source + heatmap + animated cluster layers are extracted into `_addMapSourcesAndLayers()` and re-added on `once('style.load')`. Layer/map event handlers (click/hover/zoomend) are attached **once** in the `load` handler — they persist across `setStyle`, so don't re-attach them.
+- **Venue grouping (replaces fan-out):** events are grouped by rounded lat/lon (4 d.p. ≈ 11m). One marker per venue; if multiple events, shows a count badge and tapping opens a venue panel listing all events. `showVenueEventsPanel(events, s)` renders the list.
+
+### Privacy settings (27 Nov 2026 — `db/privacy_settings.sql`)
+- `profiles.profile_visibility` ('public'|'followers'), `comment_permission` ('everyone'|'followers'|'nobody'), `show_attended`. **Not** in the client column grant — owners read via `my_profile()`, others via `get_profile_privacy(p_owner)` → `{can_view, show_attended, can_comment}`.
+- Enforced in RLS (posts `posts_select`, `event_attendances.attendances_select`, comments `cmt_select`) through definer helpers `can_view_private` / `can_view_attended` / `can_comment_on` / `can_view_post`, plus the `trg_enforce_comment_permission` BEFORE INSERT trigger (42501 `COMMENTS_NOT_ALLOWED`).
+- **The API runs as service role, so any new route returning posts, comments or attendances must call `hiddenAuthorIds` / `canSeePost` (api/index.js).** Policies can't read profile columns outside the grant directly — use a definer helper.
+- Following is instant (no follow requests yet). "Show email" was removed.
+
+### Storage uploads: never `upsert: true`; service_role grants (28 Nov 2026)
+- Storage buckets only grant INSERT on `storage.objects`. `upload(..., { upsert: true })` also needs SELECT+UPDATE, so it fails with an RLS error (broke squad photo, profile cover, ID verification). Paths are timestamped — always `upsert: false`.
+- Table upserts on tables without an UPDATE policy (e.g. `reactions`) must use `ignoreDuplicates: true` (ON CONFLICT DO NOTHING).
+- `service_role` had lost all privileges on 19 tables (feature_flags, payments, pending_emails, …) → `flagEnabled()` read every flag as OFF and those API routes errored. Restored in `db/restore_service_role_grants.sql`. If API calls fail with `permission denied for table X`, check grants first: `has_table_privilege('service_role','public.X','SELECT')`.
+- `follows` has no `id` column — count with `select('follower_id', { count:'exact', head:true })`.
+
+### Map accuracy: one confirmed spot per place (29 Nov 2026)
+- `location_confidence`: 100 admin-verified (only via approved `location_requests` / service role) · 90 organiser placed the pin on a map · 80 venue-level lookup · 50 typed/GPS/legacy · 0 none. `guard_event_write` clamps client writes to ≤ 90 (and drops a client-moved verified pin to 90). `db/clamp_location_confidence.sql`.
+- `geocodeSA` (lib/shared.js): Nominatim first, Mapbox fallback, and **never accepts a suburb/city-centre result** — a miss returns null so the organiser places the pin. `/api/geocode` uses the same function.
+- Organiser/business forms use `apps/shared/pin-picker.js` (drag-the-pin map, loaded on demand) instead of typed lat/lon boxes.
+- Public map: events with confidence < 80 draw dashed + "Approximate location"; an event whose venue name matches a listed business (≥ 6 chars, < 25 km) is drawn at the business pin.
+- Future map features (visits, missions, friends) should hang off one place identity (venue/business), not raw event coordinates.
+- Map tab (calmer map): default style **dark-v11** (`_mapStyleDark = true`), satellite/heatmap/reset live in the ⋯ menu (`toggleMapMore`). Chips: All · Tonight · This weekend · Free · Food · Nightlife (`_sastDate` / `_weekendDates`, SA time). Only event markers with an event today keep the pulsing ring.
+- **Mockup restyle (16 Dec 2026, owner's mockup):** `_tintMapStyle()` recolours dark-v11 indigo (from `_addMapSourcesAndLayers`, so it survives `toggleMapStyle`; satellite untouched). No `.map-hdr` bar: an always-visible search pill with 📍 `#map-loc-btn` inside; ⋯ / 🧭 / ☰ are round buttons under the chips; "N spots" lives in the list-sheet summary. **"Tonight near me"** pill (`toggleTonightNear`, `_applyTonightNear`): tonight's events (SA date) within 20 km of the user, no businesses, sheet lists them closest first; location denied → off + help sheet. **Busy-areas glow** (`spots-heat`, purple ramp, now to zoom 17) is on 6pm–2am SA by `_heatAuto()` together with pins and clusters; the ⋯ item overrides the clock for the visit and never hides pins. Pin colours in `_ms()`: tonight orange, food red, music/clubs/bars purple, hotel/bnb blue, market pink, sport teal, other indigo; name pill right of the pin from zoom 12; tonight pins 3 rings, "LIVE NOW" only while on (`_evLiveNow`, start + 4 h when no end time). Clusters = purple teardrop image, "N spots here" (no FREE count). Bottom-right round +/− and ➤ locate (+/− hidden under 740 px tall); post FAB bottom-left above the key. `#map-panel` is a white bottom sheet (no dim; still a direct child of `<body>`): photo + ♡ (`toggleEvLike`) left, eyebrow/title/date/price/distance/MET weather right, "View Details →" + Directions (Google Maps). No Vibe/Safety/e-hailing (owner: no real data).
+- **Outdoors layer** (🏖 chip): beaches, viewpoints, named parks (wikidata) and nature reserves from OpenStreetMap, imported into `pois` (`source='osm'`, unique `osm_id`) **inside the database** (`db/outdoor_pois_pgnet.sql`): Overpass returns 406 to Vercel and to Supabase edge functions but answers pg_net. pg_cron `osm-import-start` (Mon 03:17 UTC) calls `start_osm_import()` (one Overpass GET via pg_net, id kept in `osm_import_state`); `osm-import-finish` (every 10 min, Mon 03–05h) calls `finish_osm_import()`, which upserts `pois` on 200 or retries (max 5) on 502/timeout. Both functions are service-only. Run by hand: `select start_osm_import();` then, a minute later, `select finish_osm_import();`. The old Vercel path (`lib/outdoor.js` from the hype-score cron) never imported anything and was removed (1 Dec 2026). An unused `outdoor-pois` edge function is still deployed in Supabase (it gets 406); safe to delete in the dashboard. Client loads OSM rows in their own query; they show **only** under the Outdoors chip. Card shows sunset time (`_sunsetSAST`), directions and the required "© OpenStreetMap contributors" credit. `pois` is read-only to clients (SELECT policy only).
+
+### Explored map (🧭) — `place_visits` (29 Nov 2026, `db/place_visits.sql`)
+- A visit = ticket scanned at the door (`trg_visit_on_checkin` on `bookings.checked_in`), a photo post that passed the 150 m check (POST /posts), or "📍 I'm here" (`POST /visits/checkin`, same 150 m check, rate-limited). All go through `record_place_visit()` (definer, service_role only).
+- One place identity: business id > event at a same-named listed business (< ~20 km) > the event's `venue_id` > the event. **Only the place's pin is stored, never the user's coordinates.** Rows are private (own-row SELECT, no client writes).
+- Client: `toggleExplore()` adds a 2D canvas `#explore-fog` right after the GL canvas (under the markers), redrawn on camera events only (`_FOG_EVENTS`, never `render`), with destination-out holes ~800 m around each visit. "% of <city> explored" = share of ~1 km cells with something on the map that are within 1 km of a visit (`_exploreStats`, grid-bucketed). Turned off when leaving the map tab.
+
+### Missions (🎯 in the Explored bar) — `db/missions.sql` (29 Nov 2026)
+- `missions`: business mission (`business_id` set; progress = your counted visits there **since `starts_at`**, from the private `place_visit_log` — one row per visit, same 6-hour rule as `place_visits.visits`; 1–10) or Pulsefy mission (`business_id` null; places in `mission_places`, service-role only; progress = places visited since `starts_at`).
+- Businesses create/pause missions from Deals (`createMission`, `loadMyMissions`, `toggleMission`) — RLS: owner of the business only, column-limited grants; max 5 active per business (`trg_missions_cap`); missions of inactive businesses are hidden. `db/missions_review_fixes.sql`. Pulsefy missions are inserted with the service role (no admin UI yet).
+- Claiming is server-side: `claim_mission(uuid)` (definer, auth.uid(), locks the mission row `for update` so `max_claims` can't be overshot) re-checks progress, `max_claims` and dates, and returns a 6-char code (same code on repeat). The business redeems it in Deals (`redeemMissionCode`: UPDATE `redeemed_at` only, owner-only policy, `redeemed_at is null`).
+- **Squad missions** (`missions.kind='squad'`, `db/squad_missions.sql`): business → progress = distinct squad members with a counted visit since `starts_at`; place list → places visited by any member. `squad_mission_progress(mission, squad)` returns counts only (caller must be a member). `claim_mission(mission, squad)` gives one code per squad (`mission_claims.squad_id`, unique per mission+squad), readable by all members. Client list var is `_msSquads` (not `_mySquads`, which the squads feature already uses).
+- Map: `_loadMissions` / `_missionProgress` / `showMissionsPanel`; places still to visit get a gold ring on the fog canvas. Fog drawing culls by screen position (getBounds() is unreliable on the globe).
+
+### Admin panel (`apps/admin/index.html`) — routes live in `api/admin/index.js` (29 Nov 2026)
+- `vercel.json` rewrites `/api/admin/(.*)` to `api/admin/index.js`, so **any `/admin/*` route added to `api/index.js` is unreachable**. Several were (KYC docs, add event/business, claims, location requests) — moved. Copies of GET/PATCH `/admin/events` and `/admin/verifications` still sit unreachable in `api/index.js` (dead code, left in place).
+- RLS hides other users' rows from the admin's own JWT (squad_promos pending, other users' notifications, unapproved events, location_requests). Admin reads of those go through admin API routes (`/admin/squad-promos`, `/admin/broadcasts`, `/admin/system-stats`, `/admin/events?filter=pending`, `/admin/location-requests`) which check `role === 'admin'` then use `sb()`.
+- Broadcast history = `admin_activity_log` rows with `action_type='notification_broadcast'` (message in `details.message`), not the per-recipient notification rows.
+- `adminToken` is refreshed by `onAuthStateChange`; login refuses unless the profile role reads as `admin`.
+- 🎯 Missions tab: Pulsefy-wide missions via GET/POST/PATCH `/admin/missions` (places = listed businesses with SA-bounds pins, max 20).
+- Admin-added events get `location_confidence` 50 (typed coordinates). Seed button still calls the Supabase function with a secret that is visible in the page — owner to rotate it and move the call server-side.
+
+### Never `.catch()` a Supabase query — it throws (29 Nov 2026)
+postgrest-js 2.x builders have `then` but **no `catch`** (checked: 2.103 server, 2.119 browser CDN). `sb().from(x).insert(...).catch(() => {})` throws `TypeError` right after the write succeeds, so the route 500s and the user sees "failed" (free tickets, pickup orders, event approval, claims, KYC, squad invites, Paystack webhook all did). For fire-and-forget writes use `.then(null, () => {})`, or `const { error } = await …` and check it. `.catch` on `fetch(...)`, `queueEmail(...)` and other real Promises is fine.
+- `POST /events/:id/request-map` lives in `api/events/index.js` (the `/api/events/*` rewrite); the copy in `api/index.js` was unreachable.
+- Business dashboard ids: `register-business` and `ensure-business-profile` both create `businesses.id = owner id` — the dashboard keys menu, orders, missions and the public order link on it.
+
+### Premium = 30 days per payment; tiers editable via API only (29 Nov 2026)
+- No auto-debit. Each confirmed subscription payment calls `apply_premium_payment(payment_id)` (service_role only, idempotent via `payments.premium_applied_at`): premium + `profiles.premium_expires_at` = max(now, current) + 30 days. The 4am event-cleanup cron sets expired premium back to `free`. `premium_expires_at` is protected by `guard_profile_write`. `db/premium_30_days.sql`.
+- Payout banks = `SA_BANK_CODES` (lib/payouts.js) only; `/auth/profile` and the register routes reject or drop any other bank. No "Other"/"Bidvest" options.
+- Ticket tiers are edited through `PATCH /events/:id` with `tiers: [{id?, name, price, capacity}]`: price locked once `sold > 0`, capacity ≥ sold, tiers with sales/bookings can't be removed. Clients can only INSERT tiers (update/delete policies dropped — a client could reset `sold`). `db/ticket_tiers_edit_via_api_only.sql`.
+- Organisers get the full ticket price; the 8% commission is added on top for the buyer. Pickup orders are pay-on-collection.
+- Client notification inserts: only to yourself, or `order_ready` from the business that owns that pickup order (`db/notifications_insert_scoped.sql`).
+
+### Loophole sweep (30 Nov 2026)
+- DB CHECKs (`db/safe_ids_and_urls.sql`): `events.id` ^[A-Za-z0-9_.:-]{1,120}$; event/promo image and promo link must be `http(s)://` with no quotes/brackets/spaces. APIs return a friendly 400 first (`SAFE_URL`); admin lead/add-event clean image links (`cleanImg`).
+- Landing Discover card escapes `image_url` and uses `jsStr(ev.id)`; `x()` does NOT escape `'` — use `jsStr()` for anything inside an inline JS string.
+- Promo edits by non-trusted owners that change a value send it back to review.
+- `/location-request` only for the owner of the business/event. `/ticket/purchase` and `/pickup-order-status` are rate-limited. Pickup orders store lines priced from `menu_items` (available only). Order refs are random.
+- `squads.member_count` is kept ONLY by `trg_squad_member_count` (default 0) — never adjust it in the API (it was doubled).
+- Removed the dead `/payments/*` copy from api/index.js. `CRON_SECRET` must be set in Vercel (without it, cron routes trust the user agent).
+
+### Privacy (POPIA/GDPR) + beta checkout block (30 Nov 2026)
+- `/privacy` (apps/landing-page/privacy.html) is the privacy policy; keep its claims true when changing data flows.
+- `GET /account/export` = "Download my data" (Settings). `POST /account/delete` wipes social data/visits/personal mission claims, anonymises bookings (`buyer_email` is NOT NULL → placeholder), pickup/siza orders and payment metadata, deletes queued emails and the HubSpot contact (must succeed before the email is replaced).
+- Marketing is opt-in: `marketing_opt_in` default false, set from the sign-up checkbox via auth metadata in `handle_new_user`; `marketing_consent_at` stamped by trigger. HubSpot ticket sync only for opted-in buyers; bulk sync = opted-in users + organisers/businesses.
+- Organisers can't read buyer email/phone: column-level SELECT grants on `bookings`/`siza_orders` (`db/popia_consent_and_access.sql`). A client `select('*')` on those tables now fails — list columns.
+- Admin KYC views are logged (`kyc_viewed`, `kyc_list_viewed`), signed URLs 1 h. `lib/retention.js` (daily, from the email-queue cron): sent emails purged after 30 days; ID docs 90 days after the latest decision.
+- Breach steps: `docs/data-breach-runbook.md`.
+- **Beta checkout block:** while `feature_flags.paystack_live` is off, every Buy/Checkout tap shows the beta notice and opens no form (`_betaCheckoutBlocked` in index.html, `showBetaBlock` in the menu pages); `/pickup-orders` returns 503 and the `pickup_orders` insert policy requires the flag. Turning the flag on opens tickets, orders and Premium together.
+
+### Account type is fixed at sign-up (30 Nov 2026 — `db/lock_account_roles.sql`)
+- `handle_new_user` sets `role` from sign-up metadata (`organizer`/`business`, else `user`). `guard_profile_write` blocks **every** client role change; only admins/service role can change it.
+- No API route may turn an existing fan into an organizer/business: `PATCH /auth/profile` ignores `role`, `POST /auth/profile` reads it from `user_metadata`, `ensure-business-profile` upgrades only accounts < 1 hour old (new Google sign-ups on /business/login), else 403 `FAN_ACCOUNT`.
+- Dashboards check the role from `my_profile()` only (never localStorage / cached `biz_session`): `/organizer` = `organizer`, `/business` = `business`. Admins use `/admin`. The Me tab shows a dashboard row only to that role.
+- "GrokDurban" had been given `admin` (not by the owner) → set back to `user`.
+
+### Security sweep (30 Nov 2026) — keep these true
+- Ranking/engagement numbers are never client-writable: `guard_event_write` (hype_score, like/comment/share/attendance counts), `guard_post_photo_write` (post like/comment/repost counts, user_id), `guard_deal_write` (`deals.is_featured`). Triggers run nested, so `is_client_call()` lets them through.
+- Squads: `squads` INSERT/UPDATE, `squad_members` UPDATE and `squad_points` INSERT are API-only (service role). Clients may only join as `role='member'`. One check-in per squad/user/event (`squad_points_one_checkin`), and it needs a confirmed ticket. `db/squad_writes_server_only.sql`.
+- API: plan type must match the caller's role; page post types (`business_update`/`business_event`/`organizer`) only for that role; own-event announcements don't count toward the 5 free posts; `/squad-promos` business_id must be yours; tickets only for active + approved + not-past events; organisers never get buyer email/phone (`/booking/:ref`, `/validate-ticket`); comment/reaction `entity_type` allow-list (the app stores both `event(s)` and `businesses`).
+
+### Onboarding fixes before launch (2 Dec 2026)
+- `handle_new_user` copies the sign-up metadata (handle if free, phone, city, province, genres, dob — each validated) and falls back to the old minimal insert inside an EXCEPTION block, so an odd value can never block a sign-up (`db/signup_keeps_details.sql`). Email confirmation is ON.
+- POST /auth/profile with an existing profile < 7 days old: saves the sign-up bank details (organiser/business, `SA_BANK_CODES`, only while none are set) and queues the welcome email once.
+- /create-account hides Google sign-up for organiser/business (Google can't carry the account type, so it made fan accounts).
+- Organiser tier form and business menu/orders show "opens soon" beta notes. Trial organisers' events go live at once; business events wait for admin approval (`/admin` → Events → Pending).
+- 15 seeded listings had made-up ratings/review counts + Unsplash photos → cleared; old values in `_seed_values_backup_20261202` (undo SQL in `db/clear_seeded_fake_values.sql`).
+- Claims hand the listing over on approval (3 Dec 2026, `db/adopt_listing.sql`): the dashboard/RLS/API key a business on `businesses.id = owner id`, so `adopt_listing(listing, owner)` (service role only) copies the listing's public facts into the owner's own row (listing name wins, other blanks filled), moves menu, hours, reports, likes, saves, comments, visits and mission places, and retires the listing (`is_active=false`, `merged_into = owner id`, slug moved). `GET /businesses/:id` and `openBiz` follow `merged_into`. Owner = `profile_claims.user_id` (claim sent while signed in) else the business account with the claim email; fan accounts are refused (409) — they need a business account. The owner gets a notification. Admin should call the number on the listing before approving. Instant self-verification needs WhatsApp/SMS (not set up; no unclaimed listing has an email).
+
+### First-run tour + sign-in (30 Nov 2026)
+- The welcome tour (`OB_STEPS`, `startOnboarding`/`_obRender`/`_obPlace`/`obClose` in index.html) opens the **real** tabs with `showTab(tab, true)` and spotlights real elements by selector — no mock-ups. If you rename/move a targeted element (`.rd-srow`, `#vibe-chip-row`, `#events-feed .fc`, `#map-city-jump`'s row, the Discover Lumi card, `#tab-tickets .stbs`, `#prof-out .fmb`), update its step. Missing targets fall back to no spotlight. The tour suppresses the map splash and the auto-locate prompt while it runs. Since 4 Dec 2026 it **never starts by itself**: new visitors get a small `#tour-chip` ("New here? Take the 30-second tour", under `#vibe-chip-row`, outside `#events-feed`) once the feed renders; ✕ sets `p_onboarded`.
+- **Google sign-in: never send `prompt` (consent / select_account) in `signInWithOAuth`** (3 Dec 2026). `prompt=consent` slipped into /signin and /business/login on 27 Nov (in unrelated PR #212); on the owner's Huawei Nova 12i Google then never returned (auth logs: `/authorize` but no `/callback`). Without it sign-in worked at once, like /admin; adding `select_account` broke it again. The button shows "Opening Google…" and ignores repeat taps. Google picks the browser's only signed-in Google account by itself; the optional **"Use a different Google account"** link under the button (`signInWithGoogle(true)`) is the only place that sends `prompt=select_account`, so if it fails on a phone the main button still works. The live sign-in check guards the main buttons. **Huawei phones (no Google Play services):** when the browser is signed in to Google, Google's own pages (accounts.google.com, the account list) don't open in a normal tab — confirmed on the owner's Nova 12i in Chrome and the Huawei browser; private/incognito tabs work. /signin shows a `#g-help` note ("Sign in with email instead" + "use Google in a private tab") on load for Huawei/Honor/HarmonyOS user agents (Chrome hides the model, so it can miss), and on any phone when the page is still visible 8 s after tapping Google. Admins who pick **Fan / User** on /signin go to `/`, other tabs to `/admin`.
+- `/signin` never signs anyone out for picking the "wrong" Fan/Organizer/Business tab — the account's real role decides where it goes (`redirectByRole`). OAuth `?error=` returns (e.g. "OAuth state has expired") show a friendly message on `/signin` and `/`.
+
+### Speed of light, journey 1: a new visitor sees events at once (4 Dec 2026)
+Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-light/fan-tonight.mjs`.
+- The full-screen "Open Pulsefy / Continue in browser" box (`#launch-ov`, `checkLaunchPref`) shows only when this browser saw the app installed (`appinstalled` → `p_pwa_installed`) or the user chose "app". People without the app never see it.
+- Paystack's `inline.js` is not in the page at all (see "No payment provider" below).
+- "Today" on the home page = SA date (`_sastDate(0)`), not UTC: Tonight rail, Trending, ticker, card badge, Tonight button. "This weekend" button = `_weekendDates()` (Fri–Sun, like the feed break).
+- Tonight rail = DB events today, then Quicket events today (proxy, 8 s timeout), deduped by `_evFp`, max 8. While a home quick filter is on, Quicket feed cards follow `feedFrom`/`feedTo` too.
+- `vercel.json` "/" rule: `Cache-Control: no-cache` (overrides the `/(.*)` no-store, later rule wins) so repeat visits get a 304. Other pages unchanged.
+- **Boot prefetch (G8):** on the plain home URL (no query, or `?pwa=1`) `_bootPrefetch` starts the first `/events` page and the Quicket `limit=200` list at script start. Query strings come from `_feedParams()` / `_qkParams(city, genre)`; keys = query without `_t`. `loadFeed` (page 1) and `_qkJson` take them **once** and clear them on first use, matching or not; the Tonight rail reads `qkRail` once. On page-1 loads Quicket starts alongside the DB request (`_qkEarly`, keyed by `_feedGen` + query). If you change how the feed or Quicket URL is built, change it in those helpers only. Use `_timeoutSignal(ms)`, not bare `AbortSignal.timeout`, in code that runs at boot (older Android/Huawei browsers lack it).
+- `map-splash.webp` is not prefetched on the home page; the Map tab loads it.
+- **Discover (`loadDiscover`):** businesses + DB events render first; Quicket cards are appended when the proxy
+  answers (`_discGen` drops stale answers). `_discQuicket(url)` keeps proxy answers 5 min per URL
+  (`_discQkCache`); `showTab('discover')` skips the reload when `_discFilterKey()` is unchanged and < 60 s old.
+  Skeletons while loading; "Couldn't load. Tap to retry" on failure.
+- **G11 (4 Dec 2026, owner's OK):** 75 large stored photos were re-saved ≤ 1600 px at the same path; originals in
+  the private `g11-originals` bucket (delete when no longer needed). New uploads are compressed in the browser.
+- **Organiser posters given with their OK** can live in `apps/landing-page/posters/` (served at `/posters/…`).
+
+### Post with Lumi (5 Dec 2026) — organisers draft events from a poster, Quicket link or text
+- Organiser dashboard "✨ Post with Lumi" card → `POST /events/draft` (api/events/index.js; organiser or admin, 6/min,
+  **30 a day per user** counted in `lumi_draft_log`, `db/lumi_draft_log.sql`). Poster → Groq vision model (`groqVision`,
+  lib/groq.js: `GROQ_VISION_MODEL` env or the first available of qwen3.6-27b / llama-4 maverick / scout, max 2 tries);
+  text → `groqJson`; Quicket link → `quicket_cache` (one tier from price_min, never Quicket's image, never fetch
+  quicket.co.za). Instagram/TikTok/Facebook link with nothing else → 422 "share the poster". Output goes through
+  `cleanDraft` (allow-listed keys, future dates ≤ 2 years, ORG_GENRES, stripped lineup, SAFE_URL) and only **fills the
+  form** (`fillEventForm`); nothing is published until the organiser taps publish. No coordinates from Lumi.
+- `POST /events` now saves `venue_address`, `lineup` (strings), `external_url` (SAFE_URL).
+- **Share to Pulsefy (Android, installed app only):** manifest `share_target` → `/organizer/share-target` (POST multipart);
+  `/sw.js` answers only that POST, stashes poster/text/url in Cache Storage `pf-share`, 303 → `/organizer?shared=1`.
+  The dashboard (`pickUpShare`) fills the Lumi card but **never starts Lumi by itself** (any site can POST to the share
+  address); stash ignored after 1 h, deleted on use and for non-organisers. iPhone: no share target for web apps.
+- Privacy policy lists Groq (Lumi + poster reading). `GET /siza/health` (admin) shows `vision_models`.
+- Admin accounts can use the organiser dashboard (owner's admin account posts events too).
+- **From the dashboard Lumi chat (13 Dec 2026):** `apps/shared/lumi-partner.js` takes an opt-in `onAttach` (organiser
+  only; /business never passes it, so it has no 📎 or post buttons). 📎 picks a JPG/PNG/WebP poster (+ optional note),
+  "✨ Post an event with Lumi" chip / post-intent buttons open the card, a Quicket event link offers "Draft my event from
+  this link". `lumiFromChat` (organizer/index.html) loads the Lumi box and calls the same `lumiDraft()`; it starts at
+  once (in-page tap, unlike Share to Pulsefy), never publishes, and its `{ ok, message }` (30/day cap, rate limit) is
+  shown in the chat. The stored chat keeps text only ("📎 poster.jpg"), never the poster.
+  Since 13 Dec 2026 the chat stays open while the form fills behind it, then Lumi sums up what the form now holds
+  (`_lumiChatReply`, from form values; "I couldn't find event details…" when the draft had nothing) and asks for any
+  missing name/date/venue/town (+ time; lineup once). That reply goes to opt-in `onDetails` (`lumiDetailsFromChat`):
+  the same `/events/draft` in text mode with "Already known: …" from the form, filling **only empty fields**
+  (`fillEventForm(d, file, onlyEmpty)`); max 3 replies, ✕ Cancel / a chip / New chat leave it (not saved). When
+  name/date/venue/town are set: "All set ✨" + 👁 Preview / 📍 Place the pin / ✏️ Edit in the form (close chat, then act). Organiser prompt
+  (`PARTNER_GUIDE.organizer`) has no Premium/plan story and partner-chat no longer sends the plan or Rand revenue
+  (the model told an admin "you're on a premium plan"). Admins' events go live like trial/premium
+  (`POST /events`, still subject to `location_review`, which never applies to admins).
+- **From the admin assistants (14 Dec 2026):** /admin + /leads "Post an event" (quick button or typed; page-only intent `post_event`)
+  shows `EventHandoff.card` (`apps/shared/event-handoff.js`), which stores poster/text/organiser in Cache Storage `pf-handoff` and opens
+  `/organizer?handoff=1`; `pickUpHandoff` (admins only, ≤ 1 h, always deleted) sets `#ev-org-name` and calls `LumiPartner.post()` (same
+  path as 📎). It starts Lumi at once since only our page JS writes `pf-handoff` (unlike `pf-share`, any site). Never publishes.
+
+### Organiser contact on events (12 Dec 2026, `db/event_contact_fields.sql`)
+- `events.organiser_whatsapp` (27XXXXXXXXX, SA cellphones 06x/07x/081-085 only), `organiser_instagram` / `organiser_tiktok`
+  (account name), `organiser_facebook` (page name); DB CHECKs guard the formats (clients have table-level grants).
+- `cleanContacts` (api/events/index.js) on POST /events and PATCH /events/:id: 0XX… → 27…, strips '@', takes the name out of
+  a profile link, rejects path words (reel, events, share, profile.php…) with a 400; '' clears. Only keys sent are changed.
+- Admins may send `organiser_name` (POST and PATCH) so the event shows the organiser's name, not the admin's.
+- Lumi drafts fill them (`organiser_whatsapp` from the poster's phone if it's an SA mobile, `organiser_instagram`,
+  `organiser_tiktok`). Organiser form + Edit sheet have a "Contact for fans" group; admins also get "Organiser name".
+- Home `_evContactRow` (event About box, RSVP ticket card) uses these fields first, then per platform what
+  `_evContacts` finds in the description. `/user/bookings` embeds them.
+- Porting an organiser: the owner (admin) uses ✨ Post with Lumi on their poster, sets the organiser name, publishes,
+  only with the organiser's OK to show their contact details.
+- **Consent list** (12 Dec 2026, `db/organiser_consents.sql`): admin 🤝 Organisers tab records who said yes, when
+  (`consent_at`), how (`consent_how`), a note, and what they allowed: `allow_post_events` (post their events/posters on
+  Pulsefy + our socials), `allow_contact` (show their WhatsApp/socials). Withdraw/Restore keeps the row (POPIA record).
+  Service role only (no client policies); routes GET/POST/PATCH `/admin/organiser-consents` in api/admin/index.js
+  (`cleanConsent` mirrors `cleanContacts`; keep the two in step). Anything that pulls an organiser's posts or shows their
+  contacts must check an `active` row with the matching `allow_*` first.
+- **Organiser post inbox** (12 Dec 2026, `db/organiser_post_inbox.sql`): GitHub Actions "Organiser post pull"
+  (`organiser-posts.yml`, manual only; `scripts/pull-organiser-posts.js`, Apify `instagram-scraper`, ~$0.03 per
+  organiser, max 40) saves the last 21 days of Instagram posts from `active` + `allow_post_events` consents to
+  `organiser_post_inbox` (images in the private `organiser-inbox` bucket; service role only; upsert ignores known
+  `post_url`s, so a rerun never resets a status). Admin 🤝 Organisers → "New posts from organisers": Draft with Lumi →
+  `/organizer?inbox=<id>` (`pickUpInbox`, admins only) loads image, caption, organiser name and, only if `allow_contact`,
+  their contacts into the Lumi box, marks the post `drafted`; never runs Lumi by itself. Routes: GET
+  `/admin/organiser-posts`, GET/PATCH `/admin/organiser-posts/:id` (403 "Consent withdrawn" when no longer allowed).
+  Withdrawing a consent deletes its posts + files; `lib/retention.js` purges drafted/dismissed after 30 days, unused
+  after 60, and leftovers of withdrawn consents. Privacy policy lists Apify.
+- **Admin assistant** (12 Dec 2026): POST `/admin/assistant` (Groq `groqJson`, 12/min; context = cheap counts; the page
+  sends lead + template keys as DATA; server keeps only known template keys and actions `instagram_scan` /
+  `organiser_pull`, never writes message text) and POST `/admin/assistant/run` (3/hour, 10 min per action) dispatches
+  `scrape-leads.yml` (scan=instagram) or `organiser-posts.yml` on `main` with `GH_ACTIONS_TOKEN` (Vercel env, server
+  only: Actions read/write on Pulsify). Without the token it answers `not_set_up`.
+  Page-run intents (`ASSIST_INTENTS`, never `/run`): /leads `top_leads`, `set_status` (contacted|converted|ignored),
+  `whatsapp` (OUTREACH `template_key`, never `saved:`), `add_consent`; /admin `attention`, `weekly_summary`. `cleanAssistReply(o, templates, page)` keeps only the page's intents + their one param (max 3 actions). /leads
+  quick buttons above the input run them with no model call; every card takes the lead id, phone and text from the
+  page, shows the lead's name, and aborts on Confirm if `_activeLead` changed. WhatsApp = a real wa.me link that logs
+  the exact text like `logWa` (refused for `ignored` leads / no phone). "They said yes" posts to
+  `/admin/organiser-consents` (how has no default; 409 "Already on the list" for an active row with the same lead,
+  Instagram or TikTok; partial unique indexes back it up, `db/organiser_consents_unique.sql`, 23505 → 409). `PATCH /leads/:id` rejects unknown statuses (400). Greeting uses the first name (session
+  `user_metadata` on the pages; `display_name` for the model).
+  /admin quick buttons (no model call): "What needs my attention?" reads the 4 existing GETs (`Promise.allSettled`, a
+  failed one says "Couldn't load …"): removal requests oldest first with hours since asked (OVERDUE ≥ 48 h, due soon
+  ≥ 36 h; "Take listing down" = Confirm → PATCH claim `approved`; no `business_id` → "Open in Businesses tab"; never the
+  claimant's email/phone), pending events (Approve only for `new_event` / no reason; `location` / `location_changed` →
+  "Review in Events" with the Pending filter), new organiser posts (Draft with Lumi / Dismiss), location requests (count +
+  Review, no approve). **No Reject in chat** (event reject deletes the event). "Weekly summary" = GET
+  `/admin/weekly-summary` (last 7 SA days incl. today, one boundary = `admin_visitor_stats(7)`'s; each number null on
+  error; converted = distinct `lead_activities` `status_changed` → converted; visitor numbers include likely robots).
+  🤝 Organisers add form: "How they said yes" starts at "Choose how…" and the add is refused until one is picked.
+  **Lookups** (13 Dec 2026): the model may ask for up to 3 read-only `lookups` (`ASSIST_LOOKUPS`, params clamped by
+  `cleanLookups`; ilike text 2–60 chars, PostgREST/wildcard characters stripped); the server runs them and returns `cards`
+  (plain fields, rendered with textContent; buttons only open tabs). PERSONAL ones (`new_signups`, `find_user`, `reports`)
+  never reach Groq; PUBLIC ones (`events`, `find_event`, `top_events`, `find_lead` (also /leads), `find_business`) send only
+  their `model` fields (no ids, email or phone) to a 2nd call that writes the answer. Both pages retry once on a network error.
+- **Lead email replies** (15 Dec 2026): `POST /leads/check-replies` (api/admin/index.js, admin only) reads the INBOX of
+  hello@pulsefy.co.za (the outreach reply-to) through `lib/inbox.js` (imapflow + mailparser): **read-only** (EXAMINE,
+  BODY.PEEK; never flags, moves or deletes), last 30 days, ≤ 50 messages whose From is a lead's email, text cut before the
+  quoted part, ≤ 3000 chars. Saved as `lead_activities` `email_reply` (`data.message_id/from/subject/date/body`), deduped per
+  lead by `message_id`; 1 read per 2 min per instance, 20 s IMAP deadline. Env (Vercel, server only): `IMAP_PASS` (+ optional
+  `IMAP_HOST`, `IMAP_PORT` 993, `IMAP_USER`), falling back to `SMTP_HOST`/`SMTP_USER`/`SMTP_PASS`; without a password it
+  answers `configured:false`. /leads checks on load (toast + banner), Tools "↩ Check email replies", assistant "Check
+  replies" (page-only). Privacy policy v1.5 says replies are kept with the lead record.
+- **Inbox + Drops templates** (16 Dec 2026, `db/email_threads.sql`): /leads → Inbox: email anyone (one person per send,
+  `POST /leads/threads`) and answer in the same conversation (`/leads/threads/:id/reply`), Orbit/Salesforce-style. Our own
+  Message-ID `<uuid@pulsefy.co.za>` + In-Reply-To/References (`sendThreadEmail`, lib/email.js; other senders unchanged);
+  `check-replies` (lib/inbox.js now returns `in_reply_to`/`references`, still read-only) files replies by Message-ID, then
+  From + Re:-less subject, then the address's latest thread. Send refuses (409) suppressed addresses, unsubscribed leads and
+  `ignored` leads. STOP replies and `/unsubscribe` write `email_suppressions` (any address, not only leads). A send to a lead's
+  address links the thread and logs `email_sent`. Lead bulk email stays unthreaded. Tables are service role only; messages
+  12 months (`lib/retention.js`); privacy v1.6. Templates: creator = Drops (no paid promo), + `drops_business`,
+  `drops_organiser`, each with the verbatim "All Drops are managed through Pulsefy…" line + STOP opt-out.
+
+### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`
+The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, saved as organiser-placed (90).
+- `lib/shared.js` `townPoint(city, province)`: Nominatim settlements only (`class=place`, town/village/suburb… types,
+  `address.state` must match the province), spelling variants (`townVariants`: isiZulu u-/e- before m, `mth`→`mt`;
+  Nominatim knows "Mtwalume", not "Mthwalume"), Mapbox fallback only with a province. Returns all candidates; the
+  nearest to the pin counts. 3 s timeouts on every geocoder; misses cached 1 h only after clean 200s; cache ≤ 500.
+- `POST /events`, `PATCH /events/:id`: pin > 25 km from the town (Durban 35, Joburg 30, Cape Town 40, Pretoria 25) →
+  400 `PIN_TOWN_MISMATCH` ("Your map pin is 80 km from Mthwalume…"). Organiser pin + town not found → confidence 50 and
+  (non-admins) `approved=false`, `location_review:true` (dashboard toast: our team checks it). A pin the server looked
+  up itself is used only if the town is found and it's near it, else dropped (pin null, 0). Town: ≤ 60 letters/space/.'-
+  (400 otherwise); province normalised by `provCode` (invalid → null). Event writes 10/min per IP (`evwrite`).
+- Direct client writes skip the API: `guard_event_write` sends an event back to Pending (`approved=false`) when a client
+  UPDATE changes `venue_lat/lon/city/province` (placed after the 42501 approval check). Client INSERTs were already
+  pending. So a business editing an approved event's location needs re-approval.
+- 🚩 Report has `wrong_location` (DB CHECK, API allow-list, admin label).
+- Limit: a consistent lie (town and pin both Durban) still passes — reports and admin review are the next layer.
+- Admin Pending shows *why* (11 Dec 2026, `db/event_pending_reason.sql`): `events.pending_reason` = `location` (API: town
+  not found), `location_changed` (client moved a live event's pin/town, set by `guard_event_write`), `new_event` (no
+  trial/premium, or a client INSERT). Clients can't set it (the trigger keeps OLD); approving clears it.
+
+### Place search, coordinates + admin moves any event's pin (16 Dec 2026)
+- `apps/shared/pin-picker.js` has a search box (searches **only on Enter / Search**, never as you type: Nominatim's
+  rules) → `GET /api/geocode?search=` (2–120 chars, same 30/min limit as `?venue=`) → up to 5 places to tap (source
+  `search`, zoom 17), and a coordinates box ("-29.85, 31.02", comma/space/semicolon, what Google Maps copies; SA bounds
+  checked) → Go (source `coords`). Organiser/business forms count `search`/`coords` as 90 like `pin`.
+- `geocodeCandidates(q)` (lib/shared.js): Nominatim limit 5 (areas allowed, a person picks), Mapbox limit 5 when
+  Nominatim has none; SA bounds; `{ lat, lon, label, area }`. `geocodeSA` (saves) is unchanged.
+- Admin Events tab: All/Pending filter + name search (`GET /admin/events?filter=all&q=`), "📍 Location" on every event →
+  editor with the picker (loaded on demand), venue/town/province → `PATCH /admin/events/:id/location` (api/admin,
+  checked before `/admin/events/:id`): admin only, SA bounds, `checkPinVsTown` → 400 `PIN_TOWN_MISMATCH` unless
+  `force:true` ("Save anyway"), saves `location_confidence` 100, logs `event_location` {old, new, force}. Approval and
+  `pending_reason` are not touched. Quicket (`qkt_`) events can't be edited (400; not in that list anyway).
+
+### Lumi writes the write-up; admin Visitors + Likes (5 Dec 2026)
+- `POST /events/caption` (api/events/index.js): organiser/admin, 6/min, shares the 30/day `lumi_draft_log` cap. Writes a
+  2-4 sentence description from the form facts only. Organiser form: "✨ Write it nicely with Lumi" under the description,
+  with Undo; Preview shows it (and "Time not set"); posting without a time asks first. The draft prompt writes the same way.
+- Lumi discovery (`api/siza/index.js` `matchTyped`/`findTypedEvents`/`placeKey`): finds DB + Quicket events by typed
+  name, venue or town (Mthwalume/Umtwalume/eMthwalume match), listed first; never guesses which province a town is in.
+  Event-page Lumi answers only from the event's facts (food rules, directions, parking, dress code: "not listed" →
+  Contact Organiser); reports → 🚩 Report (Pulsefy team reviews). `lib/groq.js` genre dress-code hint is off on event pages.
+- Visits: `POST /api/track` (api/index.js, before the global limiter, 60/min/IP, always 204): random per-device id
+  (`localStorage.pf_vid`), page (allow-list; `/e/<id>` only if the event exists or `qkt_<n>`), referrer host, phone/desktop,
+  OS + browser name (read from the user agent, which is not stored), area from Vercel geo headers, screen size.
+  No IP, no user agent stored, Do Not Track respected. Automated browsers (`navigator.webdriver`, incl. our live sign-in
+  check) aren't counted (8 Dec 2026). Admin Recent visitors hides likely robots behind a toggle (`_visBot`: no taps, and a Linux
+  computer or outside ZA); the stat tiles still count them. Snippet on home, signin, create-account, privacy, terms and the SEO
+  pages (keep those copies identical; home's copy is the exception, it adds `pfTrack`). Needs `db/page_views_details.sql` applied before deploy, or every insert fails; not on dashboards. Home also sends in-app steps via `pfTrack(action, target)`
+  (`TRACK_ACTIONS` allow-list; target = id/tab name only; searches never send text; likes/RSVPs/saves/follows are NOT tracked, since the Likes tab names who did them and their times could unmask a visitor). Page views
+  = rows with `action` null. `page_views` + `admin_visitor_stats(days)` / `admin_recent_visitors(n)` /
+  `admin_visitor_journey(visitor)` service-role only (`db/page_views.sql`, `db/page_views_details.sql`), 90-day purge in
+  `lib/retention.js`. Admin 👁 Visitors tab (`GET /admin/visitors`, `/admin/visitors/:visitor`: recent visitors, tap for
+  their timeline). Privacy policy says so.
+- **organiser_name is admin/API-only after insert** (`db/lock_organiser_name.sql`): `guard_event_write` keeps OLD
+  `organiser_name` on client UPDATEs (stops renaming an event to another organiser's name from the browser).
+  Client INSERTs still set it but go to Pending. Privacy policy says event contact details are public.
+- **Get tickets taps (12 Dec 2026, `db/ticket_taps.sql`):** action `get_tickets` (target = event id) fires from the
+  home event page's "Buy on … →" buttons and the /e/:id "Get tickets from the seller" button (its own small script,
+  not the shared snippet). `/api/track` keeps it only for a real event (DB row, or a `qkt_<n>` in the stored Quicket list). Anyone can still
+  make up device ids, so counts are indicative (fine for admin; harden before showing organisers numbers). Admin Visitors shows a
+  tile + "Get tickets taps per event" (taps, distinct devices, name/date from `events` or `quicket_cache`). Proof of
+  demand for organisers. RSVPs are still not tracked.
+- Admin Users: `GET /admin/users` adds `last_sign_in_at` from Supabase Auth (`auth.admin.listUsers`, best effort); shown as
+  "Last signed in" (desktop column, and "Joined … · last in …" under the name on phones). Account data, kept apart from visits.
+- Admin ❤️ Likes tab (`GET /admin/likes`): `event_likes` + `reactions` type `like` (post/events/businesses), names via
+  `profiles.username`. Privacy policy says staff can see who liked what.
+- Admins see the Organizer dashboard row on the Me tab. The owner's account (role admin) is admin + organiser + fan;
+  don't switch it to `organizer` in /admin (that drops admin).
+
+### No payment provider, no checkout (4 Dec 2026)
+The owner has no payment provider yet: **nothing on any page may link Pulsefy to Paystack or any provider, or offer checkout.** Until the owner says otherwise:
+- Paid events show their ticket prices as **information only** + "Tickets are sold by the organiser" (+ the event's own Quicket/Ticketmaster/Eventbrite link). Free RSVP (`/ticket/purchase`, R0) stays. No buy buttons, cart, pickup checkout, order fees, Lumi "buy" flow or `?buy=1`.
+- Menus (home, `business-menu.html`, `apps/business/menu.html`) are information only. Business Orders tab says ordering isn't available yet.
+- No Premium prices/upgrade sheets, no Payment Method / Payout Account / bank details (sign-up no longer collects them), no "Paystack" admin column. Leads templates make no Premium or payment promises.
+- Lumi (`lib/groq.js`, `api/siza/index.js` prompt) says Pulsefy takes no payments. `scripts/lumi-eval.js` checks it.
+- `vercel.json` CSP has no Paystack hosts; Permissions-Policy `payment=()`.
+- Privacy/terms say "Pulsefy doesn't take payments." Bank details given before 4 Dec 2026 are still stored (privacy policy says so) until the owner OKs deleting them.
+- **Server payment code is left in place but off:** `api/payments`, `/ticket/init`, `/ticket/confirm`, webhooks, `lib/payouts.js` (paid routes return 503 while `feature_flags.paystack_live` is off). Bringing payments back = new provider, then re-add UI deliberately (git history before 4 Dec 2026).
+
+### Terms v2.0 (10 Dec 2026) — keep them true
+`/terms` (apps/landing-page/terms.html) now spells out Pulsefy's boundaries: no ticket sales or payments, who is
+responsible for each listing source (organisers, ticket sellers' public listings, Pulsefy-made business listings,
+OpenStreetMap, user posts), buying elsewhere, organiser duties + indemnity (owner kept it), missions rewards given by
+businesses, and **commission**: Pulsefy *may* earn commission from some links. Promises made there: commission never
+decides whether/where a listing shows, it costs the buyer nothing, and **any link that can earn commission is labelled
+next to it**. When affiliate links are added, add that label, and keep `/privacy` section 10 in step. Company details
+(registered name, reg no, address) are still only "Pulsefy (Pty) Ltd, South Africa": owner to supply.
+Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payments. Never "at the moment",
+"right now", "currently", "yet" or "if we ever" about ticket sales on public pages (v2.1 / privacy v1.2).
+
+### Tickets: links, QR, emails (10 Dec 2026)
+- A ticket = `/?tab=tickets&ref=<booking_ref>` (ref checked `^[A-Za-z0-9-]{4,80}$`): opens My events → RSVPs, scrolls to and outlines that card (`goToTicket`, `_focusTicketRef`, used once). Ticket notifications (`type='ticket'`, ref in `data.booking_ref`) go there from home, /feeds and both dashboards. `vercel.json` redirects the old email link `/tickets` → `/?tab=tickets`.
+- Tapping an RSVP's QR opens `openBookingQrModal`: big black-on-white code (scanners read it with the screen dimmed). It pushes its own history entry; Back or ✕ closes it (`closeBookingQr`, `_qrSkipPop`). It used to throw (`esc` only existed inside other functions), so nothing opened.
+- Emails (`lib/email.js`): one calm look, `shell()` = dark header + white card + one orange accent (`C` palette); no neon colours. Refs go through `refHtml()` (short spans + format-detection meta) so Gmail doesn't turn the number into a blue link. Escape every user/organiser value with `escapeHtml`.
+- Organiser Edit Post sheet can change/remove photos and, on announcement posts, opens the event editor ("Fix the event's name, date or venue"). No edit time limit.
+- One free RSVP per person per event (11 Dec 2026): `/ticket/purchase` finds a confirmed R0 booking with the same email
+  (case-insensitive) or the same signed-in account. Its signed-in owner gets the same ticket back (`already: true`);
+  anyone else gets 409 "already RSVP'd" and no ticket details (else typing someone's email would show their QR).
+  More people = quantity. Older duplicates were left as they are.
+
+### Weather at events (11 Dec 2026) — MET Norway
+- `GET /api/events/weather?lat&lon&date&time` (api/events/index.js, before `/events/:id`): forecast at the event's place and
+  start time (SAST; no time → 12:00) from MET Norway Locationforecast (free incl. commercial, CC BY 4.0). Their terms:
+  identify the app in the User-Agent (`Pulsefy/1.0 https://pulsefy.co.za`, never an email) and cache ≥ 3 h outside the
+  Nordics: kept per ~5 km square (0.05°) in memory + `public.weather_cache` (service role only, `db/weather_cache.sql`).
+  MET 403/429 pauses all MET calls for 10 min; max 20 MET calls/min per instance.
+  SA bounds only, 30/min per IP. `null` when the date is past the forecast (~9 days) or the event is over.
+- Shown on the map event card (bottom-right chip, `_wxChip`) and on the event page (`#ev-wx`), via `_wxGet` (index.html).
+  Always credit "MET Norway" next to it. Privacy policy lists MET Norway (only an event's location or a city centre is sent).
+- The MET code lives in `lib/weather.js` (`forecastAt`, `dayForecast`), shared by the route and Lumi. **Lumi** (api/siza/index.js)
+  fetches forecasts only when the message asks about weather (`WEATHER_ASK`): event page = at the start time + the day at the
+  venue; discovery = the city's day (CITY_CENTERS point, up to 3 days of the asked range) + up to 2 listed events (no city:
+  only events they named, else she asks where). Never the user's own coordinates. `WEATHER_ASK` stays narrow ("hot spots",
+  "cold drinks" must not trigger it). Every weather reply must say it's MET Norway's forecast and can change; the server
+  appends that line if the model left it out. Eval case 36.
+- Not built: a rain-radar layer (Open-Meteo's free API is non-commercial; RainViewer cut its free tier in Jan 2026).
+- Place cards (`buildBizCard`, Discover + home rails): one-line name, bottom row always "View →" (no blank gap).
+  Discover event cards: Tonight/Free badge sits top-right so it doesn't cover the date badge.
+
+### Fans post only from an event or place they're at (11 Dec 2026)
+Owner's rule: a fan's post is a moment at a real event or place. Decided: events + listed places, **150 m** (16 Dec 2026, was 300 m), events
+dated today (SA; yesterday's still count until 06:00), photo or text, **up to 5 photos** (camera or gallery).
+GPS accuracy from the request body (a number 0–5000) gives up to 50 m credit: a place counts when
+distance − min(accuracy, 50) ≤ 150 m (`gpsCredit`, api/index.js).
+- `/feeds` composer (only composer for fans; Home "Create a post", profile Pulse menu and `?compose=1` all open it):
+  fans first see "Are you at an event?" → location → `POST /api/posts/nearby` (coords in the body, never stored) → pick
+  the event/place → photos (📷 `capture="environment"` or 🖼 `multiple`) + caption. Nothing near → "Open the map".
+  Organisers/businesses/admins keep the old sheet (announcement box, event-name tag), now with up to 5 photos too.
+- `POST /posts`: every non-exempt poster (`postsFromAnywhere` false, not announcing their own event) must pass
+  `checkPhotoLocation`, text posts too; `event_id` / `business_id` must be one of the nearby places, else 403; the tag
+  is always the verified place (typed names ignored); photos via `cleanPostPhotos` (our `post-images` bucket URLs only,
+  1 URL or a JSON array ≤ 5); 20 fan posts/hour per IP. `PATCH`: fans can't re-tag; removing photos works anywhere,
+  adding one needs the location check.
+- Organiser/business accounts not yet exempt (no approved event / active listing) keep the old rule: text from anywhere,
+  photos only from a listed place. A fan's text post at a place records a visit (source `checkin`), like "I'm here".
+- `PHOTO_RADIUS_M` = 150 and the "today, or yesterday until 06:00" window also apply to "I'm here" check-ins and
+  mission visits.
+- DB: `guard_post_photo_write` now refuses **every** client INSERT on `posts` (`POSTS_VIA_API`) and client UPDATEs that
+  change `image_url`, `event_id` or `event_name`; counters + `user_id` stay locked (`db/posts_via_api_only.sql`, applied
+  11 Dec 2026). The business dashboard's caption-only edit still works.
+- Quicket events count too (11 Dec 2026): `findNearbyPlaces` adds today's `quicket_cache` events with a pin within
+  150 m (`quicketCached`, 10 min per instance; skipped when a DB event today has the same name). Their visits go
+  through `record_quicket_visit` (service role, `db/quicket_visits.sql`: same-named listed business nearby, else the
+  `qkt_` event itself) via `recordVisit`. quicket-proxy now keeps yesterday's events in the stored list (every list
+  request filters >= today) so last night's events still count until 06:00. Multi-day Quicket events only count on
+  their start day (the list has no end date).
+- Organisers/businesses/admins who post from anywhere: tagging someone else's event or a place (`event_id` /
+  `business_id`) still needs the 150 m check; their own events and typed announcement labels don't.
+- Organisers/businesses/admins also start at "Are you at an event?" (a picked place tags their post), with "Not at an
+  event? Post an announcement or update instead →" (`skipPlace`) to post from anywhere.
+- Map "📍 I'm here" → the button becomes **"📸 Post here"** for 30 min (`_checkedIn`, `postFromCheckIn`) →
+  `/feeds?compose=1&at=event:<id>|place:<id>` → the composer checks the location again and picks that place.
+  `/visits/checkin` returns `place: { kind, id, name }`.
+- Explored % showed 0 on reopen: it's lit cells ÷ cells with places on the map (`_exploreStats`), and right after launch
+  the map's places hadn't loaded (0 cells → 0%) and nothing recomputed it. Now `placeMapMarkers` re-runs
+  `_updateExploreBar`; visits are also kept on the device (`p_visits_<uid>`, full rows) for an instant first paint, and
+  missions load separately so they never hold the % up.
+- A fan's first test post never sent (11 Dec 2026): after "Yes" the place list didn't look tappable, so they tapped
+  "Yes" again (5 `/posts/nearby`, no `POST /posts`). Now "Yes" picks the nearest place at once (or the `at=` one) and goes
+  straight to photos + caption; "Change" shows the list (rows with ›). Sharing with nothing typed and no photo posts
+  "📍 I'm here!" at that place.
+- Map: round selfie-camera button `#map-post-fab` (bottom-right, above the Map key) opens `#map-post-menu`
+  (`toggleMapPostMenu`, `mapPostAction`): "📸 Post from here" → `/feeds?compose=1` ("Are you at an event?"), or the
+  checked-in place for 30 min after a check-in; "📍 I'm here" → `exploreCheckIn()` without opening the Explored bar.
+  Signed out → `/signin`.
+
+### Squads RLS recursion (11 Dec 2026, `db/fix_squad_rls_recursion.sql`)
+`squads_read` looked into `squad_members` and `sm_select` looked into `squads`, so every signed-in read of
+`squad_members` failed (42P17 infinite recursion): squads and squad missions didn't load. `squads_read` now uses the
+definer helper `in_my_squad(id)` (caller's own membership only). Never point a policy on one of these two tables at the
+other table directly; use a definer helper.
+
+### Notifications come from DB triggers — don't insert them in the API too
+`trg_notif_on_reaction` (likes), `trg_notif_on_follow`, `trg_notif_on_comment` (comments + replies) create these notifications; `_sync_comment_count` / `_sync_like_count` keep the counts. An API-side insert/`+1` on top doubles them (happened 27 Nov 2026). Reposts have no trigger — the API sends that one.
+
+### The Pulsefy orb (`apps/landing-page/mascot.js`) — Dot retired 4 Dec 2026
+The owner retired Dot (the mascot in shades with flames and a ring: "too playful and distracting").
+Every place Dot was drawn now shows the **plain glossy orange orb** (`/mascot/dot-orb.webp`, 70% of the old
+`size`) with a slow soft glow; no face, confetti or tap tricks.
+- **Goo moves (owner, 4 Dec 2026):** the orb rests round and now and then turns gooey and re-forms, by mood:
+  idle = wobble every 10-16 s, sleepy = melt + drip every 9-13 s, party = bounce every 6-9 s, cheer = splits
+  into 5 droplets that merge back (once; also `react()` and the `celebrate()` pill). The ball image is drawn
+  1.2x inside `.pm-body` (overflow hidden) so the box can morph its `border-radius`; droplets (`.pm-d`, behind
+  the body) and the body sit in `.pm-goo` with an SVG goo filter (blur + alpha threshold, one per blur size).
+  One 400 ms ticker drives all orbs; it skips hidden orbs and stops when none are left. Reduced motion: still.
+- Same API, so pages didn't change: `PulseMascot.mount(el,{size,mood,message,side})`, `scan(root)` for
+  `[data-pulse-mascot="<mood>"]` (+ `data-size`, `data-msg`), `celebrate(msg)`, `.react()` = re-form.
+- `celebrate(msg)` is a small status pill (orb + text) for the person's own actions only: "Posted!",
+  "Mission complete!", "New place explored!". **No pop-ups** for likes, saves, follows or RSVPs, and no
+  daily hello (`notify()` and `pf_dot_hi` were removed).
+- The orb is decorative (`<span class="pm" aria-hidden>`). Only a host with `data-interactive` (the feeds /
+  user-profile Pulse FAB) gets a `<button class="pm" aria-label="Pulse menu">`; `_pfToggle` sets `aria-expanded` on it.
+- Never put the orb on map markers. Source stays ASCII-only. Dot's code and the flame images
+  (`dot-pink/gold.webp`) are in git history before 4 Dec 2026 if it's ever wanted back.
+- 3 Dec 2026: the top bar shows the ring-halo wordmark (`/pulsefy-wordmark.webp`, `.logo-mark`).
+
+### SEO pages (`lib/seo-pages.js`, served from `api/index.js`)
+The app is a client-rendered SPA, so Google only saw one page. Crawlable, server-rendered HTML lives at `/durban`, `/durban/{events,nightlife,gqom,amapiano,shisanyama,this-weekend}`, `/johannesburg`, `/johannesburg/{events,this-weekend,nightlife,amapiano}`, `/cape-town`, `/cape-town/{events,this-weekend,nightlife}` (12 Dec 2026), `/e/:id` (event page, schema.org `Event`) and `/sitemap.xml`. `vercel.json` rewrites these to `/api` **before** the `/(.+)` catch-all (`/joburg`, `/capetown` redirect), and `api/index.js` calls `seoPages()` for GET/HEAD. No new `api/*` file was added (12-function limit).
+- Cities are defined in `CITIES` (centre, radius, town names, province test, pages). An event is in a city when its province fits (or is blank) and its town is a listed area (whole words) **or** its pin is within the radius (same as quicket-proxy `CITY_AREA`). Suburb names other places share (berea, rosebank, claremont, newtown…) are left out of the lists; pins catch them. Adding a city = a `CITIES` entry + its pages + the route regexes in `api/index.js` (route + `TRACK_PAGES`) + `vercel.json` rewrites.
+- Data = approved DB events + Quicket events from the stored list (`quicketCached()` → `public.quicket_cache`; the direct Quicket API no longer answers). A cached price of 0 shows "See ticket prices", not Free (0 can mean no prices listed). Unapproved events (`approved=false`) never appear, not even at `/e/:id`.
+- `/e/:id` returns inactive events only if they ended within 3 days; otherwise 404. Crumbs and "More events in X" follow the event's city. Non-200 responses are `no-store`; DB errors give 500, not 404.
+- Every interpolated value goes through `esc()`; JSON-LD through `ld()` (escapes `< > &`); URLs through `safeUrl()`. Keep it that way.
+- Page links into the app use `/?bid=<id>` (business), `/?city=<name>` and `/e/:id`.
+- Home help box WhatsApp button = the owner's number (`wa.me/27679132678`). Its Facebook/Instagram/Twitter links still point at "pulsify" accounts that may not be the owner's (owner to confirm).
+
+### Drops, PR 1 (16 Dec 2026, `db/drops.sql`): admin core only, no public UI yet
+A creator films a real visit to a business/event; Pulsefy arranges the offer (business-provided, or Pulsefy up to
+R1500). No money moves in the app: `pulsefy_budget_zar` is a record. Creators and businesses never get each other's contacts.
+- Tables `drop_creators` (user_id pk), `drops`, `drop_status_history`: RLS on, no policies, service role only;
+  history is append-only (service_role has SELECT + INSERT only). `drops.business_id`/`event_id` have no FK (id-shape CHECKs).
+- `POST /creator/apply` (3/hour, back to `applied` only from none/applied/rejected), `GET /creator/me` (api/index.js).
+  `drop_creators` is in `/account/export` and wiped by `/account/delete`.
+- Admin 🎬 Drops tab + `/admin/creators`, `/admin/drops` (+ `/:id/history`) in api/admin/index.js. Status moves =
+  `DROP_MOVES`; ACCEPTED+ needs an approved creator, CONTENT_SUBMITTED+ a content link, SCHEDULED/IN_PROGRESS a date, and a
+  night drop a safety plan (buddy, ride home, check-in time). Only these admin routes return creator handles.
+- **PR 2, creator side (16 Dec 2026):** `DROP_MOVES` lives in lib/shared.js (admin + api/index.js import it). Me tab →
+  "🎬 Become a creator" → `/profile-settings#creator` (apply form + status). api/index.js, approved creators only:
+  GET `/drops/available` (PITCHED, no creator; your city first), GET `/drops/mine` (safety plan from SCHEDULED on),
+  POST `/drops/:id/accept` (PITCHED → ACCEPTED), `/checkin` (SCHEDULED → IN_PROGRESS within 150 m + `gpsCredit` of the
+  place pin; coords never stored), `/content` {url} (IN_PROGRESS → CONTENT_SUBMITTED, tiktok.com/instagram.com links only).
+  Each move = guarded UPDATE on the stored status + history row; accept and content notify admins. Place info comes only
+  from `dropPlaces` (business name/city or event name/date/venue/city). Discover shows a "🎬 Drops" strip
+  (`loadDiscoverDrops`) only to approved creators; everyone else sees nothing.
+
+### Poster maker (12 Dec 2026) — admin 🎨 Posters tab
+- All logic in `apps/admin/posters.js` (served by the `/admin/(.*)` rewrite, `<script src="/admin/posters.js">` before the
+  main inline script); index.html only has the tab button, an empty `#tab-posters`, the script tag and one `switchTab` line.
+- Events: public `GET /api/events?limit=50&page=&search=` (approved upcoming DB events, `from_date`/`to_date` = SA today for
+  "Today only"), then `GET /api/events/:id` for `ticket_tiers` + `organiser_id`. No Quicket events. "Custom text" mode types
+  any event (price is a select: none / free / paid from–to + optional seller site, so the wording rules still apply).
+- Plain `<canvas>` 2D, 1080×1080 / 1350 / 1920 (story keeps ~170 px clear top and bottom; the list layout has no story size).
+  Layouts: Text (default, no photo), Photo (cover-cropped top), "Tonight / This weekend in {City}" list (≤ 5 rows, sorted by
+  time). Public palette, Bebas Neue name, Syne 800 date/venue, DM Sans small; `document.fonts.load` with the real text first.
+  Wordmark top-left, orb only as a small accent, "pulsefy.co.za" footer. Emoji are stripped from the artwork.
+- Copy: "FREE ENTRY"; paid = "Tickets from R…"/"Tickets R…–R…" + "Tickets sold by the organiser" (or "Tickets at {host}" from
+  `external_url`); no price → no line. Never buy/book/checkout/provider wording, never contacts. "Organised by {name}" credit
+  unless it's the admin's own event.
+- Photo consent: "Use the event photo" defaults ON only when `event.organiser_id` = the admin's user id
+  (`sb.auth.getSession()`); otherwise OFF with the "Photo and name are the organiser's…" hint.
+- Images: `crossOrigin='anonymous'` (Supabase storage sends ACAO `*`), fetch→blob fallback only for `*.supabase.co` (CSP
+  connect-src), else the Text layout with a note. A tainted canvas is caught (`getImageData` check + `toBlob` try/catch).
+  Share (`navigator.canShare({files})`, hidden when unsupported) and Download PNG (blob URL revoked after 1 s).
+
+---
+
+## 8. Roadmap / Deferred Checklist
+
+Tracked work from the security, architecture and map briefs. Tackle in order:
+**architecture first, then map.** Tick items as they ship.
+
+> See `docs/roadmap-fixes.md` for the ranked, phased fix plan (Critical → High →
+> Medium) derived from the dashboards code review, and `docs/dashboards-handover.md`
+> for the line-referenced review findings behind those items.
+
+### A. Done (shipped)
+- [x] #2 API rate limiting (per-IP, all entrypoints) — PR #21
+- [x] #1 RLS lockdown: revoked EXECUTE on trigger fns; anon blocked on login-RPCs; auth required for notifications/report inserts — PR #21
+- [x] #5 Upload limits: client guard + 6 storage buckets (5MB, jpg/png/webp) — PR #21
+- [x] QR validate prefix bug (PULSEFY→PULSIFY) — PR #21
+- [x] #11 Sentry wiring (inert until DSN set) — PR #21
+- [x] Category mapping, Tonight rail, social-proof pill, hero, card polish — PR #20
+- [x] Infinite scroll on home feed — PR #22
+- [x] Venues table (DB): `public.venues`, SA-bounds trigger, location_confidence, venue_id FK + back-fill — PR #23
+- [x] Group map markers by venue; count badge; multi-event venue panel — PR #23
+- [x] Load events by map bounds (`?bounds=w,s,e,n`, debounced moveend) — PR #23
+
+### B. Needs YOU (decisions / accounts — not code)
+- [ ] **Enable Leaked Password Protection** — Supabase → Auth → Passwords (1 click)
+- [ ] **Sentry DSN** — create project; set `PULSIFY_SENTRY_DSN` (frontend) + `SENTRY_DSN` (Vercel env)
+- [ ] **Daily backups (#12)** — confirm Supabase plan includes PITR/daily backups
+- [ ] **Paystack go-live** — provide live keys before payment-verify can be enabled
+
+### C. Architecture (do FIRST — `pulsefy_architecture_1.txt`)
+- [x] **Server-side payment verification (#3 / arch §3,§7,§10)** — paid flow is
+      Client→`/ticket/init` (pending booking, server-computed amount)→Paystack→
+      `/ticket/confirm` + `/paystack/webhook`. **Both now re-verify with Paystack
+      AND assert `currency==='ZAR'` and `amount >= total_paid*100`** before flipping
+      status to `confirmed` (guards client amount-tampering). Idempotent on
+      `status='pending'`. Only remaining step is **YOU**: set live Paystack keys
+      (`PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY`) + point the webhook at
+      `/api/paystack/webhook`. Free tickets still auto-confirm via `/ticket/purchase`.
+- [x] **Frontend API service layer (arch §2)** — `Api` object in index.html wraps all
+      `/api/*` calls with auth-token attachment, JSON encoding, and error handling; 74
+      call sites migrated; 1 remaining direct getSB() call is a client-only `menu_items`
+      query with no API equivalent.
+- [x] **Infinite scroll (arch §6D)** — keep 10/page, load next page on scroll — PR #22
+- [x] **Consistent request validation (arch §3)** — `validate()` helper in `lib/shared.js` used across api/events, api/index, api/payments, api/siza — PR #135.
+- [x] **Organiser payout hold** — no Paystack split at checkout; all ticket money settles
+      to Pulsify. `lib/payouts.js` (run from the daily `event-cleanup` cron) pays each
+      organiser the ticket subtotal 2 business days after the event via Paystack Transfers,
+      recording `organiser_payouts` + `bookings.payout_id` (claimed before sending — never
+      double-pays). Gated by the `payouts_auto` flag (off = report-only). Needs Paystack
+      Transfers enabled with OTP off. `db/organiser_payouts.sql`.
+- [ ] **Frontend modularization (#14)** — split index.html into modules (big, later).
+- [x] **Queue/background jobs (arch §8)** — async email queue (`pending_emails` table + `lib/email-queue.js` + `api/cron/email-queue.js` 7am cron) — PR #134
+
+### D. Map (do AFTER architecture — `pulsefy_map_fixes.txt`)
+- [x] **Venues table (#1)** — `public.venues`, SA-bounds trigger, location_confidence, venue_id FK + back-fill — PR #23
+- [x] **Auto-geocoding (#2)** — `geocodeSA()` (api/shared.js) is now **Mapbox primary,
+      Nominatim fallback**, both SA-bounds validated. Events auto-geocode on
+      create/edit (api/events) → `location_confidence` 80. Self-registered
+      businesses geocode their address on sign-up (`/auth/register-business`).
+- [x] **Coordinate validation (#3)** — SA-bounds DB trigger; client also validates before rendering — PR #23
+- [x] **`location_confidence` field (#4)** — 100 verified / 80 geocoded / 50 manual / 0 unknown — PR #23
+- [x] **Group events by venue (#5)** — one marker per venue; count badge; multi-event venue panel — PR #23
+- [x] **Load events by map bounds (#6)** — `GET /events?bounds=w,s,e,n`; debounced moveend — PR #23
+- [x] **Render only visible markers / limit at low zoom (#7)** — clustering already in place (unchanged)
+- [x] **Heatmap view toggle (#8)** — 🔥 `toggleHeatmapView()` forces the `spots-heat`
+      density layer at all zooms, hides clusters/markers. Fixed a leak where
+      `placeMapMarkers()` (on every pan/moveend) rebuilt markers visible over the
+      forced view — PR #74.
+- [x] **Nearby list (#9)** — ☰ List opens `#map-sheet`, a pull-up sheet (`toggleMapSheet`,
+      `_renderMapSheet`) listing what the pins show (`_mapShown`: events, businesses, outdoor
+      spots) inside the current view, nearest first; re-rendered on moveend. Tap = fly + card.
+- [x] **User-location intelligence (#10)** — `toggleNearMe()` geolocation auto-centre +
+      proximity ranking + distance badges exist. `_autoLocateOnce()` fires from the
+      map `load` event (first open) and from `showTab('map')` (re-opens); guarded by
+      `_mapAutoLocateDone` flag so it prompts only once per session.
+- [x] **Data cleaning (#11)** — daily 4am cron (`api/cron/event-cleanup.js`):
+      deactivates past events, then calls `cleanup_map_data()`
+      (`db/cleanup_map_data_fn.sql`) to null out-of-SA-bounds event coords and
+      dedupe venues by normalized (name, city) — repointing `events.venue_id` to
+      the best survivor (verified / confidence / oldest) before deleting losers.
+
+### E. Other deferred (from security audit)
+- [x] **RLS: scope `leads` + `profile_claims`** — both had qual=true permissive
+      policies (`leads` readable/updatable by any authenticated user; `profile_claims`
+      ALL-access granted to `public`, not service_role). Usage review confirmed no
+      client touches either table directly (lead-gen uses `scraped_leads` via the API;
+      claims are service-role only), so dropped all permissive policies — RLS on, 0
+      policies, service_role unaffected. `db/scope_leads_profile_claims_rls.sql`.
+- [x] **Move `pg_trgm` extension out of `public` schema** — relocated to the
+      `extensions` schema (`db/move_pg_trgm_to_extensions_schema.sql`). Safe: no
+      trigram indexes, no user functions call its operators, `extensions` is
+      already in the search_path. Clears linter 0014 (extension_in_public).
+- [x] **#15 Engagement-based `hype_score`** — `event_likes` table + `trg_like_count` trigger
+      (keeps `events.like_count` live); RLS policies on `event_attendances` so RSVP writes
+      land; `POST /events/:id/like` + `POST /events/:id/rsvp` toggle endpoints in
+      `api/events/index.js`; `toggleEvLike`/`rsvpEv`/`_loadEvInteractionState` wired into
+      event detail panel (`index.html`). `recompute_hype_scores()` cron (6am) now has real
+      inputs: likes × 2 + comments × 3 + attendances, floor 20 / cap 100.
+- [x] **#13 Feature-flag system** — `feature_flags` table (key/enabled/rollout/notes) with
+      SELECT-only RLS for anon/authenticated; `flagEnabled(key)` helper in `shared.js`
+      (30s in-process cache, fails-closed on error). First gate: `paystack_live` flag in
+      `/ticket/init` blocks paid ticket init when false. Flip to true once live Paystack
+      keys are set. `db/feature_flags_fn.sql`.
+
+### F. CRM + Leads (shipped PR #124, bugs fixed PR #125)
+
+#### HubSpot CRM integration — PR #124 (merged to main, commit `41275c3`)
+- **`lib/hubspot.js`** — `upsertContact(profile)` maps Supabase profiles → HubSpot contacts:
+  `email`, `firstname`/`lastname` (split on space), `phone`, `city` (from `province`), `pulsify_user_id` (custom prop).
+- **`api/admin/index.js`** — `POST /admin/hubspot-sync`: iterates all `profiles` rows in
+  batches of 50, upserts each to HubSpot. Requires admin JWT. Returns `{ synced, errors }`.
+- **`api/events/index.js`** — ticket purchases (`/ticket/purchase`, `/ticket/confirm`)
+  call `upsertContact` after a booking confirms, so buyers land in HubSpot automatically.
+- **`api/index.js`** — `/auth/register-business` calls `upsertContact` on new business
+  registrations.
+- **Env var:** `HUBSPOT_TOKEN` (Private App token) stored as Vercel env var ONLY.
+  **NEVER commit it to any file or HTML.**
+- **One-time bulk sync:** `POST https://pulsefy.co.za/api/admin/hubspot-sync` with admin JWT.
+  Run this once after deploy to backfill all existing profiles.
+
+#### Bug fixes — PR #125 (merged to main after migration)
+- **Emoji reactions on comments** (`feeds.html` + `index.html`): per-comment emoji
+  reaction bar (`❤️ 😂 🔥 😮`) was rendering below every comment. Removed `_reactBar` from
+  `buildCmts` in `feeds.html` and cleared `cm-reaction-bar` in `renderComments` in
+  `index.html`. Comments now show like + reply only.
+- **"Could not load orders"** (`pickup_orders` table): table was created without a
+  `user_id` column; `GET /user/pickup-orders` queries `.eq('user_id', ...)` — Postgres
+  error caused the orders tab to show "Could not load orders". Fixed in `db/schema_additions.sql`.
+  **Migration required:** run `db/add_pickup_orders_user_id.sql` on Supabase:
+  ```sql
+  ALTER TABLE pickup_orders ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES profiles(id);
+  CREATE INDEX IF NOT EXISTS idx_orders_user ON pickup_orders(user_id);
+  ```
+
+### G. Durban social leads — Instagram + TikTok (1 Dec 2026)
+
+**Why the old one found nothing:** `api/cron/tiktok-leads.js` (Vercel, Playwright) was cut off
+at 60 s, and TikTok/Instagram block datacenter IPs from search (probed from GitHub runners:
+TikTok search returns empty, Instagram 429). The weekly Actions job had died at `npm ci` and was
+then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, playwright deps).
+
+**Now:** `scripts/scrape-durban-social.js`, job `social-durban` in `.github/workflows/scrape-leads.yml`
+(Monday 05:00 UTC + manual run). It uses the existing **free** Apify account (hard cap $5/month,
+~$1 a run): `apify~instagram-hashtag-scraper` (12 Durban event/food tags) and
+`clockworks~tiktok-scraper` (8 tags). Don't add date filters on the TikTok actor (charged extra).
+- **Manual Instagram scan** (4 Dec 2026): Actions → Scrape Leads → Run workflow → scan `instagram` runs
+  only Instagram with 15 other venue/event tags (`IG_TAGS_MORE`, ~360 posts, ~$0.95), so it finds accounts
+  the weekly scan doesn't. Apify cost: ~$0.49 per ~190 Instagram posts, ~$0.53 per ~150 TikTok videos.
+- `venue` category: an organiser/event account whose name says it's a place (lounge, bar, club, rooftop,
+  shisanyama, …, `VENUE`; not when the name also says events/productions/nights, `PROMO`). The leads page
+  shows it under Venues and offers the food spot / venue template. `NOT_FIT` drops property, jobs, car
+  sales, politics/news and timeshare accounts (a third of the 4 Dec scan was those; triaged by hand).
+- Posts are grouped per account; only Durban-matching ones are kept. Category: `food`
+  (menu/food posts), `event_organizer` (posts events repeatedly), `event` (someone posted one
+  upcoming event), `creator` (food bloggers/reviewers/influencers — bio words or "tried @place" posts; not the place itself). Others are dropped. `scraped_leads.post_url` / `event_date`
+  (`db/scraped_leads_social.sql`); one lead per IG handle (unique index) and per TikTok handle.
+- Known lead: only refreshes `event_date`/`post_url`/`description` while still `status='new'`.
+- Leads page shows the category, 📅 event date and a link to the post.
+- POPIA: one outreach message asking consent is fine; don't republish their photos/menus on
+  Pulsefy without a yes.
+- Google Places jobs in the same workflow are skipped until a `GOOGLE_PLACES_API_KEY` secret exists.

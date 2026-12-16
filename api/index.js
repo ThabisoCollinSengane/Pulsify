@@ -2,7 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
 const { sendOrderEmail, unsubToken } = require('../lib/email');
 const { queueEmail } = require('../lib/email-queue');
-const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates } = require('../lib/shared');
+const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES } = require('../lib/shared');
 const { syncTicketPurchase, syncBusinessRegistration, deleteContact } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const { SA_BANK_CODES } = require('../lib/payouts');
@@ -283,6 +283,20 @@ async function checkPhotoLocation(body) {
     return { reject: { status: 403, body: { error: 'NOT_AT_VENUE', message: "You can only post when you're at an event or place listed on Pulsefy (within 150 m)." } } };
   }
   return { places };
+}
+
+// Drops (db/drops.sql): what a creator sees of the place = public facts only (never the owner,
+// contacts or pin). `rows` carry business_id/event_id, which are swapped for `place`.
+async function dropPlaces(rows) {
+  const ids = k => [...new Set(rows.map(d => d[k]).filter(Boolean))];
+  const [bz, ev] = await Promise.all([
+    ids('business_id').length ? sb().from('businesses').select('id,name,city').in('id', ids('business_id')) : { data: [] },
+    ids('event_id').length ? sb().from('events').select('id,name,date_local,venue_name,venue_city').in('id', ids('event_id')) : { data: [] },
+  ]);
+  if (bz.error || ev.error) throw new Error((bz.error || ev.error).message);
+  const bm = new Map((bz.data || []).map(b => [b.id, { name: b.name, city: b.city || null }]));
+  const em = new Map((ev.data || []).map(e => [e.id, { name: e.name, date: e.date_local || null, venue: e.venue_name || null, city: e.venue_city || null }]));
+  return rows.map(({ business_id, event_id, ...d }) => ({ ...d, place: (business_id ? bm.get(business_id) : em.get(event_id)) || null }));
 }
 
 async function verifyToken(token) {
@@ -3329,6 +3343,94 @@ module.exports = async (req, res) => {
         .select('status,handle_instagram,handle_tiktok,city,followers_note,about,applied_at,reviewed_at').eq('user_id', user.id).maybeSingle();
       if (error) return res.status(500).json({ error: 'Could not load' });
       return res.status(200).json({ creator: data || null });
+    }
+
+    /* ─── Drops, creator side (db/drops.sql) ── approved creators only; allow-listed fields
+       (dropPlaces), never business owner contacts. Status moves follow DROP_MOVES, each one a
+       guarded UPDATE on the stored status + a history row.
+       GET /drops/available · GET /drops/mine · POST /drops/:id/accept | checkin {lat,lon,accuracy} | content {url} */
+    const dropRoute = url.match(/^\/drops\/([0-9a-f-]{36})\/(accept|checkin|content)$/i);
+    if (((url === '/drops/available' || url === '/drops/mine') && req.method === 'GET') || (dropRoute && req.method === 'POST')) {
+      if (dropRoute && rateLimited(req, res, { key: 'drop-' + dropRoute[2], limit: 10, windowMs: 600000 })) return;
+      const user = await verifyToken(tokenFrom(req));
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const { data: cr, error: cErr } = await sb().from('drop_creators').select('status,city').eq('user_id', user.id).maybeSingle();
+      if (cErr) { console.error('[drops]', cErr.message); return res.status(500).json({ error: 'Could not load' }); }
+      if (url === '/drops/mine') {
+        if (!cr) return res.status(200).json({ drops: [] });
+        const { data, error } = await sb().from('drops').select('id,kind,business_id,event_id,title,brief,offer_text,scheduled_for,night,status,content_url,safety_plan')
+          .eq('creator_id', user.id).order('created_at', { ascending: false }).limit(50);
+        if (error) { console.error('[drops/mine]', error.message); return res.status(500).json({ error: 'Could not load' }); }
+        const before = ['ACCEPTED', 'BRIEFED'];   // safety plan shows once the drop is SCHEDULED
+        try { return res.status(200).json({ drops: (await dropPlaces(data || [])).map(d => ({ ...d, safety_plan: before.includes(d.status) ? null : d.safety_plan })) }); }
+        catch (e) { console.error('[drops/mine]', e.message); return res.status(500).json({ error: 'Could not load' }); }
+      }
+      if (cr?.status !== 'approved') return res.status(403).json({ error: 'Drops are for approved Pulsefy creators' });
+      if (url === '/drops/available') {
+        const { data, error } = await sb().from('drops').select('id,kind,business_id,event_id,title,brief,offer_text,scheduled_for,night')
+          .eq('status', 'PITCHED').is('creator_id', null).order('created_at', { ascending: false }).limit(30);
+        if (error) { console.error('[drops/available]', error.message); return res.status(500).json({ error: 'Could not load' }); }
+        try {
+          const city = String(cr.city || '').trim().toLowerCase(), near = d => (city && String(d.place?.city || '').toLowerCase() === city) ? 0 : 1;
+          return res.status(200).json({ drops: (await dropPlaces(data || [])).sort((a, b) => near(a) - near(b)) });   // your city first
+        } catch (e) { console.error('[drops/available]', e.message); return res.status(500).json({ error: 'Could not load' }); }
+      }
+      const [, id, action] = dropRoute;
+      const notifyAdmins = async (title, body) => {
+        const { data: admins } = await sb().from('profiles').select('id').eq('role', 'admin');
+        for (const a of admins || []) await sb().from('notifications').insert({ user_id: a.id, type: 'system', title, body, data: { drop_id: id }, read: false }).then(null, () => {});
+      };
+      // Guarded move: only from the stored status `from` (and this creator / no creator), so two taps or an admin edit can't race it.
+      const move = async (from, to, set, mine) => {
+        if (!DROP_MOVES[from].includes(to)) throw new Error('bad move');
+        let qy = sb().from('drops').update({ ...set, status: to, updated_at: new Date().toISOString() }).eq('id', id).eq('status', from);
+        qy = mine ? qy.eq('creator_id', user.id) : qy.is('creator_id', null);
+        const { data, error } = await qy.select('id,title').maybeSingle();
+        if (error) throw error;
+        if (data) {
+          const { error: hErr } = await sb().from('drop_status_history').insert({ drop_id: id, from_status: from, to_status: to, actor_id: user.id });
+          if (hErr) console.error('[drops] history', hErr.message);
+        }
+        return data;
+      };
+      try {
+        if (action === 'accept') {
+          const d = await move('PITCHED', 'ACCEPTED', { creator_id: user.id }, false);
+          if (!d) return res.status(409).json({ error: 'This drop was just taken. Pick another one.' });
+          await notifyAdmins('Drop accepted', `A creator accepted "${d.title}". Send them the brief.`);
+          return res.status(200).json({ success: true, status: 'ACCEPTED' });
+        }
+        const { data: row, error: rErr } = await sb().from('drops').select('status,business_id,event_id').eq('id', id).eq('creator_id', user.id).maybeSingle();
+        if (rErr) throw rErr;
+        if (!row) return res.status(404).json({ error: 'Not your drop' });
+        if (action === 'checkin') {
+          if (row.status !== 'SCHEDULED') return res.status(409).json({ error: "This drop isn't ready for check-in" });
+          const { lat, lon, accuracy } = req.body || {};
+          if (typeof lat !== 'number' || typeof lon !== 'number' || !(lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33))
+            return res.status(400).json({ error: "Turn on location so we can check you're at the venue." });
+          const { data: pin, error: pErr } = row.business_id
+            ? await sb().from('businesses').select('lat,lon').eq('id', row.business_id).maybeSingle()
+            : await sb().from('events').select('lat:venue_lat,lon:venue_lon').eq('id', row.event_id).maybeSingle();
+          if (pErr) throw pErr;
+          if (pin?.lat == null || pin?.lon == null) return res.status(409).json({ error: 'This place has no map pin yet. Message Pulsefy.' });
+          // Same 150 m + GPS credit rule as "I'm here"; the creator's coordinates are only compared, never stored.
+          if (distanceM(lat, lon, pin.lat, pin.lon) - gpsCredit(accuracy) > PHOTO_RADIUS_M)
+            return res.status(403).json({ error: "You're not at the venue yet. Check in within 150 m of it." });
+          if (!await move('SCHEDULED', 'IN_PROGRESS', {}, true)) return res.status(409).json({ error: 'This drop just changed. Reload and try again.' });
+          return res.status(200).json({ success: true, status: 'IN_PROGRESS' });
+        }
+        // content
+        if (row.status !== 'IN_PROGRESS') return res.status(409).json({ error: 'Check in at the venue first' });
+        const link = String((req.body || {}).url || '').trim();
+        let host = '';
+        try { host = new URL(link).hostname.toLowerCase(); } catch (_) {}
+        if (!(link.length <= 300 && /^https?:\/\/[^"'<>\s]+$/.test(link) && /(^|\.)(tiktok|instagram)\.com$/.test(host)))
+          return res.status(400).json({ error: 'Send the link to your TikTok or Instagram video (https://…)' });
+        const d = await move('IN_PROGRESS', 'CONTENT_SUBMITTED', { content_url: link }, true);
+        if (!d) return res.status(409).json({ error: 'This drop just changed. Reload and try again.' });
+        await notifyAdmins('Drop video sent', `The creator sent the video for "${d.title}". Review it in Drops.`);
+        return res.status(200).json({ success: true, status: 'CONTENT_SUBMITTED' });
+      } catch (e) { console.error('[drops/' + action + ']', e.message); return res.status(500).json({ error: 'Could not save. Try again.' }); }
     }
 
     /* ─── GET /account/export ── POPIA s23 / GDPR art. 15+20: a copy of your own data ── */

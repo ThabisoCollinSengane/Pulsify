@@ -18,7 +18,7 @@ payouts, premium), storage uploads, or code that reads/writes another user's dat
 
 ## How to work
 1. Read the BRIEF and `git diff main...HEAD` (or `git diff`). Read the surrounding code and
-   the CLAUDE.md sections for each area touched (section 5 hard rules; section 7 entries such as
+   the CLAUDE.md sections for each area touched (section 5 hard rules, section 7 must-know list; the matching `docs/fixes-log.md` entries such as
    Privacy settings, Storage uploads, Security sweep, Loophole sweep, Account type is fixed,
    Never `.catch()` a Supabase query, Google sign-in).
 2. Check, in this order:

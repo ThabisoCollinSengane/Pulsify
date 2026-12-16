@@ -133,6 +133,7 @@ textarea.inp{resize:none;height:78px;line-height:1.5}
       <button class="mrow" type="button" onclick="openView('account')"><span class="mico">👤</span><span class="mtxt"><span class="mtitle">Account</span><span class="msub">Email, phone, birthday, location, password</span></span><span class="mchev" aria-hidden="true">›</span></button>
       <button class="mrow" type="button" onclick="openView('privacy')"><span class="mico">🔒</span><span class="mtxt"><span class="mtitle">Privacy</span><span class="msub" id="privacy-sum">Who can see your profile and comment</span></span><span class="mchev" aria-hidden="true">›</span></button>
       <button class="mrow" type="button" onclick="openView('notifs')"><span class="mico">🔔</span><span class="mtxt"><span class="mtitle">Notifications</span><span class="msub">What shows up in your bell</span></span><span class="mchev" aria-hidden="true">›</span></button>
+      <button class="mrow" type="button" onclick="openView('creator')"><span class="mico">🎬</span><span class="mtxt"><span class="mtitle">Become a creator</span><span class="msub">Film Drops at places and events for Pulsefy</span></span><span class="mchev" aria-hidden="true">›</span></button>
     </div>
 
     <div class="menu">
@@ -240,6 +241,23 @@ textarea.inp{resize:none;height:78px;line-height:1.5}
       </div>
     </div>
     <p class="note">Email, SMS and push notifications are coming later. For now everything shows in your in-app bell 🔔.</p>
+  </section>
+
+  <!-- ══ CREATOR (Drops) ══ -->
+  <section class="view" id="v-creator" hidden aria-label="Become a creator">
+    <p class="note" id="cr-status">Loading…</p>
+    <div id="cr-form" hidden>
+      <div class="sec">
+        <div class="sec-head">Your accounts</div>
+        <div class="field"><label class="lbl" for="cr-ig">Instagram</label><input class="inp" id="cr-ig" type="text" placeholder="@yourname" autocomplete="off" maxlength="31"/></div>
+        <div class="field"><label class="lbl" for="cr-tt">TikTok</label><input class="inp" id="cr-tt" type="text" placeholder="@yourname" autocomplete="off" maxlength="31"/></div>
+        <div class="field"><label class="lbl" for="cr-city">City</label><input class="inp" id="cr-city" type="text" placeholder="e.g. Durban" maxlength="60"/></div>
+        <div class="field"><label class="lbl" for="cr-followers">Followers <span class="ro">Optional</span></label><input class="inp" id="cr-followers" type="text" placeholder="e.g. 4k on TikTok" maxlength="100"/></div>
+        <div class="field"><label class="lbl" for="cr-about">About you <span class="ro">Optional</span></label><textarea class="inp" id="cr-about" placeholder="What you film, the places you love…" maxlength="500"></textarea></div>
+      </div>
+      <p class="note">Your handles are shared with Pulsefy staff to review your application. A business sees your account name only after your video is posted. Nobody gets your phone or email.</p>
+      <div class="save-bar"><button class="save-btn" type="button" id="cr-send" onclick="applyCreator()">Send application</button></div>
+    </div>
   </section>
 </div>
 <div class="toast" id="toast"></div>
@@ -360,7 +378,7 @@ function setAvatarImg(url) {
 
 /* ── Screens: the menu, plus one screen per row. The address (#edit, #privacy…) holds the
    open screen, so the phone's Back button returns to the menu. ── */
-const VIEWS = { menu: 'Settings', edit: 'Edit profile', music: 'Your music', account: 'Account', privacy: 'Privacy', notifs: 'Notifications' };
+const VIEWS = { menu: 'Settings', edit: 'Edit profile', music: 'Your music', account: 'Account', privacy: 'Privacy', notifs: 'Notifications', creator: 'Become a creator' };
 let _openedFromMenu = false;
 function currentView() { const v = location.hash.slice(1); return VIEWS[v] && v !== 'menu' ? v : 'menu'; }
 function renderView() {
@@ -369,6 +387,7 @@ function renderView() {
   document.getElementById('tb-title').textContent = VIEWS[v];
   document.title = VIEWS[v] + ' — Pulsefy';
   window.scrollTo(0, 0);
+  if (v === 'creator') loadCreator();
 }
 function openView(v) { _openedFromMenu = true; location.hash = v; }
 function goBack() {
@@ -560,6 +579,41 @@ async function downloadMyData(btn) {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     showToast('Your data is downloading', 'ok');
   } catch (e) { showToast('Network error — try again', 'err'); }
+  finally { btn.disabled = false; }
+}
+/* ── Drops creator application (POST /api/creator/apply, GET /api/creator/me) ── */
+const CR_STATUS = {
+  applied: "We're reviewing it. You can still update your details below.",
+  approved: "You're a Pulsefy creator ✓ Find Drops in the Discover tab.",
+  rejected: "Your last application wasn't accepted. You can apply again.",
+  suspended: 'Your creator account is on hold. Email support@pulsefy.co.za.',
+};
+async function creatorFetch(path, body) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { window.location.href = '/signin'; throw new Error('Not signed in'); }
+  const r = await fetch('/api' + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + session.access_token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Something went wrong');
+  return j;
+}
+function showCreator(c) {
+  document.getElementById('cr-status').textContent = c ? CR_STATUS[c.status] || '' : 'Film a real visit to a place or event. Pulsefy arranges the meal or tickets with them. Apply below.';
+  document.getElementById('cr-form').hidden = !!c && !['applied', 'rejected'].includes(c.status);
+  document.getElementById('cr-send').textContent = c?.status === 'applied' ? 'Update application' : 'Send application';
+  if (c) [['cr-ig', 'handle_instagram'], ['cr-tt', 'handle_tiktok'], ['cr-city', 'city'], ['cr-followers', 'followers_note'], ['cr-about', 'about']]
+    .forEach(([id, k]) => { document.getElementById(id).value = c[k] || ''; });
+}
+async function loadCreator() {
+  try { showCreator((await creatorFetch('/creator/me')).creator); }
+  catch (e) { document.getElementById('cr-status').textContent = "Couldn't load. Go back and try again."; }
+}
+async function applyCreator() {
+  const btn = document.getElementById('cr-send'), val = id => document.getElementById(id).value.trim();
+  btn.disabled = true;
+  try {
+    const j = await creatorFetch('/creator/apply', { handle_instagram: val('cr-ig'), handle_tiktok: val('cr-tt'), city: val('cr-city'), followers_note: val('cr-followers'), about: val('cr-about') });
+    showCreator(j.creator); showToast('Application sent ✓', 'ok');
+  } catch (e) { showToast(e.message, 'err'); }
   finally { btn.disabled = false; }
 }
 function showToast(msg, type = '') { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast ' + type + ' show'; clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3500); }
