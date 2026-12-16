@@ -117,18 +117,27 @@ async function checkLeadReplies() {
   if (kErr) return { configured: true, error: "Couldn't check which replies are already saved. Try again." };
   const seen = new Set((known || []).map(k => k.lead_id + '|' + k.msg));
 
-  const rows = [], replies = [];
+  const rows = [], replies = [], stopIds = [];
   for (const m of msgs) {
+    // Our templates say "Reply STOP": a reply that starts with STOP/unsubscribe opts the lead out.
+    const stop = /^\s*(stop|unsubscribe)\b/i.test(m.text || '');
     for (const l of byAddr.get(m.from) || []) {
       if (seen.has(l.id + '|' + m.message_id)) continue;
       rows.push({ lead_id: l.id, type: 'email_reply', summary: `Reply: ${m.subject}`.slice(0, 140),
         data: { message_id: m.message_id, from: m.from, subject: m.subject, date: m.date, body: m.text } });
-      replies.push({ lead_id: l.id, name: l.name || null, subject: m.subject, date: m.date });
+      replies.push({ lead_id: l.id, name: l.name || null, subject: m.subject, date: m.date, stop });
+      if (stop) stopIds.push(l.id);
     }
   }
   if (rows.length) {
     const { error } = await sb().from('lead_activities').insert(rows);
     if (error) return { configured: true, error: "Couldn't save the replies. Try again." };
+  }
+  if (stopIds.length) {
+    const ids = [...new Set(stopIds)];
+    const { error } = await sb().from('lead_activities').insert(ids.map(id => ({ lead_id: id, type: 'unsubscribed', summary: 'Replied STOP: no more Pulsefy messages', data: {} })));
+    if (error) console.error('[inbox] stop opt-out log failed');
+    else await sb().from('scraped_leads').update({ status: 'ignored', updated_at: new Date().toISOString() }).in('id', ids).then(null, () => {});
   }
   return { configured: true, new: rows.length, replies };
 }
@@ -1545,11 +1554,14 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
       if (!INBOX_CONFIGURED) return res.status(200).json({ configured: false, message: "Replies aren't set up yet: add IMAP_PASS (the hello@pulsefy.co.za mailbox password) in Vercel → Settings → Environment Variables." });
-      if (_lastReplyCheck && Date.now() - _lastReplyCheck.at < 120000) return res.status(200).json({ ..._lastReplyCheck.result, throttled: true });
+      // Throttled: nothing new since the last read (its replies were already shown).
+      if (_lastReplyCheck && Date.now() - _lastReplyCheck.at < 120000) return res.status(200).json({ configured: true, new: 0, replies: [], throttled: true, ...(_lastReplyCheck.error ? { error: _lastReplyCheck.error } : {}) });
       // Claimed before the read so a second tap meanwhile gets the throttled answer, not a second login.
-      _lastReplyCheck = { at: Date.now(), result: { configured: true, new: 0, replies: [] } };
-      const result = await checkLeadReplies();
-      _lastReplyCheck.result = result;
+      _lastReplyCheck = { at: Date.now() };
+      let result;
+      try { result = await checkLeadReplies(); }
+      catch (e) { _lastReplyCheck = null; console.error('[inbox] check failed'); return res.status(500).json({ error: "Couldn't check replies. Try again." }); }
+      if (result.error) _lastReplyCheck.error = result.error;
       return res.status(200).json(result);
     }
 
