@@ -1035,6 +1035,12 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     <div class="sl"><span><i class="ic ic-gift"></i>Squad Deals</span><a onclick="openSocialSheet('squads');return false" style="cursor:pointer">Open Squads →</a></div>
     <div class="hs" id="disc-squad-row"></div>
   </div>
+  <!-- Drops: approved creators only (loadDiscoverDrops); everyone else sees nothing -->
+  <div id="disc-drops-wrap" style="display:none">
+    <div class="sl"><span>🎬 Drops</span></div>
+    <div id="disc-drops-mine" style="padding:0 16px"></div>
+    <div class="hs" id="disc-drops-row"></div>
+  </div>
   <div class="sl"><span><i class="ic ic-ticket"></i>Events</span><a onclick="openFAQ()" style="cursor:pointer"><i class="ic ic-help"></i>Help & FAQ</a></div>
   <div class="cr" id="disc-genre-row">
     <button class="chip active" onclick="setDiscGenre(this,'all')"><i class="ic ic-spark"></i>All</button>
@@ -1267,6 +1273,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
         <button class="mm-row" onclick="window.location.href='/profile-settings'"><span class="mico">⚙️</span><span class="mtxt"><span class="mtit">Profile &amp; account</span><span class="msub">Photo, bio, social links, music</span></span><span class="mchev">›</span></button>
         <button class="mm-row" onclick="window.location.href='/profile-settings#privacy'"><span class="mico">🔒</span><span class="mtxt"><span class="mtit">Privacy</span><span class="msub">Who sees your profile and can comment</span></span><span class="mchev">›</span></button>
         <button class="mm-row" onclick="window.location.href='/profile-settings#notifs'"><span class="mico">🔔</span><span class="mtxt"><span class="mtit">Notifications</span><span class="msub">What shows up in your bell</span></span><span class="mchev">›</span></button>
+        <button class="mm-row" onclick="window.location.href='/profile-settings#creator'"><span class="mico">🎬</span><span class="mtxt"><span class="mtit">Become a creator</span><span class="msub">Film Drops at places and events</span></span><span class="mchev">›</span></button>
         <button class="mm-row" onclick="openFAQ()"><span class="mico">❓</span><span class="mtxt"><span class="mtit">Help &amp; FAQ</span><span class="msub">Answers to common questions</span></span><span class="mchev">›</span></button>
         <details class="mm-more">
           <summary class="mm-row"><span class="mico">📤</span><span class="mtxt"><span class="mtit">Invite a friend</span><span class="msub">Show your QR code or share a link</span></span><span class="mchev mm-caret">›</span></summary>
@@ -4582,6 +4589,7 @@ async function loadDiscover(cat, append) {
     if (dr && !dr.querySelector('.bc')) dr.innerHTML = bizSkeleton();
     if (de && !de.querySelector('.de')) de.innerHTML = _discEvSkel();
     loadDiscoverSquadDeals(); // mid-feed squad deals strip (own request), alongside the rest
+    loadDiscoverDrops();      // approved creators only
   }
   try {
     const sb = getSB();
@@ -4739,6 +4747,67 @@ async function loadDiscoverSquadDeals() {
     }).join('');
     wrap.style.display = 'block';
   } catch(e) { wrap.style.display = 'none'; }
+}
+// Drops (creator side): GET /creator/me once per signed-in user per page visit; only approved creators see the strip.
+let _dropCreator = null; // { uid, ok }
+const _DROP_STEP = { ACCEPTED: 'Accepted. Pulsefy will send you the brief.', BRIEFED: 'Briefed. Pulsefy is setting the date.',
+  CONTENT_SUBMITTED: 'Video sent. Pulsefy is reviewing it.', IN_REVIEW: 'Pulsefy is reviewing your video.', APPROVED: 'Video approved ✓', POSTED: 'Posted ✓' };
+function _dropWhen(d) {
+  const when = d.scheduled_for ? new Date(d.scheduled_for).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const p = d.place || {};
+  return [p.name, p.venue, p.date, p.city, when, d.night ? 'Night' : ''].filter(Boolean).map(x).join(' · ');
+}
+async function loadDiscoverDrops() {
+  const wrap = document.getElementById('disc-drops-wrap'), row = document.getElementById('disc-drops-row'), mine = document.getElementById('disc-drops-mine');
+  if (!wrap) return;
+  try {
+    if (!currentUser) { wrap.style.display = 'none'; return; }
+    if (!_dropCreator || _dropCreator.uid !== currentUser.id) {
+      const j = await Api.get('/creator/me', { auth: true });
+      _dropCreator = { uid: currentUser.id, ok: j.creator?.status === 'approved' };
+    }
+    if (!_dropCreator.ok) { wrap.style.display = 'none'; return; }
+    const [av, my] = await Promise.all([Api.get('/drops/available', { auth: true }), Api.get('/drops/mine', { auth: true })]);
+    const card = 'background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:11px 12px';
+    const btn = 'margin-top:8px;padding:7px 14px;border:0;border-radius:50px;background:linear-gradient(135deg,#B026FF,#CC4400);color:#fff;font-family:Syne,sans-serif;font-size:.72rem;font-weight:700;cursor:pointer';
+    mine.innerHTML = (my.drops || []).filter(d => d.status === 'SCHEDULED' || d.status === 'IN_PROGRESS' || _DROP_STEP[d.status]).map(d => `<div style="${card};margin-bottom:8px">
+        <div style="font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700">${x(d.title)}</div>
+        <div style="font-size:.62rem;color:var(--mu);margin-top:3px">${_dropWhen(d)}</div>
+        ${d.offer_text ? `<div style="font-size:.66rem;margin-top:4px">🎁 ${x(d.offer_text)}</div>` : ''}
+        ${d.status === 'SCHEDULED' ? `<button style="${btn}" onclick="dropCheckIn(${jsStr(d.id)},this)">📍 Check in at the venue</button>`
+          : d.status === 'IN_PROGRESS' ? `<button style="${btn}" onclick="dropSendLink(${jsStr(d.id)},this)">🎥 Send your video link</button>`
+          : `<div style="font-size:.66rem;color:var(--mu2);margin-top:6px">${x(_DROP_STEP[d.status])}</div>`}
+      </div>`).join('');
+    row.innerHTML = (av.drops || []).map(d => `<div style="${card};width:230px;flex-shrink:0">
+        <div style="font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x(d.title)}</div>
+        <div style="font-size:.62rem;color:var(--mu);margin-top:3px">${_dropWhen(d)}</div>
+        ${d.offer_text ? `<div style="font-size:.66rem;margin-top:4px">🎁 ${x(d.offer_text)}</div>` : ''}
+        ${d.brief ? `<div style="font-size:.62rem;color:var(--mu2);margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${x(d.brief)}</div>` : ''}
+        <button style="${btn}" onclick="dropAccept(${jsStr(d.id)},this)">Accept</button>
+      </div>`).join('') || `<div style="font-size:.7rem;color:var(--mu);padding:0 16px">No open Drops right now. Check back soon.</div>`;
+    wrap.style.display = 'block';
+  } catch (e) { wrap.style.display = 'none'; }
+}
+async function dropAccept(id, btn) {
+  if (!confirm('Accept this Drop? Pulsefy will send you the brief and set the date with you.')) return;
+  btn.disabled = true;
+  try { await Api.post('/drops/' + encodeURIComponent(id) + '/accept', {}, { auth: true }); showToast('Drop accepted ✓'); loadDiscoverDrops(); }
+  catch (e) { showToast(e.message || "Couldn't accept", 'err'); btn.disabled = false; }
+}
+function dropCheckIn(id, btn) {
+  if (!navigator.geolocation) { showToast('Location is not available on this device', 'err'); return; }
+  btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(async pos => {
+    try { await Api.post('/drops/' + encodeURIComponent(id) + '/checkin', { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy: pos.coords.accuracy }, { auth: true }); showToast('Checked in ✓ Enjoy, and film away'); loadDiscoverDrops(); }
+    catch (e) { showToast(e.message || "Couldn't check you in", 'err'); btn.disabled = false; }
+  }, () => { btn.disabled = false; showToast('Turn on location to check in', 'err'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+}
+async function dropSendLink(id, btn) {
+  const link = (prompt('Paste the link to your TikTok or Instagram video') || '').trim();
+  if (!link) return;
+  btn.disabled = true;
+  try { await Api.post('/drops/' + encodeURIComponent(id) + '/content', { url: link }, { auth: true }); showToast('Video sent ✓ Pulsefy will review it'); loadDiscoverDrops(); }
+  catch (e) { showToast(e.message || "Couldn't send", 'err'); btn.disabled = false; }
 }
 function _discLoadMore() {
   _discPage++;

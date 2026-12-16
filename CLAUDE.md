@@ -718,6 +718,14 @@ R1500). No money moves in the app: `pulsefy_budget_zar` is a record. Creators an
 - Admin 🎬 Drops tab + `/admin/creators`, `/admin/drops` (+ `/:id/history`) in api/admin/index.js. Status moves =
   `DROP_MOVES`; ACCEPTED+ needs an approved creator, CONTENT_SUBMITTED+ a content link, SCHEDULED/IN_PROGRESS a date, and a
   night drop a safety plan (buddy, ride home, check-in time). Only these admin routes return creator handles.
+- **PR 2, creator side (16 Dec 2026):** `DROP_MOVES` lives in lib/shared.js (admin + api/index.js import it). Me tab →
+  "🎬 Become a creator" → `/profile-settings#creator` (apply form + status). api/index.js, approved creators only:
+  GET `/drops/available` (PITCHED, no creator; your city first), GET `/drops/mine` (safety plan from SCHEDULED on),
+  POST `/drops/:id/accept` (PITCHED → ACCEPTED), `/checkin` (SCHEDULED → IN_PROGRESS within 150 m + `gpsCredit` of the
+  place pin; coords never stored), `/content` {url} (IN_PROGRESS → CONTENT_SUBMITTED, tiktok.com/instagram.com links only).
+  Each move = guarded UPDATE on the stored status + history row; accept and content notify admins. Place info comes only
+  from `dropPlaces` (business name/city or event name/date/venue/city). Discover shows a "🎬 Drops" strip
+  (`loadDiscoverDrops`) only to approved creators; everyone else sees nothing.
 
 ### Poster maker (12 Dec 2026) — admin 🎨 Posters tab
 - All logic in `apps/admin/posters.js` (served by the `/admin/(.*)` rewrite, `<script src="/admin/posters.js">` before the
