@@ -2,7 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
 const { sendOrderEmail, unsubToken } = require('../lib/email');
 const { queueEmail } = require('../lib/email-queue');
-const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES } = require('../lib/shared');
+const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES, DROP_TRACK, dropResults, notifyDropPartner } = require('../lib/shared');
 const { syncTicketPurchase, syncBusinessRegistration, deleteContact } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const { SA_BANK_CODES } = require('../lib/payouts');
@@ -516,7 +516,8 @@ const TRACK_PAGES = /^\/(signin|create-account|privacy|terms|(durban|johannesbur
 // Browsing only. Likes, RSVPs, saves and follows are not recorded: the Likes tab names who did them,
 // so their times could tie an anonymous visitor to an account. get_tickets = tapped an event's link to
 // the ticket seller (db/ticket_taps.sql; admin Visitors shows taps per event).
-const TRACK_ACTIONS = ['tab', 'open_event', 'open_place', 'search', 'lumi', 'share', 'signup_click', 'get_tickets'];
+// drop = a visit or tap that came through a Drop (target '<drop id>:view|pin|directions|tickets'; Drop results).
+const TRACK_ACTIONS = ['tab', 'open_event', 'open_place', 'search', 'lumi', 'share', 'signup_click', 'get_tickets', 'drop'];
 function trackOs(ua) {
   if (/HarmonyOS|OpenHarmony/.test(ua)) return 'HarmonyOS';
   if (/Android/.test(ua)) return 'Android';
@@ -608,6 +609,15 @@ module.exports = async (req, res) => {
           const { data, error: evErr } = row.target
             ? await sb().from('events').select('id').eq('id', row.target).maybeSingle() : { data: null };
           ok = !evErr && !!data;
+        }
+      }
+      // A Drop step only counts for a live Drop (APPROVED / POSTED / COMPLETED)
+      if (ok && row.action === 'drop') {
+        const m = /^([0-9a-f-]{36}):([a-z]+)$/.exec(row.target || '');
+        ok = !!m && DROP_TRACK.includes(m[2]);
+        if (ok) {
+          const { data, error: dErr } = await sb().from('drops').select('id').eq('id', m[1]).in('status', ['APPROVED', 'POSTED', 'COMPLETED']).maybeSingle();
+          ok = !dErr && !!data;
         }
       }
       if (ok) {
@@ -3345,6 +3355,65 @@ module.exports = async (req, res) => {
       return res.status(200).json({ creator: data || null });
     }
 
+    /* ─── Drops for the map and partners (db/drops.sql) ──
+       GET /drops/live (public): APPROVED/POSTED Drops on places with a valid SA pin → gold ⭐ pins.
+       GET /drops/partner: the signed-in business owner's / event organiser's Drops. The creator is "Creator #NNN";
+       their handle and video link only once POSTED. Never creator contacts. */
+    if (url === '/drops/live' && req.method === 'GET') {
+      const { data, error } = await sb().from('drops').select('id,kind,business_id,event_id,title,offer_text').in('status', ['APPROVED', 'POSTED']).limit(100);
+      if (error) { console.error('[drops/live]', error.message); return res.status(500).json({ error: 'Could not load' }); }
+      const ids = k => [...new Set((data || []).map(d => d[k]).filter(Boolean))];
+      const [bz, ev] = await Promise.all([
+        ids('business_id').length ? sb().from('businesses').select('id,name,lat,lon,is_active').in('id', ids('business_id')).is('merged_into', null) : { data: [] },
+        ids('event_id').length ? sb().from('events').select('id,name,lat:venue_lat,lon:venue_lon').in('id', ids('event_id')).eq('approved', true).eq('is_active', true) : { data: [] },
+      ]);
+      if (bz.error || ev.error) { console.error('[drops/live]', (bz.error || ev.error).message); return res.status(500).json({ error: 'Could not load' }); }
+      const pl = new Map([...(bz.data || []), ...(ev.data || [])].map(p => [p.id, p]));
+      const drops = (data || []).map(d => {
+        const p = pl.get(d.business_id || d.event_id), la = Number(p?.lat), lo = Number(p?.lon);
+        if (!p || p.is_active === false || !(la >= -35 && la <= -22 && lo >= 16 && lo <= 33)) return null;
+        return { id: d.id, kind: d.kind, place_id: p.id, name: p.name, title: d.title, offer_text: d.offer_text, lat: la, lon: lo };
+      }).filter(Boolean);
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      return res.status(200).json({ drops });
+    }
+    if (url === '/drops/partner' && req.method === 'GET') {
+      if (rateLimited(req, res, { key: 'drops-partner', limit: 30, windowMs: 60000 })) return;
+      const user = await verifyToken(tokenFrom(req));
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      try {
+        const [bz, ev] = await Promise.all([
+          sb().from('businesses').select('id,name').eq('owner_id', user.id).limit(50),
+          sb().from('events').select('id,name').eq('organiser_id', user.id).limit(1000),
+        ]);
+        if (bz.error || ev.error) throw new Error((bz.error || ev.error).message);
+        const names = new Map([...(bz.data || []), ...(ev.data || [])].map(p => [p.id, p.name]));
+        const cols = 'id,kind,business_id,event_id,title,offer_text,status,scheduled_for,night,content_url,creator_id,results,created_at';
+        const lists = await Promise.all([
+          (bz.data || []).length ? sb().from('drops').select(cols).in('business_id', bz.data.map(b => b.id)).neq('status', 'LEAD').limit(50) : { data: [] },
+          (ev.data || []).length ? sb().from('drops').select(cols).in('event_id', ev.data.map(e => e.id)).neq('status', 'LEAD').limit(50) : { data: [] },
+        ]);
+        const bad = lists.find(l => l.error); if (bad) throw new Error(bad.error.message);
+        const rows = lists.flatMap(l => l.data || []).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+        const live = d => ['POSTED', 'COMPLETED'].includes(d.status);
+        const crIds = [...new Set(rows.filter(live).map(d => d.creator_id).filter(Boolean))];
+        const { data: crs, error: crErr } = crIds.length ? await sb().from('drop_creators').select('user_id,handle_instagram,handle_tiktok').in('user_id', crIds) : { data: [] };
+        if (crErr) throw new Error(crErr.message);
+        const cm = new Map((crs || []).map(c => [c.user_id, c]));
+        const drops = await Promise.all(rows.map(async d => {
+          const c = live(d) ? cm.get(d.creator_id) : null;
+          let results = d.results || null;
+          if (!results && ['APPROVED', 'POSTED'].includes(d.status)) results = await dropResults(sb(), d).catch(e => { console.error('[drops/partner] results', e.message); return null; });
+          return { id: d.id, kind: d.kind, place: names.get(d.business_id || d.event_id) || null, title: d.title, offer_text: d.offer_text,
+            status: d.status, scheduled_for: d.scheduled_for, night: d.night,
+            creator: d.creator_id ? 'Creator #' + (parseInt(d.creator_id.replace(/-/g, '').slice(0, 8), 16) % 900 + 100) : null,
+            handle_instagram: c?.handle_instagram || null, handle_tiktok: c?.handle_tiktok || null,
+            content_url: live(d) ? d.content_url : null, results };
+        }));
+        return res.status(200).json({ drops });
+      } catch (e) { console.error('[drops/partner]', e.message); return res.status(500).json({ error: 'Could not load your Drops' }); }
+    }
+
     /* ─── Drops, creator side (db/drops.sql) ── approved creators only; allow-listed fields
        (dropPlaces), never business owner contacts. Status moves follow DROP_MOVES, each one a
        guarded UPDATE on the stored status + a history row.
@@ -3385,7 +3454,7 @@ module.exports = async (req, res) => {
         if (!DROP_MOVES[from].includes(to)) throw new Error('bad move');
         let qy = sb().from('drops').update({ ...set, status: to, updated_at: new Date().toISOString() }).eq('id', id).eq('status', from);
         qy = mine ? qy.eq('creator_id', user.id) : qy.is('creator_id', null);
-        const { data, error } = await qy.select('id,title').maybeSingle();
+        const { data, error } = await qy.select('id,title,business_id,event_id,scheduled_for').maybeSingle();
         if (error) throw error;
         if (data) {
           const { error: hErr } = await sb().from('drop_status_history').insert({ drop_id: id, from_status: from, to_status: to, actor_id: user.id });
@@ -3398,6 +3467,7 @@ module.exports = async (req, res) => {
           const d = await move('PITCHED', 'ACCEPTED', { creator_id: user.id }, false);
           if (!d) return res.status(409).json({ error: 'This drop was just taken. Pick another one.' });
           await notifyAdmins('Drop accepted', `A creator accepted "${d.title}". Send them the brief.`);
+          await notifyDropPartner(sb(), d, 'ACCEPTED');
           return res.status(200).json({ success: true, status: 'ACCEPTED' });
         }
         const { data: row, error: rErr } = await sb().from('drops').select('status,business_id,event_id').eq('id', id).eq('creator_id', user.id).maybeSingle();

@@ -67,3 +67,10 @@ revoke all on public.drop_creators, public.drops, public.drop_status_history fro
 grant all on public.drop_creators, public.drops to service_role;
 revoke all on public.drop_status_history from service_role;
 grant select, insert on public.drop_status_history to service_role;
+
+-- Stage 3 (16 Dec 2026, applied via the Supabase MCP): Drop results.
+-- page_views action 'drop' (target '<drop id>:view|pin|directions|tickets', random device id only) and a
+-- results snapshot saved on COMPLETED (page views go after 90 days). lib/shared.js dropResults().
+alter table public.page_views drop constraint if exists page_views_action_check;
+alter table public.page_views add constraint page_views_action_check check (action is null or action = any (array['tab','open_event','open_place','search','lumi','share','signup_click','get_tickets','drop']));
+alter table public.drops add column if not exists results jsonb check (results is null or (jsonb_typeof(results) = 'object' and pg_column_size(results) <= 2000));

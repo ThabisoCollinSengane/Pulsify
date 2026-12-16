@@ -3629,7 +3629,7 @@ async function openEv(evId) {
         ${tiers.map(t => `<div class="tier" style="cursor:default"><div><div class="tn">${x(t.name)}</div></div>
           <div class="tp">${t.price === 0 ? 'FREE' : 'R' + t.price}</div></div>`).join('')}
         <div style="text-align:center;font-size:.72rem;color:var(--mu);margin-top:10px">Tickets are sold by the organiser, not Pulsefy.</div>
-        ${extUrl ? `<a class="paybtn" href="${x(extUrl)}" target="_blank" rel="noopener" onclick="pfTrack('get_tickets',${jsStr(ev.id)})" style="text-decoration:none;margin-top:10px">${emo} Buy on ${extLabel} →</a>` : ''}
+        ${extUrl ? `<a class="paybtn" href="${x(extUrl)}" target="_blank" rel="noopener" onclick="pfTrack('get_tickets',${jsStr(ev.id)});_dropTap('tickets',${jsStr(ev.id)})" style="text-decoration:none;margin-top:10px">${emo} Buy on ${extLabel} →</a>` : ''}
       </div>`;
     } else if (tiers.length) {
       tkHTML = `<div class="tkb"><div class="tkt2">🎟 Select tickets</div>
@@ -3658,7 +3658,7 @@ async function openEv(evId) {
           <div style="font-size:.78rem;color:var(--mu2);margin-bottom:6px">Sold on <strong style="color:var(--tx)">${srcLabel}</strong>, not Pulsefy</div>
           <div style="font-family:'Bebas Neue',sans-serif;font-size:1.4rem;color:var(--or)">${iF ? 'FREE' : ev.price_min ? 'From R' + ev.price_min : 'Check site'}</div>
         </div>
-        <a class="paybtn" href="${x(_httpUrl(ev.external_url))}" target="_blank" rel="noopener" onclick="pfTrack('get_tickets',${jsStr(ev.id)})" style="text-decoration:none">${emo} Buy on ${srcLabel} →</a>
+        <a class="paybtn" href="${x(_httpUrl(ev.external_url))}" target="_blank" rel="noopener" onclick="pfTrack('get_tickets',${jsStr(ev.id)});_dropTap('tickets',${jsStr(ev.id)})" style="text-decoration:none">${emo} Buy on ${srcLabel} →</a>
       </div>`;
     } else {
       tkHTML = `<div class="tkb"><div class="tkt2">🎟 Tickets</div><div style="font-size:.84rem;color:var(--mu);padding:12px 0">${iF ? 'Free entry — just show up!' : 'Tickets are sold by the organiser, not Pulsefy.'}</div></div>`;
@@ -4862,6 +4862,9 @@ async function loadDiscoverDrops() {
         <div style="font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700">${x(d.title)}</div>
         <div style="font-size:.62rem;color:var(--mu);margin-top:3px">${_dropWhen(d)}</div>
         ${d.offer_text ? `<div style="font-size:.66rem;margin-top:4px">🎁 ${x(d.offer_text)}</div>` : ''}
+        ${d.night && d.safety_plan ? `<div style="font-size:.66rem;margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(0,229,255,.07);border:1px solid rgba(0,229,255,.25);line-height:1.5">🌙 <b>Night plan</b><br>Buddy: ${x(d.safety_plan.buddy || '–')}<br>Ride home: ${x(d.safety_plan.ride_home || '–')}<br>Check in with Pulsefy by: ${x(d.safety_plan.check_in_by || '–')}${d.safety_plan.notes ? '<br>' + x(d.safety_plan.notes) : ''}</div>` : ''}
+        ${['IN_PROGRESS', 'CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED'].includes(d.status) ? `<div style="font-size:.64rem;color:var(--mu2);margin-top:6px">🔗 Put your Pulsefy link in the caption or bio, so the venue sees who came from your video:
+          <button style="margin-left:4px;padding:3px 10px;min-height:32px;border-radius:50px;border:1px solid var(--border);background:none;color:var(--tx);font-size:.64rem;cursor:pointer" onclick="dropCopyLink(${jsStr(d.id)})">Copy link</button></div>` : ''}
         ${d.status === 'SCHEDULED' ? `<button style="${btn}" onclick="dropCheckIn(${jsStr(d.id)},this)">📍 Check in at the venue</button>`
           : d.status === 'IN_PROGRESS' ? `<button style="${btn}" onclick="dropSendLink(${jsStr(d.id)},this)">🎥 Send your video link</button>`
           : `<div style="font-size:.66rem;color:var(--mu2);margin-top:6px">${x(_DROP_STEP[d.status])}</div>`}
@@ -4875,6 +4878,11 @@ async function loadDiscoverDrops() {
       </div>`).join('') || `<div style="font-size:.7rem;color:var(--mu);padding:0 16px">No open Drops right now. Check back soon.</div>`;
     wrap.style.display = 'block';
   } catch (e) { wrap.style.display = 'none'; }
+}
+function dropCopyLink(id) {
+  const link = location.origin + '/?drop=' + encodeURIComponent(id);
+  if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => showToast('Link copied'), () => prompt('Copy your Drop link', link));
+  else prompt('Copy your Drop link', link);
 }
 async function dropAccept(id, btn) {
   if (!confirm('Accept this Drop? Pulsefy will send you the brief and set the date with you.')) return;
@@ -5065,6 +5073,10 @@ function initMap() {
         if (biz) showMapPanel(biz, 'biz', _ms(biz, 'biz'));
       }
     });
+    mapObj.on('click', 'drops-star', e => { const id = e.features?.[0]?.properties?.id; if (id) _openDrop(id, 'pin'); });
+    mapObj.on('mouseenter', 'drops-star', () => { mapObj.getCanvas().style.cursor = 'pointer'; });
+    mapObj.on('mouseleave', 'drops-star', () => { mapObj.getCanvas().style.cursor = ''; });
+    _loadDropPins();
     mapObj.on('mouseenter', 'unclustered-dot', () => { mapObj.getCanvas().style.cursor = 'pointer'; });
     mapObj.on('mouseleave', 'unclustered-dot', () => { mapObj.getCanvas().style.cursor = ''; });
 
@@ -5266,7 +5278,29 @@ function _addMapSourcesAndLayers() {
         'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 11.5, 1, 13, 0],
       },
     });
+    // Gold ⭐ Drop pins (live creator Drops, /api/drops/live), floating just above the place's own pin
+    if (!mapObj.hasImage('pf-drop-star')) { const im = _dropStarImage(); if (im) mapObj.addImage('pf-drop-star', im, { pixelRatio: 2 }); }
+    mapObj.addSource('pf-drops', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    mapObj.addLayer({ id: 'drops-star', type: 'symbol', source: 'pf-drops', minzoom: 5,
+      layout: { 'icon-image': 'pf-drop-star', 'icon-anchor': 'bottom', 'icon-offset': [0, -30], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.7, 12, 1],
+        'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+    _setDropPins();
     _applyHeat();   // ⋯ switch label + clock state
+}
+// Gold star badge for Drop pins: 40×40 CSS px at 2x, gold gradient, white edge, warm glow
+function _dropStarImage() {
+  const k = 2, W = 40, c = document.createElement('canvas'); c.width = c.height = W * k;
+  const g = c.getContext('2d'); if (!g) return null;
+  g.scale(k, k);
+  const cx = W / 2, cy = W / 2, R = 15, r = 6.5;
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r : R; g.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+  g.closePath();
+  const gr = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+  gr.addColorStop(0, '#FFE58A'); gr.addColorStop(0.5, '#FFC21A'); gr.addColorStop(1, '#FF9500');
+  g.fillStyle = gr; g.shadowColor = 'rgba(255,180,0,.9)'; g.shadowBlur = 8; g.fill();
+  g.shadowBlur = 0; g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+  return g.getImageData(0, 0, c.width, c.height);
 }
 // Cluster pin image (drawn once per style): teardrop, purple gradient, white edge, pink glow. 78×89 CSS px at 2x;
 // the head's centre is 38 px above the tip (clusters layer text-offset).
@@ -5284,6 +5318,45 @@ function _clusterPinImage() {
   g.shadowBlur = 0; g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,255,255,.92)'; path(); g.stroke();
   return g.getImageData(0, 0, c.width, c.height);
 }
+// ── Creator Drops for fans (db/drops.sql): gold ⭐ pins + ?drop=<id> links from the creator's video ──
+// A visit or tap that came through a Drop counts for its results (pfTrack 'drop', random device id only).
+let _dropPins = null, _activeDrop = null;
+try { _activeDrop = JSON.parse(sessionStorage.getItem('p_drop') || 'null'); } catch (_) {}
+async function _loadDropPins() {
+  if (_dropPins) return _setDropPins();
+  try { const r = await fetch('/api/drops/live'); const j = await r.json(); _dropPins = Array.isArray(j.drops) ? j.drops : []; } catch (_) { _dropPins = []; }
+  _setDropPins();
+}
+function _setDropPins() {
+  const src = mapObj && mapObj.getSource && mapObj.getSource('pf-drops');
+  if (!src || !_dropPins) return;
+  src.setData({ type: 'FeatureCollection', features: _dropPins.filter(d => d.lat >= -35 && d.lat <= -22 && d.lon >= 16 && d.lon <= 33)
+    .map(d => ({ type: 'Feature', properties: { id: d.id }, geometry: { type: 'Point', coordinates: [d.lon, d.lat] } })) });
+}
+async function _openDrop(id, via) {
+  if (!/^[0-9a-f-]{36}$/i.test(id || '')) return;
+  if (!_dropPins) { await _loadDropPins(); }
+  const d = (_dropPins || []).find(p => p.id === id);
+  if (!d) return;   // not live (any more): the link just opens the app
+  _activeDrop = { id: d.id, place_id: d.place_id, kind: d.kind, at: Date.now() };
+  try { sessionStorage.setItem('p_drop', JSON.stringify(_activeDrop)); } catch (_) {}
+  pfTrack('drop', d.id + ':' + (via === 'pin' ? 'pin' : 'view'));
+  if (d.kind === 'event') openEv(d.place_id); else openBiz(d.place_id);
+}
+// Ticket and Directions taps within 30 min of opening a Drop's place count for that Drop
+function _dropTap(kind, placeId) {
+  const a = _activeDrop;
+  if (!a || Date.now() - a.at > 30 * 60e3 || (placeId && placeId !== a.place_id)) return;
+  pfTrack('drop', a.id + ':' + kind);
+}
+document.addEventListener('click', e => {
+  const l = e.target.closest && e.target.closest('a[href*="google.com/maps/dir"]');
+  if (l) _dropTap('directions');
+}, true);
+window.addEventListener('load', () => {
+  const m = /[?&]drop=([0-9a-f-]{36})/i.exec(location.search);
+  if (m) setTimeout(() => _openDrop(m[1], 'view'), 900);
+});
 // Deep indigo look on the dark map (dark-v11 layer ids). The satellite view is left as it is.
 function _tintMapStyle() {
   if (!mapObj || !_mapStyleDark) return;

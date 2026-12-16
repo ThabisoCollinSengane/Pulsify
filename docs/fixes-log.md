@@ -742,3 +742,8 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - `squad_messages.event_id` (FK events, `db/squad_messages_event_card.sql`) = event card in chat. Pick from Pulsefy uses `eventsForMap` (a `let`, never `window.eventsForMap`).
 - POST /squads/:id/plans with event_id: event must be approved+active; same event twice returns `{existing:true}`.
 - Deals/Plans never blank: real map events only. No made-up prices, ratings or "interested" counts.
+
+### Drops stage 3 (16 Dec 2026)
+- Partners: GET /drops/partner (business owner_id / events.organiser_id) → `apps/shared/drops-partner.js` panel on the Analytics tab of /business and /organizer (`#drops` opens it). Creator = "Creator #NNN"; handle + video only POSTED/COMPLETED.
+- Map: GET /drops/live (APPROVED/POSTED) → `pf-drops` source + `drops-star` layer in `_addMapSourcesAndLayers`; click handler in the load handler.
+- Results: page_views action `drop` (`<id>:view|pin|directions|tickets`) via pfTrack; saves/likes as before→after totals. Snapshot to drops.results on COMPLETED. Partner notified on ACCEPTED/SCHEDULED/POSTED/COMPLETED (`notifyDropPartner`).
