@@ -3365,7 +3365,8 @@ module.exports = async (req, res) => {
       const ids = k => [...new Set((data || []).map(d => d[k]).filter(Boolean))];
       const [bz, ev] = await Promise.all([
         ids('business_id').length ? sb().from('businesses').select('id,name,lat,lon,is_active').in('id', ids('business_id')).is('merged_into', null) : { data: [] },
-        ids('event_id').length ? sb().from('events').select('id,name,lat:venue_lat,lon:venue_lon').in('id', ids('event_id')).eq('approved', true).eq('is_active', true) : { data: [] },
+        ids('event_id').length ? sb().from('events').select('id,name,lat:venue_lat,lon:venue_lon').in('id', ids('event_id')).eq('approved', true).eq('is_active', true)
+          .gte('date_local', new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date())) : { data: [] },   // no pin once the event is over
       ]);
       if (bz.error || ev.error) { console.error('[drops/live]', (bz.error || ev.error).message); return res.status(500).json({ error: 'Could not load' }); }
       const pl = new Map([...(bz.data || []), ...(ev.data || [])].map(p => [p.id, p]));
@@ -3389,9 +3390,11 @@ module.exports = async (req, res) => {
         if (bz.error || ev.error) throw new Error((bz.error || ev.error).message);
         const names = new Map([...(bz.data || []), ...(ev.data || [])].map(p => [p.id, p.name]));
         const cols = 'id,kind,business_id,event_id,title,offer_text,status,scheduled_for,night,content_url,creator_id,results,created_at';
+        // ids in chunks of 100 (an organiser can have hundreds of events; one long .in() list breaks the URL)
+        const chunks = (a, n = 100) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
         const lists = await Promise.all([
-          (bz.data || []).length ? sb().from('drops').select(cols).in('business_id', bz.data.map(b => b.id)).neq('status', 'LEAD').limit(50) : { data: [] },
-          (ev.data || []).length ? sb().from('drops').select(cols).in('event_id', ev.data.map(e => e.id)).neq('status', 'LEAD').limit(50) : { data: [] },
+          ...chunks((bz.data || []).map(b => b.id)).map(c => sb().from('drops').select(cols).in('business_id', c).neq('status', 'LEAD').limit(50)),
+          ...chunks((ev.data || []).map(e => e.id)).map(c => sb().from('drops').select(cols).in('event_id', c).neq('status', 'LEAD').limit(50)),
         ]);
         const bad = lists.find(l => l.error); if (bad) throw new Error(bad.error.message);
         const rows = lists.flatMap(l => l.data || []).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));

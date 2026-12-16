@@ -5334,11 +5334,12 @@ function _setDropPins() {
     .map(d => ({ type: 'Feature', properties: { id: d.id }, geometry: { type: 'Point', coordinates: [d.lon, d.lat] } })) });
 }
 async function _openDrop(id, via) {
-  if (!/^[0-9a-f-]{36}$/i.test(id || '')) return;
+  id = String(id || '').toLowerCase();
+  if (!/^[0-9a-f-]{36}$/.test(id)) return;
   if (!_dropPins) { await _loadDropPins(); }
   const d = (_dropPins || []).find(p => p.id === id);
   if (!d) return;   // not live (any more): the link just opens the app
-  _activeDrop = { id: d.id, place_id: d.place_id, kind: d.kind, at: Date.now() };
+  _activeDrop = { id: d.id, place_id: d.place_id, kind: d.kind, lat: d.lat, lon: d.lon, at: Date.now() };
   try { sessionStorage.setItem('p_drop', JSON.stringify(_activeDrop)); } catch (_) {}
   pfTrack('drop', d.id + ':' + (via === 'pin' ? 'pin' : 'view'));
   if (d.kind === 'event') openEv(d.place_id); else openBiz(d.place_id);
@@ -5351,7 +5352,9 @@ function _dropTap(kind, placeId) {
 }
 document.addEventListener('click', e => {
   const l = e.target.closest && e.target.closest('a[href*="google.com/maps/dir"]');
-  if (l) _dropTap('directions');
+  const a = _activeDrop, m = l && /destination=(-?[\d.]+),(-?[\d.]+)/.exec(l.getAttribute('href') || '');
+  // only Directions to the Drop's own place (within ~200 m of its pin)
+  if (m && a && Math.abs(m[1] - a.lat) < 0.002 && Math.abs(m[2] - a.lon) < 0.002) _dropTap('directions');
 }, true);
 window.addEventListener('load', () => {
   const m = /[?&]drop=([0-9a-f-]{36})/i.exec(location.search);

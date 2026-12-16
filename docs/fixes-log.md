@@ -747,3 +747,4 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - Partners: GET /drops/partner (business owner_id / events.organiser_id) → `apps/shared/drops-partner.js` panel on the Analytics tab of /business and /organizer (`#drops` opens it). Creator = "Creator #NNN"; handle + video only POSTED/COMPLETED.
 - Map: GET /drops/live (APPROVED/POSTED) → `pf-drops` source + `drops-star` layer in `_addMapSourcesAndLayers`; click handler in the load handler.
 - Results: page_views action `drop` (`<id>:view|pin|directions|tickets`) via pfTrack; saves/likes as before→after totals. Snapshot to drops.results on COMPLETED. Partner notified on ACCEPTED/SCHEDULED/POSTED/COMPLETED (`notifyDropPartner`).
+- Drop counts are per random device id (anyone could send fake ids, like the Visitors tab); no money depends on them.
