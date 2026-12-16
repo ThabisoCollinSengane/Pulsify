@@ -615,7 +615,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .mpc-li{display:flex;gap:11px;align-items:center;width:100%;min-height:64px;padding:8px 0;background:none;border:none;border-bottom:1px solid #EFEAF7;text-align:left;cursor:pointer;color:#160C32;font:inherit}
 .mpc-li:last-child{border-bottom:none}
 .mpc-li img,.mpc-li .mpc-ico{width:52px;height:52px;border-radius:12px;object-fit:cover;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff}
-.mp-close{position:absolute;top:10px;right:10px;z-index:10;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.6);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:.75rem;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.mp-close{position:absolute;top:10px;right:10px;z-index:10;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.6);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:.75rem;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
 /* Legend toggle */
 #map-legend-toggle{cursor:pointer;-webkit-tap-highlight-color:transparent}
 #map-legend-body{transition:all .25s}
@@ -730,6 +730,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 /* Keep the Mapbox logo + attribution visible above the list sheet */
 #mc .mapboxgl-ctrl-bottom-left{bottom:calc(var(--bh) + 60px)}
 #mc .mapboxgl-ctrl-bottom-right{bottom:calc(var(--bh) + 122px)}
+#mc.mk-sheet .mapboxgl-ctrl-bottom-right,#mc.mk-sheet~.map-loc2,body:has(#mc.mk-sheet) #map-loc2{visibility:hidden}
 @media (min-width:900px){#map-sheet{left:calc(50% - 300px);right:calc(50% - 300px)}}
 #map-city-jump{height:44px!important}
 .mcb.active{background:#fff;color:#160C32;border-color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35)}
@@ -3258,7 +3259,12 @@ async function loadFrontline() {
     else if (feedProvince === 'KZN') { params.set('lat', -29.8587); params.set('lon', 31.0218); params.set('radius_km', 45); } // Durban metro, not the South Coast
     const _ba = new AbortController(); setTimeout(() => _ba.abort(), 8000);
     const { businesses: rawBizs } = await Api.get('/businesses?' + params, { signal: _ba.signal });
-    const bizs = rawBizs || [];
+    let bizs = rawBizs || [];
+    if (!bizs.length && params.has('radius_km') && userLat != null && !(feedCity && feedCity !== 'all')) {
+      // Nothing within 50 km of the user: show trending places instead
+      const _bb = new AbortController(); setTimeout(() => _bb.abort(), 8000);
+      bizs = (await Api.get('/businesses?limit=6', { signal: _bb.signal })).businesses || [];
+    }
     bizForMap = bizs;
     if (!bizs.length) return;
     // "Near you" only when every card shown is within 50 km of the user
@@ -5587,6 +5593,7 @@ function toggleMapSheet(force) {
   document.getElementById('map-sheet-head')?.setAttribute('aria-expanded', String(open));
   const legend = document.getElementById('map-legend'); if (legend) legend.style.visibility = open ? 'hidden' : '';
   const fab = document.getElementById('map-post-fab'); if (fab) fab.style.visibility = open ? 'hidden' : '';   // it sits over the sheet's rows
+  document.getElementById('mc')?.classList.toggle('mk-sheet', open);   // +/− and ➤ hide too (CSS)
   if (open) { const pm = document.getElementById('map-post-menu'); if (pm) pm.style.display = 'none'; _renderMapSheet(); }
 }
 function _renderMapSheet() {
