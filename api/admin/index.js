@@ -129,15 +129,17 @@ async function checkLeadReplies() {
       if (stop) stopIds.push(l.id);
     }
   }
-  if (rows.length) {
-    const { error } = await sb().from('lead_activities').insert(rows);
-    if (error) return { configured: true, error: "Couldn't save the replies. Try again." };
-  }
+  // Opt-outs first: if this fails, the replies aren't saved either, so the next check retries both.
   if (stopIds.length) {
     const ids = [...new Set(stopIds)];
     const { error } = await sb().from('lead_activities').insert(ids.map(id => ({ lead_id: id, type: 'unsubscribed', summary: 'Replied STOP: no more Pulsefy messages', data: {} })));
-    if (error) console.error('[inbox] stop opt-out log failed');
-    else await sb().from('scraped_leads').update({ status: 'ignored', updated_at: new Date().toISOString() }).in('id', ids).then(null, () => {});
+    if (error) return { configured: true, error: "Couldn't save the replies. Try again." };
+    const { error: stErr } = await sb().from('scraped_leads').update({ status: 'ignored', updated_at: new Date().toISOString() }).in('id', ids).neq('status', 'converted');
+    if (stErr) console.error('[inbox] stop status update failed');
+  }
+  if (rows.length) {
+    const { error } = await sb().from('lead_activities').insert(rows);
+    if (error) return { configured: true, error: "Couldn't save the replies. Try again." };
   }
   return { configured: true, new: rows.length, replies };
 }
