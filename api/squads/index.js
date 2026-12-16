@@ -209,15 +209,19 @@ module.exports = async (req, res) => {
       if (!title?.trim() || !plan_date) return res.status(400).json({ error: 'title and plan_date are required' });
       const { data: membership } = await sb().from('squad_members').select('role').eq('squad_id', squadId).eq('user_id', auth.user.id).single();
       if (!membership) return res.status(403).json({ error: 'Not a squad member' });
+      let linkedEvent = null;
       if (event_id) {
-        // A linked event must be live, and is planned once per squad (Pick from Pulsefy / chat cards).
-        const { data: ev } = await sb().from('events').select('id').eq('id', String(event_id)).eq('approved', true).eq('is_active', true).maybeSingle();
-        if (!ev) return res.status(400).json({ error: 'That event is not on Pulsefy any more' });
-        const { data: dup } = await sb().from('squad_plans').select('id, title, plan_date').eq('squad_id', squadId).eq('event_id', ev.id).limit(1);
+        // Pick from Pulsefy / chat cards: link the plan to a Pulsefy event. Map events from Quicket listings
+        // aren't rows in events, so those plans keep just the title, date and place. Each event is planned once.
+        const { data: ev } = await sb().from('events').select('id').eq('id', String(event_id)).maybeSingle();
+        linkedEvent = ev ? ev.id : null;
+        let dupQ = sb().from('squad_plans').select('id, title, plan_date').eq('squad_id', squadId);
+        dupQ = linkedEvent ? dupQ.eq('event_id', linkedEvent) : dupQ.eq('title', String(title).trim()).eq('plan_date', plan_date);
+        const { data: dup } = await dupQ.limit(1);
         if (dup?.length) return res.status(200).json({ plan: dup[0], existing: true });
       }
       const { data: plan, error } = await sb().from('squad_plans')
-        .insert({ squad_id: squadId, creator_id: auth.user.id, title: title.trim(), notes: notes || null, plan_date, plan_time: plan_time || null, location_name: location_name || null, event_id: event_id || null, outing_type: outing_type || 'general', budget_per_person: budget_per_person ? parseInt(budget_per_person) : null })
+        .insert({ squad_id: squadId, creator_id: auth.user.id, title: title.trim(), notes: notes || null, plan_date, plan_time: plan_time || null, location_name: location_name || null, event_id: linkedEvent, outing_type: outing_type || 'general', budget_per_person: budget_per_person ? parseInt(budget_per_person) : null })
         .select('id, title, plan_date').single();
       if (error) return res.status(400).json({ error: error.message });
       const { data: members } = await sb().from('squad_members').select('user_id').eq('squad_id', squadId).neq('user_id', auth.user.id);

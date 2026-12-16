@@ -9515,10 +9515,10 @@ let _sqReplyTo = null;
 async function fetchSqMessages(squadId) {
   const msgEl = document.getElementById('sq-chat-msgs'); if (!msgEl) return;
   const sb2 = getSB(); if (!sb2) return;
-  const cols = 'id,user_id,body,created_at,reply_to_id,reply_to_name,reply_to_snippet,event_id,profiles(display_name,avatar_url,is_verified)';
+  const cols = 'id,user_id,body,created_at,reply_to_id,reply_to_name,reply_to_snippet,event_id,event_card,profiles(display_name,avatar_url,is_verified)';
   const q = c => sb2.from('squad_messages').select(c).eq('squad_id', squadId).order('created_at', { ascending: false }).limit(40);
   let { data: msgs, error } = await q(cols + ',events(id,name,date_local,time_local,venue_name,venue_city,image_url,price_min,is_free)');
-  if (error) ({ data: msgs } = await q(cols));   // event cards are extra; the chat still loads without them
+  if (error) ({ data: msgs } = await q(cols.replace(',event_id,event_card', '')));   // event cards are extra; the chat still loads without them
   const list = (msgs || []).reverse();
   if (!list.length) { msgEl.innerHTML = '<div class="sqx-empty">No messages yet. Say hi, or tap ⊕ Add Event to drop an idea in the chat.</div>'; return; }
   window._sqChatEv = window._sqChatEv || {};
@@ -9528,7 +9528,7 @@ async function fetchSqMessages(squadId) {
     const p = m.profiles || {}; const nm = pfName(p); const mine = !!me && m.user_id === me;
     const vbadge = p.is_verified ? '<span class="puls-badge" title="Verified by Pulsefy" style="width:12px;height:12px"></span>' : '';
     const quoted = m.reply_to_id ? `<div style="border-left:3px solid var(--or);padding:4px 8px;margin-bottom:6px;background:rgba(255,92,0,.08);border-radius:4px"><div style="font-size:.6rem;font-weight:700;color:var(--or)">${x(m.reply_to_name||'Someone')}</div><div style="font-size:.72rem;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x(m.reply_to_snippet||'')}</div></div>` : '';
-    const ev = m.events && m.events.id ? m.events : null;
+    const ev = m.event_card && typeof m.event_card === 'object' && m.event_card.id ? m.event_card : m.events && m.events.id ? m.events : null;
     if (ev) window._sqChatEv[ev.id] = ev;
     const text = ev ? '' : `<div>${x(m.body || '')}</div>`;   // a card's own text is just its name
     const card = ev ? _sqChatCard(ev, squadId) : '';
@@ -9724,7 +9724,12 @@ async function sqAddEvent(squadId, evId, mode, btn) {
       existing = !!(r && r.existing);
     }
     if (mode !== 'card' && !existing) {
-      const { error } = await getSB().from('squad_messages').insert({ squad_id: squadId, user_id: currentUser.id, body: '📅 ' + String(e.name || '').slice(0, 120), event_id: e.id });
+      // Card = small snapshot (map events from Quicket listings aren't rows in events)
+      const s = (v, n) => v == null ? null : String(v).slice(0, n);
+      const card = { id: s(e.id, 80), name: s(e.name, 120), date_local: s(e.date_local, 10), time_local: s(e.time_local, 5),
+        venue_name: s(e.venue_name, 120), venue_city: s(e.venue_city, 60), price_min: Number(e.price_min) > 0 ? Math.round(Number(e.price_min)) : null,
+        is_free: !!e.is_free, image_url: /^https:\/\//.test(e.image_url || '') && String(e.image_url).length <= 400 ? e.image_url : null };
+      const { error } = await getSB().from('squad_messages').insert({ squad_id: squadId, user_id: currentUser.id, body: '📅 ' + String(e.name || '').slice(0, 120), event_card: card });
       if (error) throw new Error(mode === 'chat' ? 'Could not post it in the chat' : 'Added to plans, but could not post it in the chat');
     }
     showToast(existing ? 'Already in your squad plans' : mode === 'chat' ? 'Posted in the chat' : mode === 'card' ? 'Added to your squad plans' : 'Added to your plans and chat');
