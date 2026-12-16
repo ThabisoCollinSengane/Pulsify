@@ -227,7 +227,7 @@ Inspected `cjzewfvtdayjgjdpdmln` — coordinates were clean (no positive lats, n
 **Do NOT use DOM-movement** and **never add a static skeleton placeholder** for these sections in the page HTML. DOM-movement (`appendChild`) broke 3× because `feedEl.innerHTML = injectPromos(...)` destroys any live node moved into `feedEl`. A static `#frontline-row` skeleton left in the HTML also caused a permanent **empty "ghost"** section near the top because the string-based `loadFrontline()` no longer fills it. There must be **no** `#frontline-row`, `#feed-break-src`, or static "Where to go" / Trust / Community blocks in the page flow — only the JS-injected ones.
 
 **Correct pattern (enforced in production — Phase-1 business-first order):** the breaks are woven INTO `#events-feed`:
-- **businesses** (`_frontlineHtml`, id `feed-break-biz`) → **TOP**, prepended above the first event card (`_placeBizBreak`). Header is "📍 Spots near you" when location is shared, else "🔥 Trending spots". Cards are proximity-ranked client-side (`_rankBusinesses`: proximity 0.5 / rating-as-hype 0.3 / frontline+reviews-as-popularity 0.2) and show an `_bizDist` "Xkm" badge — both no-ops without `userLat/userLon`.
+- **businesses** (`_frontlineHtml`, id `feed-break-biz`) → **TOP**, prepended above the first event card (`_placeBizBreak`). Header is "📍 Spots near you" only when the cards shown are within 50 km of the user (`_bizNear`, request radius 50; 16 Dec 2026), else "🔥 Trending spots" with all places. Discover's places header works the same ("Trending spots" otherwise). Cards are proximity-ranked client-side (`_rankBusinesses`: proximity 0.5 / rating-as-hype 0.3 / frontline+reviews-as-popularity 0.2) and show an `_bizDist` "Xkm" badge — both no-ops without `userLat/userLon`.
 - **this weekend** (`_weekendHtml()`, id `feed-break-weekend`) → after **4** events (`_placeWeekendBreak`). Fri–Sun events (`_weekendDates`, SA time) from `eventsForMap` (DB + Quicket), so it waits for `_quicketDone`; hidden while a quick filter is on. Replaced the mini map (1 Dec 2026) — the hero's "Explore Map" button already opens the map.
 - **host card** (`_HOST_HTML`, id `feed-break-host`) → after **18** events, signed-out visitors only: "I organise events" / "I run a business" → `/create-account?type=organizer|business` (preselects the account type).
 - **category chips** (`_CATEGORY_HTML`, id `feed-break-categories`) → after **6** events (`_placeCategoryBreak`, fixed count — no longer anchored to the businesses break)
@@ -302,6 +302,7 @@ A static `#vibe-chip-row` (5 pills: Party/Chill/Luxury/Social/Cultural) sits in 
 - Public map: events with confidence < 80 draw dashed + "Approximate location"; an event whose venue name matches a listed business (≥ 6 chars, < 25 km) is drawn at the business pin.
 - Future map features (visits, missions, friends) should hang off one place identity (venue/business), not raw event coordinates.
 - Map tab (calmer map): default style **dark-v11** (`_mapStyleDark = true`), satellite/heatmap/reset live in the ⋯ menu (`toggleMapMore`). Chips: All · Tonight · This weekend · Free · Food · Nightlife (`_sastDate` / `_weekendDates`, SA time). Only event markers with an event today keep the pulsing ring.
+- **Mockup restyle (16 Dec 2026, owner's mockup):** `_tintMapStyle()` recolours dark-v11 indigo (from `_addMapSourcesAndLayers`, so it survives `toggleMapStyle`; satellite untouched). No `.map-hdr` bar: an always-visible search pill with 📍 `#map-loc-btn` inside; ⋯ / 🧭 / ☰ are round buttons under the chips; "N spots" lives in the list-sheet summary. **"Tonight near me"** pill (`toggleTonightNear`, `_applyTonightNear`): tonight's events (SA date) within 20 km of the user, no businesses, sheet lists them closest first; location denied → off + help sheet. **Busy-areas glow** (`spots-heat`, purple ramp, now to zoom 17) is on 6pm–2am SA by `_heatAuto()` together with pins and clusters; the ⋯ item overrides the clock for the visit and never hides pins. Pin colours in `_ms()`: tonight orange, food red, music/clubs/bars purple, hotel/bnb blue, market pink, sport teal, other indigo; name pill right of the pin from zoom 12; tonight pins 3 rings, "LIVE NOW" only while on (`_evLiveNow`, start + 4 h when no end time). Clusters = purple teardrop image, "N spots here" (no FREE count). Bottom-right round +/− and ➤ locate (+/− hidden under 740 px tall); post FAB bottom-left above the key. `#map-panel` is a white bottom sheet (no dim; still a direct child of `<body>`): photo + ♡ (`toggleEvLike`) left, eyebrow/title/date/price/distance/MET weather right, "View Details →" + Directions (Google Maps). No Vibe/Safety/e-hailing (owner: no real data).
 - **Outdoors layer** (🏖 chip): beaches, viewpoints, named parks (wikidata) and nature reserves from OpenStreetMap, imported into `pois` (`source='osm'`, unique `osm_id`) **inside the database** (`db/outdoor_pois_pgnet.sql`): Overpass returns 406 to Vercel and to Supabase edge functions but answers pg_net. pg_cron `osm-import-start` (Mon 03:17 UTC) calls `start_osm_import()` (one Overpass GET via pg_net, id kept in `osm_import_state`); `osm-import-finish` (every 10 min, Mon 03–05h) calls `finish_osm_import()`, which upserts `pois` on 200 or retries (max 5) on 502/timeout. Both functions are service-only. Run by hand: `select start_osm_import();` then, a minute later, `select finish_osm_import();`. The old Vercel path (`lib/outdoor.js` from the hype-score cron) never imported anything and was removed (1 Dec 2026). An unused `outdoor-pois` edge function is still deployed in Supabase (it gets 406); safe to delete in the dashboard. Client loads OSM rows in their own query; they show **only** under the Outdoors chip. Card shows sunset time (`_sunsetSAST`), directions and the required "© OpenStreetMap contributors" credit. `pois` is read-only to clients (SELECT policy only).
 
 ### Explored map (🧭) — `place_visits` (29 Nov 2026, `db/place_visits.sql`)
@@ -513,6 +514,19 @@ The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, sav
   not found), `location_changed` (client moved a live event's pin/town, set by `guard_event_write`), `new_event` (no
   trial/premium, or a client INSERT). Clients can't set it (the trigger keeps OLD); approving clears it.
 
+### Place search, coordinates + admin moves any event's pin (16 Dec 2026)
+- `apps/shared/pin-picker.js` has a search box (searches **only on Enter / Search**, never as you type: Nominatim's
+  rules) → `GET /api/geocode?search=` (2–120 chars, same 30/min limit as `?venue=`) → up to 5 places to tap (source
+  `search`, zoom 17), and a coordinates box ("-29.85, 31.02", comma/space/semicolon, what Google Maps copies; SA bounds
+  checked) → Go (source `coords`). Organiser/business forms count `search`/`coords` as 90 like `pin`.
+- `geocodeCandidates(q)` (lib/shared.js): Nominatim limit 5 (areas allowed, a person picks), Mapbox limit 5 when
+  Nominatim has none; SA bounds; `{ lat, lon, label, area }`. `geocodeSA` (saves) is unchanged.
+- Admin Events tab: All/Pending filter + name search (`GET /admin/events?filter=all&q=`), "📍 Location" on every event →
+  editor with the picker (loaded on demand), venue/town/province → `PATCH /admin/events/:id/location` (api/admin,
+  checked before `/admin/events/:id`): admin only, SA bounds, `checkPinVsTown` → 400 `PIN_TOWN_MISMATCH` unless
+  `force:true` ("Save anyway"), saves `location_confidence` 100, logs `event_location` {old, new, force}. Approval and
+  `pending_reason` are not touched. Quicket (`qkt_`) events can't be edited (400; not in that list anyway).
+
 ### Lumi writes the write-up; admin Visitors + Likes (5 Dec 2026)
 - `POST /events/caption` (api/events/index.js): organiser/admin, 6/min, shares the 30/day `lumi_draft_log` cap. Writes a
   2-4 sentence description from the form facts only. Organiser form: "✨ Write it nicely with Lumi" under the description,
@@ -600,8 +614,10 @@ Owner (10 Dec 2026): say plainly that Pulsefy doesn't sell tickets or take payme
   Discover event cards: Tonight/Free badge sits top-right so it doesn't cover the date badge.
 
 ### Fans post only from an event or place they're at (11 Dec 2026)
-Owner's rule: a fan's post is a moment at a real event or place. Decided: events + listed places, **300 m**, events
+Owner's rule: a fan's post is a moment at a real event or place. Decided: events + listed places, **150 m** (16 Dec 2026, was 300 m), events
 dated today (SA; yesterday's still count until 06:00), photo or text, **up to 5 photos** (camera or gallery).
+GPS accuracy from the request body (a number 0–5000) gives up to 50 m credit: a place counts when
+distance − min(accuracy, 50) ≤ 150 m (`gpsCredit`, api/index.js).
 - `/feeds` composer (only composer for fans; Home "Create a post", profile Pulse menu and `?compose=1` all open it):
   fans first see "Are you at an event?" → location → `POST /api/posts/nearby` (coords in the body, never stored) → pick
   the event/place → photos (📷 `capture="environment"` or 🖼 `multiple`) + caption. Nothing near → "Open the map".
@@ -613,19 +629,19 @@ dated today (SA; yesterday's still count until 06:00), photo or text, **up to 5 
   adding one needs the location check.
 - Organiser/business accounts not yet exempt (no approved event / active listing) keep the old rule: text from anywhere,
   photos only from a listed place. A fan's text post at a place records a visit (source `checkin`), like "I'm here".
-- `PHOTO_RADIUS_M` = 300 and the "today, or yesterday until 06:00" window also apply to "I'm here" check-ins and
+- `PHOTO_RADIUS_M` = 150 and the "today, or yesterday until 06:00" window also apply to "I'm here" check-ins and
   mission visits.
 - DB: `guard_post_photo_write` now refuses **every** client INSERT on `posts` (`POSTS_VIA_API`) and client UPDATEs that
   change `image_url`, `event_id` or `event_name`; counters + `user_id` stay locked (`db/posts_via_api_only.sql`, applied
   11 Dec 2026). The business dashboard's caption-only edit still works.
 - Quicket events count too (11 Dec 2026): `findNearbyPlaces` adds today's `quicket_cache` events with a pin within
-  300 m (`quicketCached`, 10 min per instance; skipped when a DB event today has the same name). Their visits go
+  150 m (`quicketCached`, 10 min per instance; skipped when a DB event today has the same name). Their visits go
   through `record_quicket_visit` (service role, `db/quicket_visits.sql`: same-named listed business nearby, else the
   `qkt_` event itself) via `recordVisit`. quicket-proxy now keeps yesterday's events in the stored list (every list
   request filters >= today) so last night's events still count until 06:00. Multi-day Quicket events only count on
   their start day (the list has no end date).
 - Organisers/businesses/admins who post from anywhere: tagging someone else's event or a place (`event_id` /
-  `business_id`) still needs the 300 m check; their own events and typed announcement labels don't.
+  `business_id`) still needs the 150 m check; their own events and typed announcement labels don't.
 - Organisers/businesses/admins also start at "Are you at an event?" (a picked place tags their post), with "Not at an
   event? Post an announcement or update instead →" (`skipPlace`) to post from anywhere.
 - Map "📍 I'm here" → the button becomes **"📸 Post here"** for 30 min (`_checkedIn`, `postFromCheckIn`) →

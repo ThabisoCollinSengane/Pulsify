@@ -2,7 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
 const { sendOrderEmail, unsubToken } = require('../lib/email');
 const { queueEmail } = require('../lib/email-queue');
-const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA } = require('../lib/shared');
+const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates } = require('../lib/shared');
 const { syncTicketPurchase, syncBusinessRegistration, deleteContact } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const { SA_BANK_CODES } = require('../lib/payouts');
@@ -140,11 +140,17 @@ function haverBox(lat, lon, km) {
   return { minLat: lat - d, maxLat: lat + d, minLon: lon - dl, maxLon: lon + dl };
 }
 
-// Fan posts (photo or text), "I'm here" check-ins: regular users must be within 300 m of an
+// Fan posts (photo or text), "I'm here" check-ins: regular users must be within 150 m of an
 // active business or of the venue of an active event dated today (SA time; yesterday's
 // events too until 06:00, for late nights). Roles below post from anywhere.
 // The user's coordinates are only used for this check — never stored.
-const PHOTO_RADIUS_M = 300;
+// 16 Dec 2026: owner set 150 m (was 300 m). The phone's GPS accuracy (metres, from the request
+// body) earns up to 50 m of credit: a place counts when distance - min(accuracy, 50) <= 150.
+const PHOTO_RADIUS_M = 150;
+const MAX_GPS_CREDIT_M = 50;
+function gpsCredit(accuracy) {
+  return Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 5000 ? Math.min(accuracy, MAX_GPS_CREDIT_M) : 0;
+}
 const MAX_POST_PHOTOS = 5;
 
 // Fan posts may only show photos uploaded to our post-images bucket: one URL or a JSON
@@ -219,8 +225,8 @@ async function quicketCached() {
   return _qktCache.events;
 }
 
-async function findNearbyPlaces(lat, lon) {
-  const b = haverBox(lat, lon, PHOTO_RADIUS_M / 1000); // R=111 km/deg → box slightly wider than 150 m
+async function findNearbyPlaces(lat, lon, credit = 0) {
+  const b = haverBox(lat, lon, (PHOTO_RADIUS_M + credit) / 1000); // R=111 km/deg → box slightly wider than the radius
   const saDay = (daysAgo) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' })
     .format(new Date(Date.now() - daysAgo * 86400000)); // SA has no DST
   const lateNight = new Date(Date.now() + 2 * 3600000).getUTCHours() < 6;   // before 06:00 SA: last night's events still count
@@ -238,7 +244,7 @@ async function findNearbyPlaces(lat, lon) {
   if (ev.error || biz.error) throw new Error((ev.error || biz.error).message);
   const near = (rows, la, lo) => (rows || [])
     .map(r => ({ ...r, dist_m: distanceM(lat, lon, r[la], r[lo]) }))
-    .filter(r => r.dist_m <= PHOTO_RADIUS_M)
+    .filter(r => r.dist_m - credit <= PHOTO_RADIUS_M)
     .sort((x, y) => x.dist_m - y.dist_m);
   // Quicket events today, unless the same event is already on Pulsefy (same name)
   const ours = new Set((ev.data || []).map(e => String(e.name).trim().toLowerCase()));
@@ -268,13 +274,13 @@ function recordVisit(userId, ev, businessId, source) {
 
 // Shared by POST /posts and PATCH /posts/:id → { reject: {status, body} } or { places }
 async function checkPhotoLocation(body) {
-  const { lat, lon } = body || {};
+  const { lat, lon, accuracy } = body || {};
   if (typeof lat !== 'number' || typeof lon !== 'number' || !(lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33)) {
     return { reject: { status: 400, body: { error: 'LOCATION_REQUIRED', message: "Turn on location so we can check you're at the venue." } } };
   }
-  const places = await findNearbyPlaces(lat, lon);
+  const places = await findNearbyPlaces(lat, lon, gpsCredit(accuracy));
   if (!places.events.length && !places.businesses.length) {
-    return { reject: { status: 403, body: { error: 'NOT_AT_VENUE', message: "You can only post when you're at an event or place listed on Pulsefy (within 300 m)." } } };
+    return { reject: { status: 403, body: { error: 'NOT_AT_VENUE', message: "You can only post when you're at an event or place listed on Pulsefy (within 150 m)." } } };
   }
   return { places };
 }
@@ -881,7 +887,7 @@ module.exports = async (req, res) => {
     }
 
     /* ─── POST /visits/checkin — "I'm here" on the map (Explored mode) ───
-       Same 300 m check as fan posts; records the nearest listed place.
+       Same 150 m check as fan posts; records the nearest listed place.
        The user's own coordinates are only compared, never stored. */
     if (url === '/visits/checkin' && req.method === 'POST') {
       if (rateLimited(req, res, { key: 'checkin', limit: 10, windowMs: 600000 })) return;
@@ -890,7 +896,7 @@ module.exports = async (req, res) => {
       const loc = await checkPhotoLocation(req.body);
       if (loc.reject) {
         const body = loc.reject.body.error === 'NOT_AT_VENUE'
-          ? { error: 'NOT_AT_VENUE', message: "You're not at a place listed on Pulsefy yet. Check in when you're within 300 m of one." }
+          ? { error: 'NOT_AT_VENUE', message: "You're not at a place listed on Pulsefy yet. Check in when you're within 150 m of one." }
           : loc.reject.body;
         return res.status(loc.reject.status).json(body);
       }
@@ -902,7 +908,7 @@ module.exports = async (req, res) => {
     }
 
     /* ─── POST /posts/nearby — "Are you at an event?" before a fan posts ───
-       Events (today) and listed places within 300 m. Coordinates come in the body so they
+       Events (today) and listed places within 150 m. Coordinates come in the body so they
        never land in URL logs; they are only compared, never stored. */
     if (url === '/posts/nearby' && req.method === 'POST') {
       if (rateLimited(req, res, { key: 'postnear', limit: 20, windowMs: 600000 })) return;
@@ -3720,9 +3726,15 @@ module.exports = async (req, res) => {
       return res.status(200).json({ request: data });
     }
 
-    /* ─── GET /geocode?venue=&city= ─────────────────────────── */
+    /* ─── GET /geocode?venue=&city=  |  ?search= (pin picker list, up to 5) ─── */
     if (url === '/geocode' && req.method === 'GET') {
       if (rateLimited(req, res, { key: 'geocode', limit: 30, windowMs: 60000 })) return;
+      if (q.search !== undefined) {
+        // The picker only searches on Enter / the Search button (Nominatim: no search-as-you-type).
+        const s = String(q.search).replace(/\s+/g, ' ').trim();
+        if (s.length < 2 || s.length > 120) return res.status(400).json({ error: 'Type 2 to 120 characters to search.' });
+        return res.status(200).json({ results: await geocodeCandidates(s) });
+      }
       const venue = (q.venue || '').trim();
       const city  = (q.city  || '').trim();
       if (!venue && !city) return res.status(400).json({ error: 'venue or city required' });

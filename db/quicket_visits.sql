@@ -1,6 +1,6 @@
 -- Explored-map visits at Quicket events (11 Dec 2026).
 -- Quicket events (qkt_<n>) are not rows in `events`, so record_place_visit() can't find them.
--- The API checks the fan is within 300 m of the event's pin (from quicket_cache) and passes
+-- The API checks the fan is within 150 m (300 m until 16 Dec 2026) of the event's pin (from quicket_cache) and passes
 -- the pin here. Same place identity rule as record_place_visit: a listed business with the
 -- venue's name nearby wins, else the Quicket event itself (place_type 'event').
 -- Service role only.
