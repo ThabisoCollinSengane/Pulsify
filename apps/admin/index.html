@@ -524,6 +524,7 @@ body.as-open .as-sheet{display:flex}
         <option value="all">All Events</option>
         <option value="pending">⏳ Pending Approval</option>
       </select>
+      <input class="inp" id="evt-q" type="search" maxlength="60" placeholder="Search event name…" onkeydown="if(event.key==='Enter')loadPendingEvents()" style="min-width:160px">
       <button class="btn btn-surf" onclick="loadPendingEvents()">↺ Refresh</button>
       <button class="btn btn-or" onclick="document.getElementById('add-event-panel').classList.toggle('open')">➕ Add Event to Map</button>
     </div>
@@ -770,6 +771,37 @@ body.as-open .as-sheet{display:flex}
         <button class="btn btn-surf" onclick="closeUserNotifModal()" style="padding:7px 14px;font-size:.78rem">✕ Close</button>
       </div>
       <div id="user-notif-modal-body"><div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- Event location editor (Events tab → 📍 Location). Above the ✨ assistant button (1000). -->
+  <div id="evloc-modal" style="display:none;position:fixed;inset:0;background:rgba(5,8,15,.92);z-index:1005;overflow-y:auto;padding:12px">
+    <div style="max-width:560px;margin:0 auto;background:var(--bg2);border:1px solid var(--border2);border-radius:20px;padding:16px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px">
+        <div style="min-width:0">
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem">📍 Event location</div>
+          <div style="font-size:.78rem;color:var(--mu2);overflow-wrap:anywhere" id="evloc-name"></div>
+        </div>
+        <button class="btn btn-surf" onclick="closeEvLocation()" style="min-height:44px;padding:0 14px;font-size:.78rem">✕ Close</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:12px">
+        <label style="font-size:.72rem;color:var(--mu2)">Venue name<input class="inp" id="evloc-venue" maxlength="120" style="display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:4px;font-size:16px"></label>
+        <div style="display:flex;gap:8px">
+          <label style="flex:1;min-width:0;font-size:.72rem;color:var(--mu2)">Town<input class="inp" id="evloc-city" maxlength="60" style="display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:4px;font-size:16px"></label>
+          <label style="flex:1;min-width:0;font-size:.72rem;color:var(--mu2)">Province<select class="inp" id="evloc-prov" style="display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:4px;font-size:16px">
+            <option value="">—</option><option value="KZN">KwaZulu-Natal</option><option value="GP">Gauteng</option><option value="WC">Western Cape</option>
+            <option value="EC">Eastern Cape</option><option value="MP">Mpumalanga</option><option value="LP">Limpopo</option>
+            <option value="NW">North West</option><option value="FS">Free State</option><option value="NC">Northern Cape</option>
+          </select></label>
+        </div>
+      </div>
+      <div id="evloc-pin"></div>
+      <div style="font-size:.74rem;color:var(--mu2);margin:8px 2px" id="evloc-ll"></div>
+      <div id="evloc-msg" class="msg"></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-li" id="evloc-save" onclick="saveEvLocation(false)" style="flex:1;min-height:44px">💾 Save location</button>
+        <button class="btn btn-pk" id="evloc-force" onclick="saveEvLocation(true)" style="flex:1;min-height:44px;display:none">Save anyway</button>
+      </div>
     </div>
   </div>
 
@@ -1933,7 +1965,8 @@ async function loadPendingEvents() {
   document.getElementById('events-list').innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
   const filter = document.getElementById('evt-filter')?.value || 'pending';
   try {
-    const r = await fetch(`/api/admin/events?filter=${filter}`, { headers: { Authorization: 'Bearer ' + adminToken } });
+    const q = (document.getElementById('evt-q')?.value || '').trim();
+    const r = await fetch(`/api/admin/events?filter=${encodeURIComponent(filter)}` + (q ? '&q=' + encodeURIComponent(q) : ''), { headers: { Authorization: 'Bearer ' + adminToken } });
     const json = await safeJson(r);
     if (!r.ok) { showEvtMsg(json.error || 'Failed to load events', 'err'); return; }
     ALL_EVENTS = json.events || [];
@@ -1951,8 +1984,11 @@ function renderEventsList() {
     document.getElementById('events-list').innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">No events to show.</div>';
     return;
   }
-  document.getElementById('events-list').innerHTML = ALL_EVENTS.map(ev => {
+  document.getElementById('events-list').innerHTML = ALL_EVENTS.map((ev, i) => {
     const date = ev.date_local ? new Date(ev.date_local).toLocaleDateString('en-ZA') : '—';
+    const pin = ev.venue_lat != null && ev.venue_lon != null
+      ? `📍 ${esc(ev.venue_lat)}, ${esc(ev.venue_lon)} · ${esc(EVLOC_CONF[ev.location_confidence] || 'confidence ' + (ev.location_confidence ?? '—'))}`
+      : '📍 No pin on the map';
     const approvedBadge = ev.approved
       ? '<span class="status-badge s-ok">✅ Approved</span>'
       : '<span class="status-badge s-warn">⏳ Pending</span>';
@@ -1962,6 +1998,7 @@ function renderEventsList() {
           <div style="font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800">${esc(ev.name)}</div>
           <div style="font-size:.72rem;color:var(--mu2);margin-top:3px">${esc(ev.venue_name || '—')} · ${esc(ev.venue_city || '—')} · ${date}</div>
           <div style="font-size:.72rem;color:var(--mu2);margin-top:2px">Genre: ${esc(ev.genre || '—')} · Organizer: ${esc(ev.organiser_name || ev.organiser_id || '—')}</div>
+          <div style="font-size:.72rem;color:var(--mu2);margin-top:2px">${pin}</div>
           ${!ev.approved ? `<div style="font-size:.74rem;color:#FFB020;margin-top:6px">Why it's waiting: ${esc(PENDING_REASONS[ev.pending_reason] || 'Not recorded (pending before 11 Dec 2026, or rejected)')}</div>` : ''}
         </div>
         ${approvedBadge}
@@ -1970,6 +2007,9 @@ function renderEventsList() {
         <button class="btn btn-li" onclick="reviewEvent('${ev.id}',true,this)" style="flex:1">✅ Approve</button>
         <button class="btn btn-pk" onclick="reviewEvent('${ev.id}',false,this)" style="flex:1">❌ Reject</button>
       </div>` : ''}
+      ${String(ev.id).startsWith('qkt_')
+        ? '<div style="font-size:.72rem;color:var(--mu);margin-top:10px">Quicket event: its location comes from Quicket and can\'t be edited here.</div>'
+        : `<button class="btn btn-surf" onclick="openEvLocation(${i})" style="width:100%;min-height:44px;margin-top:10px">📍 Location</button>`}
     </div>`;
   }).join('');
 }
@@ -1998,6 +2038,84 @@ async function reviewEvent(eventId, approve, btn) {
 }
 
 function showEvtMsg(m, t) { const el=document.getElementById('msg-events'); if(!el) return; el.textContent=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }
+
+/* ── Admin: edit any event's map location (PATCH /admin/events/:id/location → confidence 100) ──
+   The pin picker (search, coordinates, drag) is loaded only when the editor opens. */
+const EVLOC_CONF = { 100: 'verified', 90: 'organiser placed', 80: 'looked up', 50: 'approximate', 0: 'no pin' };
+let _evLoc = null;   // { id, name, lat, lon }
+function _loadPinPicker() {
+  if (window.PinPicker) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = '/apps/shared/pin-picker.js';
+    s.onload = res; s.onerror = () => { s.remove(); rej(new Error('Map tools failed to load')); };
+    document.head.appendChild(s);
+  });
+}
+async function openEvLocation(i) {
+  const ev = ALL_EVENTS[i];
+  if (!ev || String(ev.id).startsWith('qkt_')) return;
+  _evLoc = { id: ev.id, name: ev.name, lat: ev.venue_lat, lon: ev.venue_lon };
+  document.getElementById('evloc-name').textContent = ev.name || ev.id;
+  document.getElementById('evloc-venue').value = ev.venue_name || '';
+  document.getElementById('evloc-city').value = ev.venue_city || '';
+  document.getElementById('evloc-prov').value = ev.venue_province || '';
+  document.getElementById('evloc-ll').textContent = ev.venue_lat != null ? `Current pin: ${ev.venue_lat}, ${ev.venue_lon}` : 'No pin yet: search, type coordinates or tap the map.';
+  document.getElementById('evloc-msg').className = 'msg';
+  document.getElementById('evloc-force').style.display = 'none';
+  document.getElementById('evloc-modal').style.display = 'block';
+  const box = document.getElementById('evloc-pin');
+  box.textContent = 'Loading map…';
+  try { await _loadPinPicker(); } catch (e) { box.textContent = e.message + '. Check your connection and reopen.'; return; }
+  if (!_evLoc || _evLoc.id !== ev.id) return;   // closed or another event opened meanwhile
+  PinPicker.mount(box, {
+    lat: ev.venue_lat, lon: ev.venue_lon,
+    query: () => [document.getElementById('evloc-venue').value.trim(), document.getElementById('evloc-city').value.trim()].filter(Boolean).join(', '),
+    onChange: (la, lo, src) => {
+      // A looked-up pin is only a guess: it's saved as verified only after the admin taps or drags it.
+      if (src === 'lookup') { document.getElementById('evloc-ll').textContent = `Suggested spot: ${la}, ${lo}. Tap the map or drag the pin to confirm it.`; return; }
+      _evLoc.lat = la; _evLoc.lon = lo;
+      document.getElementById('evloc-ll').textContent = `New pin: ${la}, ${lo} (not saved yet)`;
+      document.getElementById('evloc-force').style.display = 'none';
+    },
+  });
+}
+function closeEvLocation() {
+  _evLoc = null;
+  document.getElementById('evloc-modal').style.display = 'none';
+  document.getElementById('evloc-pin').innerHTML = '';
+}
+async function saveEvLocation(force) {
+  if (!_evLoc) return;
+  if (_evLoc.lat == null || _evLoc.lon == null) return showPanelMsg('evloc-msg', 'Put the pin on the venue first.', 'err');
+  const btn = document.getElementById(force ? 'evloc-force' : 'evloc-save');
+  btn.disabled = true;
+  try {
+    const body = {
+      venue_lat: Number(_evLoc.lat), venue_lon: Number(_evLoc.lon),
+      venue_name: document.getElementById('evloc-venue').value.trim() || undefined,
+      venue_city: document.getElementById('evloc-city').value.trim() || undefined,
+      venue_province: document.getElementById('evloc-prov').value || undefined,
+      force: force === true,
+    };
+    const r = await fetch(`/api/admin/events/${encodeURIComponent(_evLoc.id)}/location`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify(body),
+    });
+    const json = await safeJson(r);
+    if (!r.ok) {
+      showPanelMsg('evloc-msg', json.error || 'Failed to save', 'err');
+      if (json.code === 'PIN_TOWN_MISMATCH') document.getElementById('evloc-force').style.display = '';
+      return;
+    }
+    const name = _evLoc.name;
+    closeEvLocation();
+    showEvtMsg(`✅ Location saved for "${name}" (verified).`, 'ok');
+    loadPendingEvents();
+  } catch (e) { showPanelMsg('evloc-msg', 'Error: ' + e.message, 'err'); }
+  finally { btn.disabled = false; }
+}
 
 /* ── Admin: manually add events & places to the map ── */
 function showPanelMsg(id, m, t) { const el=document.getElementById(id); if(!el) return; el.textContent=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }

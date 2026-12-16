@@ -1240,7 +1240,7 @@ function previewOrgPost() {
 }
 
 // Pin picker (apps/shared/pin-picker.js): organisers drag a pin onto the venue instead of typing coordinates.
-let _evPinSource = null;   // 'pin' | 'gps' | 'lookup' — sets location_confidence on create
+let _evPinSource = null;   // 'pin' | 'gps' | 'search' | 'coords' | 'lookup' — sets location_confidence on create
 function openEvPin() {
   if (!window.PinPicker) { toast('Map is still loading — try again in a second', 'err'); return; }
   _evPinSource = null;
@@ -2448,7 +2448,7 @@ async function submitEvent() {
   let evLat = (!isNaN(evLatRaw) && evLatRaw >= -35 && evLatRaw <= -22) ? evLatRaw : null;
   let evLon = (!isNaN(evLonRaw) && evLonRaw >= 16 && evLonRaw <= 33) ? evLonRaw : null;
   // 90 = organiser placed/confirmed the pin on the map, 80 = looked up, 50 = other
-  let locConfidence = (evLat && evLon) ? (_evPinSource === 'pin' || _evPinSource === 'gps' ? 90 : _evPinSource === 'lookup' ? 80 : 50) : null;
+  let locConfidence = (evLat && evLon) ? (['pin', 'gps', 'search', 'coords'].includes(_evPinSource) ? 90 : _evPinSource === 'lookup' ? 80 : 50) : null;
 
   // collect tiers from UI
   const tierRows = document.querySelectorAll('.ev-tier-row');

@@ -1,5 +1,5 @@
 -- Fans post only from a listed event or place they're at (11 Dec 2026).
--- POST /posts (service role) checks the fan is within 300 m of a listed event or place,
+-- POST /posts (service role) checks the fan is within 150 m (300 m until 16 Dec 2026) of a listed event or place,
 -- for text posts as well as photos. RLS posts_insert_own would let a browser insert a
 -- post straight into the table and skip that check, so every client INSERT is refused,
 -- and client UPDATEs can't change the photo, the verified place tag or the post type.

@@ -1,4 +1,4 @@
-const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA } = require('../../lib/shared');
+const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode } = require('../../lib/shared');
 // Scraped/typed image links: fix protocol-relative ones, drop anything the events URL check
 // (db/safe_ids_and_urls.sql) would reject instead of failing the whole save.
 const cleanImg = u => {
@@ -983,12 +983,75 @@ module.exports = async (req, res) => {
     if (url === '/admin/events' && req.method === 'GET') {
       const auth = await authUser(req);
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
-      const filter = req.query?.filter || 'pending';
-      let query = sb().from('events').select('id,name,venue_name,venue_city,date_local,genre,organiser_id,organiser_name,approved,pending_reason,created_at').order('created_at', { ascending: false });
+      const filter = req.query?.filter || 'pending';   // 'pending' | 'all'
+      let query = sb().from('events').select('id,name,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence,date_local,genre,organiser_id,organiser_name,approved,pending_reason,created_at').order('created_at', { ascending: false });
       if (filter === 'pending') query = query.eq('approved', false);
-      const { data, error } = await query;
+      // ?q= name search (PostgREST / wildcard characters stripped)
+      const nameQ = String(req.query?.q || '').replace(/[%_,()*\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (nameQ) query = query.ilike('name', `%${nameQ}%`);
+      const { data, error } = await query.limit(300);
       if (error) return res.status(400).json({ error: error.message });
       return res.status(200).json({ events: data || [] });
+    }
+
+    /* ─── PATCH /admin/events/:id/location (16 Dec 2026) ──────
+       Admin moves any event's pin (search, coordinates or drag in the picker).
+       { venue_lat, venue_lon, venue_name?, venue_city?, venue_province?, force? }
+       Saved as admin-verified (location_confidence 100). The pin must be near the town
+       (checkPinVsTown) unless force:true ("Save anyway"); logged either way.
+       Approval and pending_reason are left alone. Checked before /admin/events/:id so it
+       can never reach the approve branch. */
+    const adminEvLocMatch = url.match(/^\/admin\/events\/([^/]+)\/location$/);
+    if (adminEvLocMatch && req.method === 'PATCH') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      let eventId = '';
+      try { eventId = decodeURIComponent(adminEvLocMatch[1]); } catch (_) { /* bad escape → 400 below */ }
+      if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(eventId)) return res.status(400).json({ error: 'Bad event id' });
+      if (/^qkt_/i.test(eventId)) return res.status(400).json({ error: "Quicket events come from Quicket, so their location can't be edited here." });
+      const b = req.body || {};
+      const lat = typeof b.venue_lat === 'number' ? b.venue_lat : NaN;
+      const lon = typeof b.venue_lon === 'number' ? b.venue_lon : NaN;
+      if (!(lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33)) {
+        return res.status(400).json({ error: 'The pin must be in South Africa (latitude -35 to -22, longitude 16 to 33).' });
+      }
+      const patch = { venue_lat: +lat.toFixed(6), venue_lon: +lon.toFixed(6), location_confidence: 100 };
+      if (b.venue_name !== undefined) {
+        const n = typeof b.venue_name === 'string' ? b.venue_name.replace(/[\u0000-\u001f\u007f<>"`]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+        if (!n || n.length > 120) return res.status(400).json({ error: 'Venue name must be 1 to 120 characters.' });
+        patch.venue_name = n;
+      }
+      if (b.venue_city !== undefined) {
+        const c = typeof b.venue_city === 'string' ? b.venue_city.trim() : '';
+        if (!c || c.length > 60 || !/^[A-Za-zÀ-ÿ .'-]+$/.test(c)) return res.status(400).json({ error: 'Town can only have letters, spaces, apostrophes, dots and dashes.' });
+        patch.venue_city = c;
+      }
+      if (b.venue_province !== undefined && b.venue_province !== '' && b.venue_province !== null) {
+        const p = provCode(b.venue_province);
+        if (!p) return res.status(400).json({ error: 'Unknown province.' });
+        patch.venue_province = p;
+      }
+      const { data: ev, error: evErr } = await sb().from('events')
+        .select('id,name,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence').eq('id', eventId).maybeSingle();
+      if (evErr) return res.status(400).json({ error: evErr.message });
+      if (!ev) return res.status(404).json({ error: 'Event not found' });
+      const town = patch.venue_city || ev.venue_city;
+      const force = b.force === true;
+      let chk = null;
+      if (town) {
+        chk = await checkPinVsTown(town, patch.venue_province || ev.venue_province, patch.venue_lat, patch.venue_lon);
+        if (!chk.ok && !force) {
+          return res.status(400).json({ error: `The pin is ${chk.km} km from ${chk.town}. Move the pin onto the venue, fix the town, or save anyway.`, code: 'PIN_TOWN_MISMATCH' });
+        }
+      }
+      const { data, error } = await sb().from('events').update(patch).eq('id', eventId)
+        .select('id,name,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence').single();
+      if (error) return res.status(400).json({ error: error.message });
+      const pick = o => ({ venue_name: o.venue_name, venue_city: o.venue_city, venue_province: o.venue_province,
+        venue_lat: o.venue_lat, venue_lon: o.venue_lon, location_confidence: o.location_confidence });
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'event_location', eventId, ev.name || eventId,
+        { old: pick(ev), new: pick(data), force, town_km: chk && chk.km != null ? chk.km : null });
+      return res.status(200).json({ success: true, event: data });
     }
 
     /* ─── PATCH /admin/events/:id ───────────────────────────── */

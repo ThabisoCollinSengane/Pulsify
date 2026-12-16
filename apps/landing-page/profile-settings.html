@@ -281,6 +281,9 @@ let currentUser = null;
 let currentProfile = null;
 let selectedGenres = new Set();
 
+// Sign-up gives everyone an automatic handle (user_ab12cd34): never show it
+function pfHandle(h) { return h && !/^user_[0-9a-f]{8}$/i.test(h) ? '@' + h : ''; }
+
 async function loadData() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { window.location.href = '/signin'; return; }
@@ -289,7 +292,7 @@ async function loadData() {
   currentProfile = profile || {};
 
   document.getElementById('av-name').textContent = currentProfile.display_name || currentUser.email?.split('@')[0] || 'Your Name';
-  document.getElementById('av-handle').textContent = '@' + (currentProfile.username || currentUser.email?.split('@')[0] || 'user');
+  document.getElementById('av-handle').textContent = pfHandle(currentProfile.username || currentUser.email?.split('@')[0] || 'user');
   document.getElementById('display-name').value = currentProfile.display_name || '';
   document.getElementById('username').value = currentProfile.username || '';
   document.getElementById('email-field').value = currentUser.email || '';
@@ -514,7 +517,7 @@ async function saveAll() {
   document.getElementById('username').value = username;
   Object.keys(socialLinks).forEach(k => { document.getElementById('sl-' + k).value = socialLinks[k] || ''; });
   document.getElementById('av-name').textContent = displayName || 'Your name';
-  document.getElementById('av-handle').textContent = '@' + (username || currentUser.email?.split('@')[0]);
+  document.getElementById('av-handle').textContent = pfHandle(username || currentUser.email?.split('@')[0]);
   showToast('Changes saved ✓', 'ok');
 }
 

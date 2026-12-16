@@ -399,9 +399,9 @@ async function loadUserData() {
     if(currentUser) await checkFollowing(profile.id);
   }
 
-  document.getElementById('pname').innerHTML = escHtml(profile.display_name || 'User') +
+  document.getElementById('pname').innerHTML = escHtml(pfName(profile)) +
     (profile.is_verified ? ' <span title="Verified by Pulsefy" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#CC4400,#FF2D78);box-shadow:0 0 8px rgba(255,92,0,.6);vertical-align:middle;margin-left:4px;font-size:.7rem;color:#fff">✓</span>' : '');
-  document.getElementById('phandle').textContent = '@' + (profile.username || 'user');
+  document.getElementById('phandle').textContent = profile.username && !AUTO_HANDLE.test(profile.username) ? '@' + profile.username : '';
   document.getElementById('pbio').textContent = profile.bio || '';
 
   const socialRow = document.getElementById('social-links-row');
@@ -688,6 +688,9 @@ function updateFollowerCount(change) {
 }
 
 function escHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+// Sign-up gives everyone an automatic handle (user_ab12cd34): never show it
+const AUTO_HANDLE = /^user_[0-9a-f]{8}$/i;
+function pfName(p) { return (p && p.display_name) || (p && p.username && !AUTO_HANDLE.test(p.username) ? p.username : 'Pulsefy user'); }
 
 function _firstImageUrl(raw) {
   if (!raw) return '';
@@ -813,8 +816,8 @@ function _upPostCard(p) {
       let headHtml = '';
       if (p._repost) {
         const a = p._author || {};
-        const aName = a.display_name || a.username || 'User';
-        const aUser = a.username ? '@' + a.username : '';
+        const aName = pfName(a);
+        const aUser = a.username && !AUTO_HANDLE.test(a.username) ? '@' + a.username : '';
         const aId = escHtml(a.id || '');
         const isOrg = ['organizer','business','admin'].includes(a.role);
         const verified = a.is_verified ? '<span class="up-verified" title="Verified">✔</span>' : '';
@@ -978,8 +981,8 @@ function upBuildCmts(postId) {
     const replies = cmts.filter(r => r.parent_id === c.id);
     const av = c.profile?.avatar_url
       ? `<img src="${escHtml(c.profile.avatar_url)}" alt=""/>`
-      : escHtml((c.profile?.display_name || c.profile?.username || '?')[0].toUpperCase());
-    const name = escHtml(c.profile?.display_name || c.profile?.username || 'User');
+      : escHtml(pfName(c.profile)[0].toUpperCase());
+    const name = escHtml(pfName(c.profile));
     const t = new Date(c.created_at);
     const timeStr = t.toLocaleDateString('en-ZA',{day:'numeric',month:'short'}) + ' ' + t.toLocaleTimeString('en-ZA',{hour:'2-digit',minute:'2-digit'});
     const cid = escHtml(c.id);
@@ -1003,7 +1006,7 @@ function upBuildCmts(postId) {
 
 function upStartReply(postId, cmtId) {
   const c = (_upCmtCache[postId] || []).find(x => x.id === cmtId);
-  const name = c?.profile?.display_name || c?.profile?.username || 'User';
+  const name = pfName(c?.profile);
   _upReplyTo[postId] = cmtId;
   const rb = document.getElementById('up-rb-' + postId);
   const rbt = document.getElementById('up-rb-txt-' + postId);
@@ -1218,7 +1221,7 @@ async function copyProfileLink() {
   setTimeout(() => { btn.textContent = 'Copy link'; }, 2000);
 }
 async function nativeShareProfile() {
-  const name = (_upProfile && (_upProfile.display_name || _upProfile.username)) || 'this profile';
+  const name = _upProfile ? pfName(_upProfile) : 'this profile';
   try { await navigator.share({ title: name + ' on Pulsefy', text: 'Check out ' + name + ' on Pulsefy', url: _profileLink() }); }
   catch (e) { /* user cancelled */ }
 }
@@ -1281,11 +1284,11 @@ async function openFlList(type) {
     }
     const esc = (s) => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     body.innerHTML = list.map(p => {
-      const init = (p.display_name || p.username || '?')[0].toUpperCase();
+      const init = esc(pfName(p)[0].toUpperCase());
       const isOrg = ['organizer','business'].includes(p.role);
       const grad = isOrg ? 'linear-gradient(135deg,#CC4400,#FF2D78)' : 'linear-gradient(135deg,#B026FF,#CC4400)';
       const av = p.avatar_url ? '<img src="' + esc(p.avatar_url) + '" style="width:100%;height:100%;object-fit:cover">' : init;
-      return `<a href="/user-profile?id=${esc(p.id)}" style="display:flex;align-items:center;gap:10px;padding:10px 6px;cursor:pointer;border-bottom:1px solid var(--border);text-decoration:none;color:var(--tx)"><div style="width:40px;height:40px;border-radius:50%;background:${grad};display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:700;color:#fff;font-size:.9rem;flex-shrink:0;overflow:hidden">${av}</div><div style="flex:1;min-width:0"><div style="font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700">${esc(p.display_name || p.username || "User")}</div><div style="font-size:.7rem;color:var(--mu)">@${esc(p.username || "user")}${p.city ? " · " + esc(p.city) : ""}</div></div></a>`;
+      return `<a href="/user-profile?id=${esc(p.id)}" style="display:flex;align-items:center;gap:10px;padding:10px 6px;cursor:pointer;border-bottom:1px solid var(--border);text-decoration:none;color:var(--tx)"><div style="width:40px;height:40px;border-radius:50%;background:${grad};display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:700;color:#fff;font-size:.9rem;flex-shrink:0;overflow:hidden">${av}</div><div style="flex:1;min-width:0"><div style="font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700">${esc(pfName(p))}</div><div style="font-size:.7rem;color:var(--mu)">${[p.username && !AUTO_HANDLE.test(p.username) ? "@" + esc(p.username) : "", p.city ? esc(p.city) : ""].filter(Boolean).join(" · ")}</div></div></a>`;
     }).join('');
   } catch (e) {
     body.innerHTML = '<div style="padding:30px;text-align:center;color:var(--pk);font-size:.8rem">Could not load list.</div>';

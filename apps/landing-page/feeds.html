@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#160C32"/>
 <meta name="description" content="Pulsefy community feed — see what fans, organisers and venues are sharing across South Africa. Photos, reviews, event check-ins and more."/>
 <meta name="robots" content="noindex,follow"/>
-<title>Feed — Pulsefy 🇿🇦</title>
+<title>Community — Pulsefy 🇿🇦</title>
 <link rel="canonical" href="https://pulsefy.co.za/feeds"/>
 <link rel="icon" type="image/png" href="/favicon.png"/>
 <meta property="og:type" content="website"/>
@@ -96,10 +96,14 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .cmt-text{font-size:.78rem;color:var(--mu2);line-height:1.45;white-space:pre-wrap;word-break:break-word}
 .cmt-time{font-size:.6rem;color:var(--mu);margin-top:3px}
 .cir{display:flex;gap:8px;padding:9px 14px;border-top:1px solid var(--border);align-items:center}
-.cmt-emoji-btn{background:none;border:none;font-size:1.15rem;cursor:pointer;padding:0 2px;opacity:.75;flex-shrink:0}
-.cmt-emoji-btn:hover{opacity:1}
-.cmt-emoji-pick{display:none;flex-wrap:wrap;gap:8px;padding:8px 14px 2px}
-.cmt-emoji-pick span{font-size:1.35rem;cursor:pointer;line-height:1}
+.cmt-emoji-pick{display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px 0}
+.cmt-emoji-pick span{font-size:1.35rem;cursor:pointer;line-height:1;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+/* Top-2 comments preview under the action bar */
+.cmt-prev{padding:0 14px 10px;margin-top:-6px;cursor:pointer}
+.cmt-prev:empty{display:none}
+.cpv-row{font-size:.76rem;color:var(--mu2);line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpv-row b{font-family:'Syne',sans-serif;font-size:.7rem;color:var(--tx);margin-right:5px}
+.cpv-more,.cpv-none{font-size:.72rem;color:var(--mu);margin-top:3px}
 .ci{flex:1;background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:8px 14px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.82rem;outline:none;transition:border-color .2s}
 .ci:focus{border-color:var(--or)!important}
 .ci::placeholder{color:var(--mu)}
@@ -205,8 +209,6 @@ textarea.ff-c{resize:none;height:80px;line-height:1.55}
 .fb-wrap{position:relative;overflow:hidden;line-height:0}
 .fb-wrap .fb{width:100%;aspect-ratio:1/1;object-fit:cover;display:block}
 .fb-wrap::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.65) 0%,transparent 45%);pointer-events:none}
-.fb-stats{position:absolute;bottom:8px;left:12px;z-index:1;display:flex;gap:10px}
-.fb-stat{font-family:'Syne',sans-serif;font-size:.68rem;font-weight:700;color:rgba(255,255,255,.92);display:flex;align-items:center;gap:3px}
 /* Hot badge */
 .hot-badge{display:inline-flex;align-items:center;gap:2px;background:linear-gradient(135deg,#FF5C00,#FF2D78);color:#fff;padding:1px 6px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.5rem;font-weight:700;letter-spacing:.06em;vertical-align:middle;margin-left:5px}
 /* Reduced motion: honour the phone's setting for every animation and transition */
@@ -224,7 +226,7 @@ textarea.ff-c{resize:none;height:80px;line-height:1.55}
 <header class="tb">
   <button class="back-btn" onclick="window.location.href='/'">← Back</button>
   <a class="logo" href="/feeds"><span class="dot"></span>
-    <span style="font-size:1.4rem">Feed</span>
+    <span style="font-size:1.4rem">Community</span>
   </a>
   <div style="display:flex;align-items:center;gap:8px">
     <div id="notif-btn" onclick="openNotifPanel()" style="position:relative;width:36px;height:36px;border-radius:50%;background:var(--surf);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:.95rem">🔔<span id="notif-dot" style="position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--or);border:1.5px solid var(--bg);display:none;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-size:.56rem;font-weight:800;color:#fff;line-height:1;box-shadow:0 0 8px rgba(255,92,0,.6)"></span></div>
@@ -477,7 +479,7 @@ function mapPost(p) {
   return {
     id: p.id, user_id: p.user_id,
     username:     prof.username     || 'user',
-    display_name: prof.display_name || 'User',
+    display_name: pfName(prof),
     avatar_url:   prof.avatar_url   || null,
     role:         prof.role         || 'user',
     is_verified:  prof.is_verified  || false,
@@ -523,6 +525,10 @@ function timeAgo(iso) {
   return Math.floor(d/86400)+'d ago';
 }
 function fn(n) { return n >= 1000 ? (n/1000).toFixed(1)+'k' : String(n||0); }
+function fn0(n) { return n ? fn(n) : ''; }   // action-bar counts: never a bare "0"
+// Sign-up gives everyone an automatic handle (user_ab12cd34): never show it
+const AUTO_HANDLE = /^user_[0-9a-f]{8}$/i;
+function pfName(p) { return (p && p.display_name) || (p && p.username && !AUTO_HANDLE.test(p.username) ? p.username : 'Pulsefy user'); }
 function showToast(msg, type='') {
   const t = document.getElementById('toast');
   t.textContent = msg; t.className = 'toast '+type+' show';
@@ -624,11 +630,11 @@ async function loadStories() {
     try { seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch(e) {}
     const items = profiles.map(p => {
       const isSeen = seen.includes(p.id);
-      const initials = (p.display_name || p.username || '?')[0].toUpperCase();
+      const initials = pfName(p)[0].toUpperCase();
       const avatar = p.avatar_url ? `<img src="${x(p.avatar_url)}" loading="lazy" onerror="this.style.display='none'"/>` : initials;
       return `<div class="sv" onclick="openProfile('${x(p.id)}');_markStorySeen('${x(p.id)}','${x(seenKey)}')">` +
         `<div class="sv-ring${isSeen?' seen':''}"><div class="sv-av">${avatar}</div></div>` +
-        `<div class="sv-name">${x(p.display_name || p.username)}</div>` +
+        `<div class="sv-name">${x(pfName(p))}</div>` +
         `</div>`;
     }).join('');
     _storiesHtml = `<div id="feed-stories">${items}</div>`;
@@ -713,8 +719,8 @@ function buildCard(post) {
   const shortCap = cap.length > 220 ? cap.slice(0,220) : cap;
 
   // Counts and liked/reposted state all come from the DB
-  const likeCount = fn(post.like_count || 0);
-  const cmtCount  = fn(post.comment_count || 0);
+  const likeCount = fn0(post.like_count);
+  const cmtCount  = fn0(post.comment_count);
 
   const el = document.createElement('div');
   el.className = 'fc';
@@ -725,9 +731,9 @@ function buildCard(post) {
         (post.avatar_url ? '<img src="'+x(post.avatar_url)+'" loading="lazy" onerror="this.style.display=\u0027none\u0027"/>' : (post.display_name?.[0]?.toUpperCase()||'😊')) +
       '</div>' +
       '<div style="flex:1;min-width:0;cursor:pointer" onclick="openProfile(\u0027'+x(post.user_id)+'\u0027)">' +
-        '<div class="fo"><span class="fo-n">' + x(post.display_name || post.username) + '</span>' + (post.is_verified ? '<span class="verified-pill" title="Verified by Pulsefy"><span class="puls-badge"></span><span class="verified-txt">Verified</span></span>' : '') + (isOrg ? '<span class="org-pill">📢 Page</span>' : '') + (isHot ? '<span class="hot-badge">🔥 HOT</span>' : '') + '</div>' +
+        '<div class="fo"><span class="fo-n">' + x(pfName(post)) + '</span>' + (post.is_verified ? '<span class="verified-pill" title="Verified by Pulsefy"><span class="puls-badge"></span><span class="verified-txt">Verified</span></span>' : '') + (isOrg ? '<span class="org-pill">📢 Page</span>' : '') + (isHot ? '<span class="hot-badge">🔥 HOT</span>' : '') + '</div>' +
         (post.event_name ? '<div style="font-size:.64rem;color:var(--or);font-family:\u0027Syne\u0027,sans-serif;font-weight:700;letter-spacing:.04em;cursor:pointer" onclick="openPostEvent(\u0027'+x(post.id)+'\u0027)" title="Find this event">🎟 '+x(post.event_name)+' ↗</div>' : '') +
-        '<div class="fl">@'+x(post.username)+' · '+timeAgo(post.ts || post.created_at)+'</div>' +
+        '<div class="fl">'+(post.username && !AUTO_HANDLE.test(post.username) ? '@'+x(post.username)+' · ' : '')+timeAgo(post.ts || post.created_at)+'</div>' +
       '</div>' +
       (!isOwn ? '<button class="follow-btn '+(isFollowing?'on':'')+'" id="fbtn-'+x(post.id)+'" onclick="doFollow(\u0027'+x(post.user_id)+'\u0027,\u0027'+x(post.id)+'\u0027)">'+(isFollowing?'✓ Following':'+ Follow')+'</button>' : '') +
     '</div>' +
@@ -744,7 +750,7 @@ function buildCard(post) {
         }
       }
       if (!urls.length) return '';
-      if (urls.length === 1) return '<div class="fb-wrap"><img class="fb" src="'+x(urls[0])+'" loading="lazy" onerror="this.parentNode.remove()"/><div class="fb-stats"><span class="fb-stat">❤️ '+fn(post.like_count||0)+'</span><span class="fb-stat">💬 '+fn(post.comment_count||0)+'</span></div></div>';
+      if (urls.length === 1) return '<div class="fb-wrap"><img class="fb" src="'+x(urls[0])+'" loading="lazy" onerror="this.parentNode.remove()"/></div>';
       // Multiple photos — horizontal scroll gallery with a "1/N" counter
       return '<div class="gal"><span class="gal-ct">1/' + urls.length + '</span><div onscroll="_galScroll(this)" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;background:#000">' + urls.map(u => '<img src="' + x(u) + '" loading="lazy" onerror="var g=this.parentNode;this.remove();_galScroll(g)" style="width:100%;aspect-ratio:4/5;object-fit:cover;flex:0 0 100%;scroll-snap-align:start;display:block"/>').join('') + '</div></div>';
     })() +
@@ -752,18 +758,20 @@ function buildCard(post) {
     '<div class="fac">' +
       '<button class="ab '+(liked?'lk':'')+'" id="lb-'+x(post.id)+'" onclick="doLike(\u0027'+x(post.id)+'\u0027)"><span class="ai">'+(liked?'❤️':'🤍')+'</span> <span id="lc-'+x(post.id)+'">'+likeCount+'</span></button>' +
       '<button class="ab" onclick="toggleCmt(\u0027'+x(post.id)+'\u0027)"><span class="ai">💬</span> <span id="cc-'+x(post.id)+'">'+cmtCount+'</span></button>' +
-      '<button class="ab '+(reposted?'rp':'')+'" id="rb-'+x(post.id)+'" onclick="doRepost(\u0027'+x(post.id)+'\u0027)"><span class="ai">🔁</span> <span id="rc-'+x(post.id)+'">'+fn(post.repost_count)+'</span></button>' +
+      '<button class="ab '+(reposted?'rp':'')+'" id="rb-'+x(post.id)+'" onclick="doRepost(\u0027'+x(post.id)+'\u0027)"><span class="ai">🔁</span> <span id="rc-'+x(post.id)+'">'+fn0(post.repost_count)+'</span></button>' +
       '<button class="ab" onclick="doShare(\u0027'+x(post.id)+'\u0027)"><span class="ai">🔗</span></button>' +
       (isOwn
         ? '<button class="ab" onclick="editPost(\u0027'+x(post.id)+'\u0027)" title="Edit post"><span class="ai">✏️</span></button>'
         : '<button class="ab" onclick="openReportPost(\u0027'+x(post.id)+'\u0027)" title="Report post"><span class="ai">🚩</span></button>') +
     '</div>' +
+    '<div class="cmt-prev" id="cpv-'+x(post.id)+'" onclick="openCmtArea(\u0027'+x(post.id)+'\u0027)">'+(post.comment_count > 0 ? '' : '<div class="cpv-none">💬 Be the first to comment</div>')+'</div>' +
     '<div class="cmt-wrap" id="cmt-'+x(post.id)+'">' +
       '<div id="cmtl-'+x(post.id)+'">'+(_cmtCache[post.id]?buildCmts(_cmtCache[post.id],post.id):'<div style="padding:10px 14px;font-size:.74rem;color:var(--mu)">Tap to load comments…</div>')+'</div>' +
-      '<div class="cmt-emoji-pick" id="cep-'+x(post.id)+'">'+CMT_EMOJIS.map(e => '<span onclick="cmtEmojiPick(\u0027'+x(post.id)+'\u0027,\u0027'+e+'\u0027)">'+e+'</span>').join('')+'</div>' +
+      '<div class="cmt-emoji-pick" id="cep-'+x(post.id)+'"'+(_cmtNotice[post.id]?' style="display:none"':'')+'>'+CMT_EMOJIS.map(e => '<span onclick="cmtEmojiPick(\u0027'+x(post.id)+'\u0027,\u0027'+e+'\u0027)">'+e+'</span>').join('')+'</div>' +
       '<div id="cmtoff-'+x(post.id)+'" style="display:'+(_cmtNotice[post.id]?'block':'none')+';padding:10px 14px;text-align:center;font-size:.72rem;color:var(--mu)">'+x(_cmtNotice[post.id]||'')+'</div>' +
-      '<div class="cir"'+(_cmtNotice[post.id]?' style="display:none"':'')+'><button class="cmt-emoji-btn" onclick="cmtEmojiToggle(\u0027'+x(post.id)+'\u0027)" title="Emoji">🙂</button><input class="ci" id="cmti-'+x(post.id)+'" placeholder="Add a comment…" maxlength="500" onkeydown="if(event.key===\u0027Enter\u0027)doComment(\u0027'+x(post.id)+'\u0027)"/><button class="csnd" onclick="doComment(\u0027'+x(post.id)+'\u0027)">➤</button></div>' +
+      '<div class="cir"'+(_cmtNotice[post.id]?' style="display:none"':'')+'><input class="ci" id="cmti-'+x(post.id)+'" placeholder="Add a comment…" maxlength="500" onkeydown="if(event.key===\u0027Enter\u0027)doComment(\u0027'+x(post.id)+'\u0027)"/><button class="csnd" onclick="doComment(\u0027'+x(post.id)+'\u0027)">➤</button></div>' +
     '</div>';
+  if (post.comment_count > 0) _watchCmtPreview(el, post.id);   // nothing to fetch for 0 comments
   return el;
 }
 
@@ -771,7 +779,7 @@ function buildCmts(comments, postId) {
   if (!comments || !comments.length) return '<div style="padding:10px 14px;font-size:.76rem;color:var(--mu)">No comments yet. Be first 💬</div>';
   const renderOne = (c, isReply) => {
     const p = c.profile || {};
-    const name  = p.display_name || p.username || c.display_name || c.username || 'Someone';
+    const name  = pfName(p.display_name || p.username ? p : c);
     const init  = (name[0] || '?').toUpperCase();
     const ts    = c.created_at || c.ts;
     const avEl  = p.avatar_url
@@ -826,7 +834,7 @@ async function doLike(postId) {
   const setUi = (on, count) => {
     post.liked = on; post.like_count = count;
     if (btn) { btn.classList.toggle('lk', on); btn.querySelector('.ai').textContent = on?'❤️':'🤍'; }
-    if (cnt) cnt.textContent = fn(count);
+    if (cnt) cnt.textContent = fn0(count);
   };
   setUi(!liked, Math.max(0, before + (liked ? -1 : 1)));   // optimistic
   post._likeBusy = true;
@@ -855,7 +863,7 @@ async function doRepost(postId) {
   const setUi = (on, count) => {
     post.reposted = on; post.repost_count = count;
     if (btn) btn.classList.toggle('rp', on);
-    if (cnt) cnt.textContent = fn(count);
+    if (cnt) cnt.textContent = fn0(count);
   };
   setUi(!wasRp, Math.max(0, before + (wasRp ? -1 : 1)));   // optimistic
   if (!wasRp) showToast('🔁 Reposted!', 'ok');
@@ -924,21 +932,47 @@ async function doReactComment(cmtId, btn) {
   } catch (e) { showToast('Could not save your reaction — try again'); }
 }
 
-// Comment emoji picker — tapping an emoji inserts it into that post's
-// comment box (landing-page style); the emoji becomes part of the comment.
-const CMT_EMOJIS = ['😂','❤️','🔥','🙌','👀','💯','🎉','👏','😍','💪'];
-function cmtEmojiToggle(postId) {
-  const p = document.getElementById('cep-' + postId);
-  if (p) p.style.display = p.style.display === 'flex' ? 'none' : 'flex';
-}
+// Quick emoji row (always shown above the comment box) — tapping one inserts it
+// at the caret; the emoji becomes part of the comment.
+const CMT_EMOJIS = ['🔥','❤️','🙌','😍','👀'];
 function cmtEmojiPick(postId, emoji) {
   const inp = document.getElementById('cmti-' + postId);
   if (!inp) return;
-  const s = inp.selectionStart != null ? inp.selectionStart : inp.value.length;
-  inp.value = inp.value.slice(0, s) + emoji + inp.value.slice(s);
+  const s = inp.selectionStart ?? inp.value.length, e = inp.selectionEnd ?? s;
+  inp.value = inp.value.slice(0, s) + emoji + inp.value.slice(e);
   inp.focus();
-  const p = document.getElementById('cep-' + postId);
-  if (p) p.style.display = 'none';
+  inp.setSelectionRange(s + emoji.length, s + emoji.length);
+}
+
+// Top-2 comments under the action bar: loaded once, when the card scrolls into view
+let _cpvObs = null;
+function _watchCmtPreview(el, postId) {
+  if (!('IntersectionObserver' in window)) return;
+  if (!_cpvObs) _cpvObs = new IntersectionObserver(entries => entries.forEach(en => {
+    if (!en.isIntersecting) return;
+    _cpvObs.unobserve(en.target);
+    const id = en.target.id.replace(/^post-/, '');
+    if (_cmtCache[id]) _renderCmtPreview(id); else loadComments(id);
+  }), { rootMargin: '200px' });
+  _cpvObs.observe(el);
+}
+function _renderCmtPreview(postId) {
+  const el = document.getElementById('cpv-' + postId);
+  const top = _cmtCache[postId];
+  if (!el || !top) return;
+  const owner = (_posts.find(p => p.id === postId) || {}).user_id;
+  // The post owner's comment is pinned first, then most liked, then newest
+  const best = top.slice().sort((a, b) =>
+    ((b.user_id === owner) - (a.user_id === owner)) || ((b.like_count || 0) - (a.like_count || 0)) ||
+    (new Date(b.created_at) - new Date(a.created_at))).slice(0, 2);
+  if (!best.length) { el.innerHTML = _cmtNotice[postId] ? '' : '<div class="cpv-none">💬 Be the first to comment</div>'; return; }
+  const total = top.reduce((n, c) => n + 1 + (c.replies || []).length, 0);
+  el.innerHTML = best.map(c => '<div class="cpv-row">' + (c.user_id === owner ? '📌 ' : '') + '<b>' + x(pfName(c.profile || {})) + '</b>' + x(c.body || c.content || '') + '</div>').join('') +
+    (total > best.length ? '<div class="cpv-more">View all ' + fn(total) + ' comments</div>' : '');
+}
+function openCmtArea(postId) {
+  const el = document.getElementById('cmt-' + postId);
+  if (el && el.style.display !== 'block') toggleCmt(postId);
 }
 
 // Threaded comments — lazy-load from DB on first open
@@ -950,6 +984,8 @@ async function toggleCmt(postId) {
   if (!el) return;
   const opening = el.style.display !== 'block';
   el.style.display = opening ? 'block' : 'none';
+  const pv = document.getElementById('cpv-'+postId);
+  if (pv) pv.style.display = opening ? 'none' : '';
   if (opening && !_cmtCache[postId]) await loadComments(postId);
 }
 async function loadComments(postId) {
@@ -968,12 +1004,15 @@ async function loadComments(postId) {
     if (offEl) { offEl.textContent = _cmtNotice[postId]; offEl.style.display = _cmtNotice[postId] ? 'block' : 'none'; }
     const cirEl = document.getElementById('cmt-'+postId)?.querySelector('.cir');
     if (cirEl) cirEl.style.display = _cmtNotice[postId] ? 'none' : '';
+    const cepEl = document.getElementById('cep-'+postId);
+    if (cepEl) cepEl.style.display = _cmtNotice[postId] ? 'none' : '';
     const totalCount = (json.flat || []).length;
     const cPost = _posts.find(p => p.id === postId);
     if (cPost) cPost.comment_count = totalCount;
     const cEl = document.getElementById('cc-'+postId);
-    if (cEl) cEl.textContent = fn(totalCount);
+    if (cEl) cEl.textContent = fn0(totalCount);
     if (lEl) lEl.innerHTML = top.length ? buildCmts(top, postId) : '<div style="padding:14px;text-align:center;font-size:.74rem;color:var(--mu)">Be the first to comment</div>';
+    _renderCmtPreview(postId);
   } catch(e) {
     if (lEl) lEl.innerHTML = '<div style="padding:10px 14px;font-size:.74rem;color:var(--mu)">Could not load comments</div>';
   }
@@ -981,7 +1020,7 @@ async function loadComments(postId) {
 
 function startReply(postId, parentId) {
   const pc = (_cmtCache[postId] || []).find(c => c.id === parentId);
-  const name = pc ? (pc.profile?.display_name || pc.profile?.username || 'Someone') : '';
+  const name = pc ? pfName(pc.profile) : '';
   _replyTo[postId] = { parent_id: parentId, name };
   const wrap = document.getElementById('cmt-'+postId);
   if (!wrap) return;
@@ -1070,7 +1109,8 @@ async function deleteComment(postId, cmtId) {
   const post = _posts.find(p => p.id === postId);
   if (post) post.comment_count = Math.max(0, (post.comment_count || 0) - 1);
   const cEl = document.getElementById('cc-'+postId);
-  if (cEl) cEl.textContent = fn(post ? post.comment_count : Math.max(0, (parseInt(cEl.textContent, 10) || 0) - 1));
+  if (cEl) cEl.textContent = fn0(post ? post.comment_count : Math.max(0, (parseInt(cEl.textContent, 10) || 0) - 1));
+  _renderCmtPreview(postId);
   showToast('Comment deleted');
 }
 
@@ -1135,13 +1175,13 @@ async function openFlList(userId, type) {
       return;
     }
     body.innerHTML = list.map(p => {
-      const init  = (p.display_name||p.username||'?')[0].toUpperCase();
+      const init  = pfName(p)[0].toUpperCase();
       const isOrg = ['organizer','business'].includes(p.role);
       const grad  = isOrg ? 'linear-gradient(135deg,#FF5C00,#FF2D78)' : 'linear-gradient(135deg,#B026FF,#CC4400)';
       const vbadge = p.is_verified ? '<span class="puls-badge" title="Verified by Pulsefy" style="width:11px;height:11px;margin-left:3px"></span>' : '';
       const av   = p.avatar_url ? '<img src="' + x(p.avatar_url) + '" style="width:100%;height:100%;object-fit:cover">' : init;
       const onClickStr = 'document.getElementById(\u0027fl-overlay\u0027).style.display=\u0027none\u0027;openProfile(\u0027' + x(p.id) + '\u0027)';
-      return '<div onclick="' + onClickStr + '" style="display:flex;align-items:center;gap:10px;padding:10px 6px;cursor:pointer;border-bottom:1px solid var(--border)"><div style="width:40px;height:40px;border-radius:50%;background:' + grad + ';display:flex;align-items:center;justify-content:center;font-family:\u0027Syne\u0027,sans-serif;font-weight:700;color:#fff;font-size:.9rem;flex-shrink:0;overflow:hidden">' + av + '</div><div style="flex:1;min-width:0"><div style="font-family:\u0027Syne\u0027,sans-serif;font-size:.84rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + x(p.display_name || p.username || 'User') + vbadge + '</div><div style="font-size:.7rem;color:var(--mu)">@' + x(p.username || 'user') + (p.city ? ' · ' + x(p.city) : '') + '</div></div></div>';
+      return '<div onclick="' + onClickStr + '" style="display:flex;align-items:center;gap:10px;padding:10px 6px;cursor:pointer;border-bottom:1px solid var(--border)"><div style="width:40px;height:40px;border-radius:50%;background:' + grad + ';display:flex;align-items:center;justify-content:center;font-family:\u0027Syne\u0027,sans-serif;font-weight:700;color:#fff;font-size:.9rem;flex-shrink:0;overflow:hidden">' + av + '</div><div style="flex:1;min-width:0"><div style="font-family:\u0027Syne\u0027,sans-serif;font-size:.84rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + x(pfName(p)) + vbadge + '</div><div style="font-size:.7rem;color:var(--mu)">' + [p.username && !AUTO_HANDLE.test(p.username) ? '@' + x(p.username) : '', p.city ? x(p.city) : ''].filter(Boolean).join(' · ') + '</div></div></div>';
     }).join('');
   } catch (e) {
     body.innerHTML = '<div style="padding:30px;text-align:center;color:var(--pk);font-size:.8rem">Could not load list.</div>';
@@ -1164,7 +1204,7 @@ async function openProfile(userId) {
     const followers_count = data.followers_count || 0;
     const following_count = data.following_count || 0;
     const recent_posts = data.recent_posts || [];
-    const init  = (profile.display_name || profile.username || '?')[0].toUpperCase();
+    const init  = pfName(profile)[0].toUpperCase();
     const isOrg = ['organizer','business','admin'].includes(profile.role);
     const sb2 = getSB();
     let isFollowing = false;
@@ -1185,8 +1225,8 @@ async function openProfile(userId) {
         '</div>' +
         (_uid && _uid !== userId ? '<button id="po-follow-btn" onclick="doFollowOverlay(\u0027'+x(userId)+'\u0027)" style="background:'+(isFollowing?'transparent':'linear-gradient(135deg,#B026FF,#CC4400)')+';border:'+(isFollowing?'1px solid var(--border2)':'none')+';color:'+(isFollowing?'var(--mu2)':'#fff')+';padding:8px 18px;border-radius:50px;font-family:\u0027Syne\u0027,sans-serif;font-size:.74rem;font-weight:700;cursor:pointer;align-self:flex-end;margin-bottom:4px">'+(isFollowing?'\u2713 Following':'+ Follow')+'</button>' : '') +
       '</div>' +
-      '<div style="font-family:\u0027Bebas Neue\u0027,sans-serif;font-size:1.5rem;line-height:1;margin-bottom:2px">'+x(profile.display_name||profile.username)+'</div>' +
-      '<div style="font-size:.74rem;color:var(--mu);margin-bottom:'+(profile.bio?'8px':'10px')+'">@'+x(profile.username||'user')+(profile.city?' · '+x(profile.city):'')+(isOrg?' · <span style="color:var(--or)">'+profile.role+'</span>':'')+'</div>' +
+      '<div style="font-family:\u0027Bebas Neue\u0027,sans-serif;font-size:1.5rem;line-height:1;margin-bottom:2px">'+x(pfName(profile))+'</div>' +
+      '<div style="font-size:.74rem;color:var(--mu);margin-bottom:'+(profile.bio?'8px':'10px')+'">'+[profile.username && !AUTO_HANDLE.test(profile.username) ? '@'+x(profile.username) : '', profile.city ? x(profile.city) : '', isOrg ? '<span style="color:var(--or)">'+profile.role+'</span>' : ''].filter(Boolean).join(' · ')+'</div>' +
       (profile.bio ? '<div style="font-size:.82rem;color:var(--mu2);line-height:1.55;margin-bottom:10px">'+x(profile.bio)+'</div>' : '') +
       genresHtml +
       '<div style="display:flex;gap:24px;margin-bottom:'+(recent_posts.length?'16px':'0')+'">' +
@@ -1230,7 +1270,7 @@ async function doFollowOverlay(targetId) {
 
 // ── Composer ─────────────────────────────────────────────
 // Fans post only from an event or place on Pulsefy they're at (the server checks it:
-// 300 m, events on today's date). Up to 5 photos from the camera or the phone's gallery.
+// 150 m, events on today's date). Up to 5 photos from the camera or the phone's gallery.
 // Organisers, businesses and admins post from anywhere, as before.
 const MAX_PHOTOS = 5;
 let _cPhotos = [];          // [{ file, src }]  file = new pick; src = preview or an existing photo URL
@@ -1281,7 +1321,7 @@ function closeCompose() {
   const sbtn = document.getElementById('post-submit'); if (sbtn) sbtn.textContent = 'Share 🔥';
 }
 
-// Step 1 for fans: "Are you at an event?" → location → events/places within 300 m
+// Step 1 for fans: "Are you at an event?" → location → events/places within 150 m
 function _renderPlaceStep(html) {
   document.getElementById('ps-list').innerHTML = html || '';
   const b = document.getElementById('ps-check');
@@ -1408,7 +1448,7 @@ function editPost(id) {
   const title = document.querySelector('#compose-modal .ct'); if (title) title.textContent = '✏️ Edit post';
   const sbtn = document.getElementById('post-submit'); if (sbtn) sbtn.textContent = 'Save changes ✓';
 }
-// The server checks a fan is at a listed event or place (300 m).
+// The server checks a fan is at a listed event or place (150 m).
 // Location is read for that check only and never stored.
 function _postLocation() {
   return new Promise((resolve, reject) => {
