@@ -21,7 +21,7 @@ so the 390px screen is the real product; desktop comes second.
 - Same hard rules as the builder: back up big HTML files first and delete the backup before
   committing; even backtick count; `getSB()`; no broad regex edits.
 - Map markers: never `position:relative` or `transform` on a Mapbox marker element
-  (CLAUDE.md section 7).
+  (CLAUDE.md section 7 + `docs/fixes-log.md`).
 - Performance: no new heavy libraries without a reason; lazy-load images and anything big;
   respect `prefers-reduced-motion`.
 - Tap targets at least 44px. No horizontal scroll at 390px.

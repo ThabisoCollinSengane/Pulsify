@@ -22,7 +22,7 @@ You never edit files.
       read what they shouldn't, fake a count?); user content escaped before `innerHTML`;
       service key never in HTML; no secrets in the diff:
       `git diff | grep -iE "key|secret|token|password"` and read every hit.
-   3. **CLAUDE.md hard rules** — section 5, plus the section 7 fixes log for the area touched
+   3. **CLAUDE.md hard rules** — section 5 + section 7 must-know list, plus the `docs/fixes-log.md` entry for the area touched
       (map markers, feed breaks, overlays, generated columns).
    4. **Simplicity** — unneeded code, dead branches, speculative options.
 3. Read surrounding code when the diff alone can't answer a question.
