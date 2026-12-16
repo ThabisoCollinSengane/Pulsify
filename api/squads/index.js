@@ -1,5 +1,15 @@
 const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, rateLimited, captureError } = require('../../lib/shared');
 
+// Squad avatar look: an emoji + colour from these lists (same lists as SQUAD_EMOJIS / SQUAD_COLORS in index.html).
+// Nothing picked = 🔥 orange.
+const SQUAD_EMOJIS = ['🔥', '🎉', '🍖', '🎵', '🏖️', '⚽', '🍻', '💃', '🌆', '🚗'];
+const SQUAD_COLORS = ['#FF6A1A', '#FF2D9A', '#9B4DFF', '#2D8CFF', '#14C8B4', '#9BE22D'];
+function squadLook(emoji, color) {
+  const e = emoji == null || emoji === '' ? '🔥' : emoji;
+  const c = color == null || color === '' ? '#FF6A1A' : color;
+  return SQUAD_EMOJIS.includes(e) && SQUAD_COLORS.includes(c) ? { emoji: e, color: c } : null;
+}
+
 module.exports = async (req, res) => {
   Object.entries(corsHeaders(req)).forEach(([k, v]) => res.setHeader(k, v));
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -16,7 +26,7 @@ module.exports = async (req, res) => {
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
       const { data: memberships } = await sb()
         .from('squad_members')
-        .select('squad_id, role, joined_at, squads(id, name, description, avatar_url, is_public, member_count, total_points, template_type, created_at)')
+        .select('squad_id, role, joined_at, squads(id, name, description, avatar_url, is_public, member_count, total_points, template_type, template_config, created_at)')
         .eq('user_id', auth.user.id);
       return res.status(200).json({ squads: (memberships || []).map(m => ({ ...m.squads, role: m.role, joined_at: m.joined_at })) });
     }
@@ -26,11 +36,13 @@ module.exports = async (req, res) => {
       const token = tokenFrom(req);
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
-      const { name, description, is_public = true, template_type = 'general' } = req.body || {};
+      const { name, description, is_public = true, template_type = 'general', emoji, color } = req.body || {};
       if (!name || !name.trim()) return res.status(400).json({ error: 'name is required' });
+      const look = squadLook(emoji, color);
+      if (!look) return res.status(400).json({ error: 'Pick an emoji and colour from the list' });
       const { data: squad, error } = await sb()
         .from('squads')
-        .insert({ name: name.trim(), description: description?.trim() || null, creator_id: auth.user.id, is_public, template_type })
+        .insert({ name: name.trim(), description: description?.trim() || null, creator_id: auth.user.id, is_public, template_type, template_config: look })
         .select('id, name, description, avatar_url, is_public, member_count, total_points, template_type, template_config, created_at')
         .single();
       if (error) return res.status(400).json({ error: error.message });
@@ -197,6 +209,13 @@ module.exports = async (req, res) => {
       if (!title?.trim() || !plan_date) return res.status(400).json({ error: 'title and plan_date are required' });
       const { data: membership } = await sb().from('squad_members').select('role').eq('squad_id', squadId).eq('user_id', auth.user.id).single();
       if (!membership) return res.status(403).json({ error: 'Not a squad member' });
+      if (event_id) {
+        // A linked event must be live, and is planned once per squad (Pick from Pulsefy / chat cards).
+        const { data: ev } = await sb().from('events').select('id').eq('id', String(event_id)).eq('approved', true).eq('is_active', true).maybeSingle();
+        if (!ev) return res.status(400).json({ error: 'That event is not on Pulsefy any more' });
+        const { data: dup } = await sb().from('squad_plans').select('id, title, plan_date').eq('squad_id', squadId).eq('event_id', ev.id).limit(1);
+        if (dup?.length) return res.status(200).json({ plan: dup[0], existing: true });
+      }
       const { data: plan, error } = await sb().from('squad_plans')
         .insert({ squad_id: squadId, creator_id: auth.user.id, title: title.trim(), notes: notes || null, plan_date, plan_time: plan_time || null, location_name: location_name || null, event_id: event_id || null, outing_type: outing_type || 'general', budget_per_person: budget_per_person ? parseInt(budget_per_person) : null })
         .select('id, title, plan_date').single();
@@ -290,10 +309,16 @@ module.exports = async (req, res) => {
       if (!membership || membership.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
       const { name, description, is_public, template_config, avatar_url } = req.body || {};
       const updates = {};
+      if (template_config && typeof template_config === 'object') {
+        // Merge, so saving the emoji/colour keeps other settings (and the other way round).
+        if ((template_config.emoji !== undefined || template_config.color !== undefined) && !squadLook(template_config.emoji, template_config.color))
+          return res.status(400).json({ error: 'Pick an emoji and colour from the list' });
+        const { data: cur } = await sb().from('squads').select('template_config').eq('id', squadId).single();
+        updates.template_config = { ...(cur?.template_config || {}), ...template_config };
+      }
       if (name) updates.name = name.trim();
       if (description !== undefined) updates.description = description;
       if (is_public !== undefined) updates.is_public = is_public;
-      if (template_config) updates.template_config = template_config;
       if (avatar_url !== undefined) updates.avatar_url = avatar_url;
       const { error } = await sb().from('squads').update(updates).eq('id', squadId);
       if (error) return res.status(400).json({ error: error.message });

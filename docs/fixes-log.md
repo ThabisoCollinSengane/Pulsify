@@ -736,3 +736,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - POPIA: one outreach message asking consent is fine; don't republish their photos/menus on
   Pulsefy without a yes.
 - Google Places jobs in the same workflow are skipped until a `GOOGLE_PLACES_API_KEY` secret exists.
+
+### Squads redesign (16 Dec 2026, PR "Squads: Pick from Pulsefy…")
+- Squad avatar = emoji + colour in `squads.template_config` (`SQUAD_EMOJIS`/`SQUAD_COLORS` in index.html and api/squads; default 🔥 #FF6A1A). PATCH /squads/:id merges template_config.
+- `squad_messages.event_id` (FK events, `db/squad_messages_event_card.sql`) = event card in chat. Pick from Pulsefy uses `eventsForMap` (a `let`, never `window.eventsForMap`).
+- POST /squads/:id/plans with event_id: event must be approved+active; same event twice returns `{existing:true}`.
+- Deals/Plans never blank: real map events only. No made-up prices, ratings or "interested" counts.
