@@ -49,6 +49,41 @@ body{padding-top:58px}
 .rp-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--border)}
 .rp-txt{flex:1;min-width:0;font-size:.78rem;color:var(--tx);overflow-wrap:anywhere}
 .rp-row .btn-sm{min-height:44px;flex-shrink:0}
+/* Inbox: email threads */
+.ib-list{display:flex;flex-direction:column;gap:8px}
+.ib-row{display:flex;gap:10px;align-items:flex-start;width:100%;min-height:64px;text-align:left;background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:10px 12px;color:var(--tx);font-family:'DM Sans',sans-serif;cursor:pointer;min-width:0}
+.ib-row:hover{border-color:var(--border2)}
+.ib-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;margin-top:6px;background:transparent}
+.ib-row.unread .ib-dot{background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.ib-main{flex:1;min-width:0}
+.ib-top{display:flex;gap:8px;align-items:baseline}
+.ib-who{flex:1;min-width:0;font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib-row.unread .ib-who{font-weight:800;color:#fff}
+.ib-time{flex-shrink:0;font-size:.68rem;color:var(--mu2)}
+.ib-subj{font-size:.78rem;color:var(--tx);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib-snip{font-size:.74rem;color:var(--mu2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib-tag{font-family:'Syne',sans-serif;font-size:.58rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--pk);margin-left:6px}
+#th-modal .modal-close,#ne-modal .modal-close{min-width:44px;min-height:44px}
+.th-modal{max-width:640px;height:88vh;overflow:hidden}
+.th-hdr{gap:8px;padding:8px 8px 8px 16px}
+.th-who{flex:1;min-width:0}
+.th-name{font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.th-sub{font-size:.72rem;color:var(--mu2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.th-hdr .btn-sm{min-height:44px;flex-shrink:0}
+.th-msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px;display:flex;flex-direction:column;gap:10px}
+.th-msg{max-width:86%;padding:10px 13px;border-radius:14px;font-size:.86rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.th-out{align-self:flex-end;background:rgba(255,92,0,.1);border:1px solid rgba(255,92,0,.3);border-bottom-right-radius:4px}
+.th-in{align-self:flex-start;background:var(--surf);border:1px solid var(--border);border-bottom-left-radius:4px}
+.th-meta{display:block;font-size:.66rem;color:var(--mu2);margin-top:6px;white-space:normal}
+.th-out .th-meta{text-align:right}
+.th-reply{border-top:1px solid var(--border);padding:10px 12px 12px;flex-shrink:0}
+.th-block{font-size:.78rem;color:var(--pk);line-height:1.45;padding:6px 2px}
+.th-block[hidden]{display:none}
+.th-tpl{margin-bottom:8px}
+.th-inp{margin-bottom:8px;font-size:16px;min-height:72px;max-height:30vh}
+.th-send{width:100%;min-height:44px}
+@media(max-width:600px){#th-modal .modal.th-modal{width:100%;height:100%;max-height:100%;border-radius:0;border:none}#th-modal{padding-bottom:0!important}}
+body.th-open .as-fab{display:none!important}
 /* segmented view switch */
 .seg{display:flex;gap:4px;background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:4px;margin-bottom:14px;max-width:440px}
 .seg-btn{flex:1;min-height:44px;background:none;border:none;border-radius:50px;color:var(--mu2);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;white-space:nowrap}
@@ -349,6 +384,7 @@ body.as-on .main-wrap{padding-bottom:96px}
   <div class="seg" role="tablist">
     <button class="seg-btn active" id="seg-leads" role="tab" onclick="setView('leads')">Leads</button>
     <button class="seg-btn" id="seg-drafts" role="tab" onclick="setView('drafts')">Event drafts <span class="seg-badge" id="drafts-badge" style="display:none"></span></button>
+    <button class="seg-btn" id="seg-inbox" role="tab" onclick="setView('inbox')">Inbox <span class="seg-badge" id="inbox-badge" style="display:none"></span></button>
   </div>
 
   <!-- Leads view -->
@@ -390,6 +426,69 @@ body.as-on .main-wrap{padding-bottom:96px}
     </div>
     <div class="lead-list" id="dr-list"><div class="list-msg">Loading…</div></div>
   </section>
+
+  <!-- Inbox view: email threads (GET /leads/threads) -->
+  <section id="view-inbox" style="display:none">
+    <div class="dr-bar">
+      <div class="seg" id="ib-filter">
+        <button class="seg-btn active" data-st="open" onclick="setInboxFilter('open')">Open</button>
+        <button class="seg-btn" data-st="closed" onclick="setInboxFilter('closed')">Closed</button>
+      </div>
+      <button class="btn-primary" style="min-height:44px" onclick="openNewEmail()">✉️ New email</button>
+    </div>
+    <div class="ib-list" id="ib-list"><div class="list-msg">Loading…</div></div>
+    <button class="btn-sm more-btn" id="ib-more" style="display:none" onclick="loadInbox(true)">Load more</button>
+  </section>
+</div>
+
+<!-- Email thread -->
+<div class="modal-ov" id="th-modal" onclick="if(event.target===this)closeModal('th-modal')">
+  <div class="modal th-modal" role="dialog" aria-modal="true" aria-labelledby="th-name">
+    <div class="modal-hdr th-hdr">
+      <div class="th-who">
+        <div class="th-name" id="th-name"></div>
+        <div class="th-sub" id="th-sub"></div>
+      </div>
+      <button class="btn-sm" id="th-status-btn" onclick="toggleThreadStatus()">Close</button>
+      <button class="modal-close th-x" onclick="closeModal('th-modal')" aria-label="Close thread">✕</button>
+    </div>
+    <div class="th-msgs" id="th-msgs"></div>
+    <div class="th-reply">
+      <div class="th-block" id="th-block" hidden></div>
+      <div id="th-reply-box">
+        <select class="filter-select th-tpl" id="th-tpl" aria-label="Template" onchange="pickReplyTpl(this.value)"></select>
+        <textarea class="txt-area th-inp" id="th-body" placeholder="Write your reply…" rows="3"></textarea>
+        <button class="btn-primary th-send" id="th-send" onclick="sendThreadReply()">Send reply ✉️</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- New email (any address, one person) → a thread -->
+<div class="modal-ov" id="ne-modal" onclick="if(event.target===this)closeModal('ne-modal')">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-hdr">
+      <span class="modal-title">✉️ New email</span>
+      <button class="modal-close" onclick="closeModal('ne-modal')" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <label class="dl-label" for="ne-tpl" style="display:block;margin-bottom:6px">Template</label>
+      <select class="filter-select" id="ne-tpl" style="margin-bottom:12px" onchange="pickNewTpl(this.value)"></select>
+      <label class="dl-label" for="ne-to" style="display:block;margin-bottom:6px">To</label>
+      <input class="inp" id="ne-to" type="email" maxlength="120" autocomplete="off" placeholder="name@example.com"/>
+      <label class="dl-label" for="ne-name" style="display:block;margin-bottom:6px">Name (optional)</label>
+      <input class="inp" id="ne-name" maxlength="120" autocomplete="off" placeholder="Their name or business" oninput="refillNewTpl()"/>
+      <label class="dl-label" for="ne-subject" style="display:block;margin-bottom:6px">Subject</label>
+      <input class="inp" id="ne-subject" maxlength="300" autocomplete="off"/>
+      <label class="dl-label" for="ne-body" style="display:block;margin-bottom:6px">Message</label>
+      <textarea class="inp" id="ne-body" rows="10" style="min-height:200px"></textarea>
+      <div class="merge-hint">One person per email. Their replies show up here in the Inbox.</div>
+    </div>
+    <div class="modal-ftr">
+      <button class="btn-sm" onclick="closeModal('ne-modal')">Cancel</button>
+      <button class="btn-primary" id="ne-send" onclick="sendNewEmail()">Send ✉️</button>
+    </div>
+  </div>
 </div>
 
 <!-- Lead detail modal -->
@@ -703,7 +802,7 @@ async function init() {
   setView(_ui.view);
   checkEmailStatus();
   loadDraftsBadge();
-  checkReplies().then(showReplies);   // quiet: only says something when there are new replies
+  checkReplies().then(j => { showReplies(j); showThreadReplies(j); loadInboxBadge(); });   // quiet: only says something when there are new replies
   await loadTemplates();
 }
 
@@ -798,8 +897,17 @@ async function checkRepliesTool() {
   const sub = document.getElementById('tm-replies-sub');
   sub.textContent = 'Checking…';
   const j = await checkReplies();
-  sub.textContent = repliesText(j);
-  if (j.new > 0) showReplies(j); else toast(repliesText(j), !j.error && j.configured !== false);
+  sub.textContent = j.thread_new > 0 && !(j.new > 0) ? `↩ ${j.thread_new} new in the Inbox` : repliesText(j);
+  if (j.new > 0) showReplies(j); else if (!(j.thread_new > 0)) toast(repliesText(j), !j.error && j.configured !== false);
+  showThreadReplies(j);
+  loadInboxBadge();
+}
+// Replies filed into Inbox threads: a toast when no lead banner said so already, and a fresh list if it's open.
+function showThreadReplies(j) {
+  const n = j && j.thread_new || 0;
+  if (!(n > 0)) return;
+  if (!(j.new > 0)) toast(`↩ ${n} new repl${n === 1 ? 'y' : 'ies'} in the Inbox`);
+  if (_ui.view === 'inbox') loadInbox();
 }
 // Puts the lead in _cache (openLead reads it): GET /leads?search= with the longest plain part of the name
 // (the list search drops quotes, brackets, commas, % and *), then the row with this id.
@@ -1481,7 +1589,7 @@ async function sendClaimLink() {
 }
 
 // ── Outreach Templates ────────────────────────────────────────────────────────
-// One set of 6 templates for WhatsApp, email and the Templates sheet. Venues (lounges, bars, clubs)
+// One set of 8 templates (incl. Drops: creator, business, organiser) for WhatsApp, email and the Templates sheet. Venues (lounges, bars, clubs)
 // get the food spot / venue one.
 // {{name}} = the business or account name, {{city}} = its city; both are filled in per lead.
 // Keep the claims true: listing is free. No Premium offers and no ticket-sale or payment
@@ -1489,6 +1597,8 @@ async function sendClaimLink() {
 const SIGN = '\n\nThabiso\nPulsefy · pulsefy.co.za\nWhatsApp 067 913 2678 · hello@pulsefy.co.za';
 // POPIA s69 / ECTA s45: a first marketing message must say who we are and offer an easy opt-out.
 const OPTOUT = "\n\nNot interested? Reply STOP and I won't message again.";
+// Drops (creator visits): Pulsefy arranges every Drop, so creators and places don't go around us. No fees or prices.
+const DROPS_NOTE = '\n\nAll Drops are managed through Pulsefy. Please do not contact each other directly — Pulsefy will coordinate everything.';
 const OUTREACH = [
   { key: 'listed', label: '📍 Already listed',
     subject: '{{name}} is on Pulsefy: claim it or have it removed',
@@ -1534,13 +1644,35 @@ Saw your post about your upcoming event 🔥 I'm Thabiso from Pulsefy (pulsefy.c
 Can I list it for free so more people see it? Send me the poster, date, venue and ticket link and I'll put it on the feed and the map.
 
 Or add it yourself: https://pulsefy.co.za/create-account?type=organizer` + OPTOUT },
-  { key: 'creator', label: '📸 Creator collab',
-    subject: 'Collab with Pulsefy?',
+  { key: 'creator', label: '📸 Creator: Drops',
+    subject: 'Pulsefy Drops: visits for creators in {{city}}',
     text: `Hi {{name}} 👋
 
-Love your content! I'm Thabiso from Pulsefy (pulsefy.co.za), a new app for finding events and spots in {{city}}.
+Love your content! I'm Thabiso from Pulsefy (pulsefy.co.za), a free app for finding events and places to go in {{city}}.
 
-We're looking for a few local creators to try it out and share the places and events they find. Would you be open to a collab, or could you send me your rates for a paid promo? Happy to chat about what works for you 🙌` + OPTOUT },
+We're starting Pulsefy Drops: local spots and event organisers invite creators for a visit (a meal, entry or an experience), you go, film it and share it your way.
+
+Keen? Reply here and I'll send you the first Drops near you.` + DROPS_NOTE + OPTOUT },
+  { key: 'drops_business', label: '🎬 Business: Drops',
+    subject: 'A local creator could film {{name}} (Pulsefy Drops)',
+    text: `Hi {{name}} 👋
+
+I'm Thabiso from Pulsefy (pulsefy.co.za), a free app that shows people in {{city}} where to eat, drink and go out.
+
+We're starting Pulsefy Drops: we match you with a local creator who visits {{name}}, films their visit and shares it with their followers.
+
+You decide what to offer (a meal, a drink, a tasting, whatever suits you), and nothing is posted without your OK.
+
+Keen? Reply here and I'll set up your first Drop 🙌` + DROPS_NOTE + OPTOUT },
+  { key: 'drops_organiser', label: '🎟 Organiser: Drops',
+    subject: 'A local creator at your next event (Pulsefy Drops)',
+    text: `Hi {{name}} 👋
+
+I'm Thabiso from Pulsefy (pulsefy.co.za). We show people in {{city}} what's on, in one feed and on a live map.
+
+We're starting Pulsefy Drops: we send a local creator to your event to film it and share it with their followers, so more people hear about your next one.
+
+Keen? Reply with your event name, date and venue, and what you can offer the creator (for example, entry).` + DROPS_NOTE + OPTOUT },
   { key: 'followup', label: '🔄 Follow-up',
     subject: 'Following up: {{name}} on Pulsefy',
     text: `Hi {{name}} 👋
@@ -1613,13 +1745,233 @@ function copyTpl(idx) {
 
 // ── Views ─────────────────────────────────────────────────────────────────────
 function setView(v) {
-  _ui.view = v === 'drafts' ? 'drafts' : 'leads'; saveUi();
-  const drafts = _ui.view === 'drafts';
-  document.getElementById('seg-leads').classList.toggle('active', !drafts);
+  _ui.view = v === 'drafts' || v === 'inbox' ? v : 'leads'; saveUi();
+  const drafts = _ui.view === 'drafts', inbox = _ui.view === 'inbox';
+  document.getElementById('seg-leads').classList.toggle('active', !drafts && !inbox);
   document.getElementById('seg-drafts').classList.toggle('active', drafts);
-  document.getElementById('view-leads').style.display = drafts ? 'none' : '';
+  document.getElementById('seg-inbox').classList.toggle('active', inbox);
+  document.getElementById('view-leads').style.display = drafts || inbox ? 'none' : '';
   document.getElementById('view-drafts').style.display = drafts ? '' : 'none';
+  document.getElementById('view-inbox').style.display = inbox ? '' : 'none';
   if (drafts) { clearSelection(); loadDrafts(); }
+  if (inbox) { clearSelection(); loadInbox(); }
+}
+
+// ── Inbox: email threads (GET/POST/PATCH /leads/threads, db/email_threads.sql) ──
+// Thread text (names, subjects, messages) is only ever set with textContent.
+let _ibFilter = 'open', _ibPage = 1, _ibSeq = 0, _thread = null, _thSending = false;
+let _neRaw = null, _neFilled = null, _neTplKey = '';
+function setInboxBadge(n) {
+  const b = document.getElementById('inbox-badge');
+  b.textContent = n > 99 ? '99+' : String(n || 0);
+  b.style.display = n > 0 ? '' : 'none';
+}
+async function loadInboxBadge() {
+  try {
+    const r = await fetch(`${API}/leads/threads?status=open`, { headers: authHeaders() });
+    if (r.ok) setInboxBadge((await safeJson(r)).unread_count || 0);
+  } catch (e) {}
+}
+function setInboxFilter(s) { _ibFilter = s === 'closed' ? 'closed' : 'open'; loadInbox(); }
+function ibTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), now = new Date();
+  const opts = { timeZone: SA_TZ };
+  return d.toLocaleDateString('en-ZA', opts) === now.toLocaleDateString('en-ZA', opts)
+    ? d.toLocaleTimeString('en-ZA', { ...opts, hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString('en-GB', { ...opts, day: 'numeric', month: 'short' });
+}
+function ibEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+async function loadInbox(more) {
+  const list = document.getElementById('ib-list'), moreBtn = document.getElementById('ib-more');
+  document.querySelectorAll('#ib-filter .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.st === _ibFilter));
+  _ibPage = more ? _ibPage + 1 : 1;
+  const seq = ++_ibSeq;
+  if (!more) { list.textContent = ''; list.appendChild(ibEl('div', 'list-msg', 'Loading…')); }
+  moreBtn.style.display = 'none';
+  let r = null, j = {};
+  try { r = await fetch(`${API}/leads/threads?status=${_ibFilter}&page=${_ibPage}`, { headers: authHeaders() }); j = await safeJson(r); } catch (e) {}
+  if (seq !== _ibSeq) return;
+  if (!r || !r.ok) {
+    if (more) { _ibPage--; moreBtn.style.display = ''; toast(j.error || "Couldn't load more", false); return; }
+    list.textContent = '';
+    const m = ibEl('div', 'list-msg'); m.appendChild(ibEl('b', '', "Couldn't load the inbox"));
+    const retry = ibEl('button', 'btn-sm', 'Tap to retry'); retry.type = 'button'; retry.onclick = () => loadInbox();
+    m.appendChild(retry); list.appendChild(m);
+    return;
+  }
+  setInboxBadge(j.unread_count || 0);
+  if (!more) list.textContent = '';
+  const threads = j.threads || [];
+  if (!more && !threads.length) {
+    const m = ibEl('div', 'list-msg');
+    m.appendChild(ibEl('b', '', _ibFilter === 'open' ? 'No open conversations' : 'No closed conversations'));
+    m.appendChild(document.createTextNode(_ibFilter === 'open' ? 'Tap “✉️ New email” to email anyone. Their replies land here.' : ''));
+    list.appendChild(m);
+  }
+  threads.forEach(t => list.appendChild(ibRow(t)));
+  moreBtn.style.display = j.has_next ? '' : 'none';
+}
+function ibRow(t) {
+  const row = ibEl('button', 'ib-row' + (t.unread ? ' unread' : '')); row.type = 'button';
+  row.setAttribute('aria-label', `${t.unread ? 'Unread: ' : ''}${t.contact_name || t.contact_email}, ${t.subject}`);
+  row.appendChild(ibEl('span', 'ib-dot'));
+  const main = ibEl('div', 'ib-main'), top = ibEl('div', 'ib-top');
+  const who = ibEl('span', 'ib-who', t.contact_name || t.contact_email);
+  if (t.opted_out) who.appendChild(ibEl('span', 'ib-tag', 'said stop'));
+  top.append(who, ibEl('span', 'ib-time', ibTime(t.last_message_at)));
+  main.append(top, ibEl('div', 'ib-subj', t.subject || '(no subject)'),
+    ibEl('div', 'ib-snip', (t.last_direction === 'out' ? 'You: ' : '') + (t.snippet || '')));
+  row.appendChild(main);
+  row.onclick = () => { row.classList.remove('unread'); openThread(t.id); };
+  return row;
+}
+// Templates for the pickers: the outreach list, then templates you saved. → [{ key, label, subject, body }]
+function allTemplates() {
+  return OUTREACH.map(t => ({ key: t.key, label: t.label, subject: t.subject, body: t.text + SIGN }))
+    .concat((_templates || []).filter(t => String(t.key).startsWith('custom_'))
+      .map(t => ({ key: 'saved:' + t.key, label: '💾 ' + (t.name || 'Saved template'), subject: t.subject || '', body: t.body || '' })));
+}
+function fillTplSelect(sel, first) {
+  sel.textContent = '';
+  const o0 = ibEl('option', '', first); o0.value = ''; sel.appendChild(o0);
+  allTemplates().forEach(t => { const o = ibEl('option', '', t.label); o.value = t.key; sel.appendChild(o); });
+}
+// Name + city for {{name}} / {{city}}: a known lead with this address gives its city.
+function tplPerson(email, name) {
+  const e = String(email || '').trim().toLowerCase();
+  const lead = e ? Object.values(_cache).find(l => l && l.email && String(l.email).toLowerCase() === e) : null;
+  return { name: name || (lead && lead.name) || 'there', city: (lead && lead.city) || '' };
+}
+
+async function openThread(id) {
+  _thread = { id };
+  const msgs = document.getElementById('th-msgs');
+  document.getElementById('th-name').textContent = 'Loading…';
+  document.getElementById('th-sub').textContent = '';
+  msgs.textContent = '';
+  document.getElementById('th-body').value = '';
+  fillTplSelect(document.getElementById('th-tpl'), 'Insert a template…');
+  document.getElementById('th-modal').classList.add('open');
+  document.body.classList.add('th-open');
+  let r = null, j = {};
+  try { r = await fetch(`${API}/leads/threads/${encodeURIComponent(id)}`, { headers: authHeaders() }); j = await safeJson(r); } catch (e) {}
+  if (!_thread || _thread.id !== id) return;
+  if (!r || !r.ok) { document.getElementById('th-name').textContent = j.error || "Couldn't load this conversation"; return; }
+  _thread = { ...j.thread, can_send: j.can_send, reason: j.reason };
+  renderThread(j.messages || []);
+  loadInboxBadge();
+}
+function renderThread(messages) {
+  const t = _thread;
+  document.getElementById('th-name').textContent = t.contact_name || t.contact_email;
+  document.getElementById('th-sub').textContent = (t.contact_name ? t.contact_email + ' · ' : '') + t.subject;
+  document.getElementById('th-status-btn').textContent = t.status === 'closed' ? 'Reopen' : 'Close';
+  const box = document.getElementById('th-msgs');
+  box.textContent = '';
+  if (!messages.length) box.appendChild(ibEl('div', 'as-muted', 'No messages left in this conversation.'));
+  messages.forEach(m => box.appendChild(thBubble(m)));
+  const block = document.getElementById('th-block');
+  block.hidden = t.can_send !== false;
+  block.textContent = t.can_send === false ? (t.reason || "This person can't be emailed.") : '';
+  document.getElementById('th-reply-box').style.display = t.can_send === false ? 'none' : '';
+  box.scrollTop = box.scrollHeight;
+}
+function thBubble(m) {
+  const b = ibEl('div', 'th-msg ' + (m.direction === 'out' ? 'th-out' : 'th-in'), m.body || '');
+  const meta = (m.direction === 'out' ? 'Sent ' : 'Received ') + fmtDate(m.created_at) + (m.delivery === 'failed' ? ' · not delivered' : '');
+  b.appendChild(ibEl('span', 'th-meta', meta));
+  return b;
+}
+function pickReplyTpl(key) {
+  const t = allTemplates().find(x => x.key === key);
+  document.getElementById('th-tpl').value = '';
+  if (!t || !_thread) return;
+  const ta = document.getElementById('th-body');
+  const text = fillTpl(t.body, tplPerson(_thread.contact_email, _thread.contact_name));
+  if (ta.value.trim() && !confirm('Replace what you typed with this template?')) return;
+  ta.value = text; ta.focus();
+}
+async function sendThreadReply() {
+  if (!_thread || !_thread.contact_email || _thSending) return;
+  const ta = document.getElementById('th-body'), btn = document.getElementById('th-send');
+  const body = ta.value.trim();
+  if (!body) { toast('Write a reply first', false); return; }
+  const id = _thread.id;
+  _thSending = true; btn.disabled = true; btn.textContent = 'Sending…';
+  let r = null, j = {};
+  try { r = await fetch(`${API}/leads/threads/${encodeURIComponent(id)}/reply`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ body }) }); j = await safeJson(r); } catch (e) {}
+  _thSending = false; btn.disabled = false; btn.textContent = 'Send reply ✉️';
+  if (!r || !r.ok) { toast(j.error || "Not sent. Check your connection and try again.", false); return; }
+  toast(j.warning ? '⚠️ ' + j.warning : 'Reply sent ✓', !j.warning);
+  if (_thread && _thread.id === id) {
+    ta.value = '';
+    const box = document.getElementById('th-msgs');
+    if (box.querySelector('.as-muted')) box.textContent = '';
+    if (j.message) box.appendChild(thBubble(j.message));
+    box.scrollTop = box.scrollHeight;
+  }
+  if (_ui.view === 'inbox') loadInbox();
+}
+async function toggleThreadStatus() {
+  if (!_thread || !_thread.contact_email) return;
+  const to = _thread.status === 'closed' ? 'open' : 'closed', id = _thread.id;
+  const btn = document.getElementById('th-status-btn'); btn.disabled = true;
+  let r = null, j = {};
+  try { r = await fetch(`${API}/leads/threads/${encodeURIComponent(id)}`, { method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ status: to }) }); j = await safeJson(r); } catch (e) {}
+  btn.disabled = false;
+  if (!r || !r.ok) { toast(j.error || "Couldn't update. Try again.", false); return; }
+  if (_thread && _thread.id === id) { _thread.status = to; btn.textContent = to === 'closed' ? 'Reopen' : 'Close'; }
+  toast(to === 'closed' ? 'Conversation closed' : 'Conversation reopened');
+  if (to === 'closed') closeModal('th-modal');
+  if (_ui.view === 'inbox') loadInbox();
+}
+
+function openNewEmail() {
+  fillTplSelect(document.getElementById('ne-tpl'), 'No template (write your own)');
+  ['ne-to', 'ne-name', 'ne-subject', 'ne-body'].forEach(i => { document.getElementById(i).value = ''; });
+  _neRaw = null; _neFilled = null; _neTplKey = '';
+  document.getElementById('ne-modal').classList.add('open');
+  setTimeout(() => document.getElementById('ne-to').focus(), 50);
+}
+function pickNewTpl(key) {
+  const t = allTemplates().find(x => x.key === key);
+  _neTplKey = t ? t.key : '';
+  _neRaw = t ? { subject: t.subject, body: t.body } : null;
+  if (!t) return;
+  const s = document.getElementById('ne-subject'), b = document.getElementById('ne-body');
+  if ((s.value.trim() || b.value.trim()) && !(_neFilled && s.value === _neFilled.subject && b.value === _neFilled.body)
+      && !confirm('Replace the subject and message with this template?')) { document.getElementById('ne-tpl').value = ''; _neTplKey = ''; _neRaw = null; return; }
+  refillNewTpl(true);
+}
+// Typing a name fills {{name}} again, unless the message was edited since the template went in.
+function refillNewTpl(force) {
+  if (!_neRaw) return;
+  const s = document.getElementById('ne-subject'), b = document.getElementById('ne-body');
+  if (!force && !(_neFilled && s.value === _neFilled.subject && b.value === _neFilled.body)) return;
+  const p = tplPerson(document.getElementById('ne-to').value, document.getElementById('ne-name').value.trim());
+  s.value = fillTpl(_neRaw.subject, p); b.value = fillTpl(_neRaw.body, p);
+  _neFilled = { subject: s.value, body: b.value };
+}
+async function sendNewEmail() {
+  const to = document.getElementById('ne-to').value.trim();
+  const name = document.getElementById('ne-name').value.trim();
+  const subject = document.getElementById('ne-subject').value.trim();
+  const body = document.getElementById('ne-body').value.trim();
+  if (!to) { toast('Type their email address', false); return; }
+  if (!subject || !body) { toast('Subject and message required', false); return; }
+  const btn = document.getElementById('ne-send');
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = 'Sending…';
+  let r = null, j = {};
+  try { r = await fetch(`${API}/leads/threads`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ to, name, subject, body, template_key: _neTplKey || undefined }) }); j = await safeJson(r); } catch (e) {}
+  btn.disabled = false; btn.textContent = 'Send ✉️';
+  if (!r || !r.ok) { toast(j.error || 'Not sent. Check your connection and try again.', false); return; }
+  toast(j.warning ? '⚠️ ' + j.warning : 'Email sent ✓', !j.warning);
+  closeModal('ne-modal');
+  _ibFilter = 'open';
+  setView('inbox');
+  if (j.thread && j.thread.id) openThread(j.thread.id);
 }
 
 // ── Event drafts (lead_events) ────────────────────────────────────────────────
@@ -1875,6 +2227,7 @@ async function submitDraft() {
 function closeModal(id) {
   document.getElementById(id).classList.remove('open');
   if (id === 'lead-modal') _activeLead = null;
+  if (id === 'th-modal') { _thread = null; document.body.classList.remove('th-open'); }
 }
 let _toastTimer = null;
 function toast(msg, ok=true, undo=null) {

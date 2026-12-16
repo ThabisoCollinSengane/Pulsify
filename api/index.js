@@ -633,6 +633,8 @@ module.exports = async (req, res) => {
         return res.status(400).send(page('Invalid link', 'This unsubscribe link is invalid or has expired. You can manage email preferences in the app under Profile → Settings.'));
       }
       await sb().from('profiles').update({ marketing_opt_in: false }).ilike('email', email);
+      // Any address (not only leads/accounts): /leads Inbox never emails it again (db/email_threads.sql).
+      await sb().from('email_suppressions').upsert({ email_lower: email, reason: 'unsubscribe' }, { onConflict: 'email_lower', ignoreDuplicates: true }).then(null, () => {});
       // Outreach to leads (/leads emails) stops too: logged per lead, and bulk-email skips them. Escape ilike wildcards.
       const { data: optLeads } = await sb().from('scraped_leads').select('id').ilike('email', email.replace(/[\\%_]/g, '\\$&'));
       if (optLeads && optLeads.length) {
