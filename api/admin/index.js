@@ -7,7 +7,7 @@ const cleanImg = u => {
   return /^https?:\/\/[^"'<>\s]+$/.test(u) ? u : null;
 };
 const { upsertContact, pushLead, hubspotStatus } = require('../../lib/hubspot');
-const { sendLeadEmail, sendMarketingEmail, sendEventApprovedEmail, sendEventRejectedEmail, sendClaimLinkEmail, EMAIL_CONFIGURED } = require('../../lib/email');
+const { sendLeadEmail, sendThreadEmail, sendMarketingEmail, sendEventApprovedEmail, sendEventRejectedEmail, sendClaimLinkEmail, EMAIL_CONFIGURED } = require('../../lib/email');
 const { queueEmail } = require('../../lib/email-queue');
 const { fetchLeadReplies, safeReason, INBOX_CONFIGURED } = require('../../lib/inbox');
 const PUBLIC_URL = process.env.PUBLIC_URL || 'https://pulsefy.co.za';
@@ -83,6 +83,33 @@ async function removeInboxPosts(posts) {
   if (error) console.error('[organiser-inbox] row delete failed');
 }
 
+/* ─── Email threads (db/email_threads.sql, /leads → Inbox) ─── */
+// Same address check as PATCH /leads email (keep the two in step).
+const THREAD_EMAIL_RE = /^[^\s@,;<>"']+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+const threadAddr = v => { const s = typeof v === 'string' ? v.trim().toLowerCase() : ''; return s.length <= 120 && THREAD_EMAIL_RE.test(s) ? s : null; };
+const threadLine = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '';
+const threadText = v => typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim() : '';
+const threadSnippet = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+// "Re: Fwd: Hello" → "hello", to match a reply to the thread it answers.
+const baseSubject = s => String(s || '').replace(/^\s*((re|fwd?|aw|sv)\s*(\[\d+\])?\s*:\s*)+/i, '').trim().toLowerCase();
+const THREAD_COLS = 'id,contact_email,contact_name,subject,lead_id,status,unread,opted_out,last_message_at,last_direction,snippet,created_at';
+const isStopReply = t => /^\s*(stop|unsubscribe)(\s+(me|please|now))?\s*[.!]*\s*$/i.test(String(t || '').trim().split('\n')[0]);
+// Can we email this address? → { leads } (leads with this email) or { reason } (409) or { error }.
+async function threadSendCheck(addr) {
+  const { data: sup, error: sErr } = await sb().from('email_suppressions').select('reason').eq('email_lower', addr).maybeSingle();
+  if (sErr) return { error: "Couldn't check opt-outs. Nothing was sent." };
+  if (sup) return { reason: sup.reason === 'unsubscribe' ? "They unsubscribed from Pulsefy emails, so we can't email them." : "They replied STOP, so we can't email them again." };
+  const { data: leads, error: lErr } = await sb().from('scraped_leads').select('id,name,status').ilike('email', addr.replace(/[\\%_]/g, '\\$&'));
+  if (lErr) return { error: "Couldn't check the leads. Nothing was sent." };
+  if ((leads || []).some(l => l.status === 'ignored')) return { reason: "This lead is marked Not a fit, so they aren't emailed." };
+  if (leads && leads.length) {
+    const { data: un, error: uErr } = await sb().from('lead_activities').select('lead_id').eq('type', 'unsubscribed').in('lead_id', leads.map(l => l.id)).limit(1);
+    if (uErr) return { error: "Couldn't check opt-outs. Nothing was sent." };
+    if (un && un.length) return { reason: "They unsubscribed from Pulsefy emails, so we can't email them." };
+  }
+  return { leads: leads || [] };
+}
+
 /* ─── Lead email replies (POST /leads/check-replies, lib/inbox.js) ─── */
 let _lastReplyCheck = null;   // { at, result }: one mailbox read per 2 minutes per instance
 async function checkLeadReplies() {
@@ -101,15 +128,28 @@ async function checkLeadReplies() {
     }
     if (!data || data.length < 1000) break;
   }
-  if (!byAddr.size) return { configured: true, new: 0, replies: [] };
+  // Every email thread (open or closed): address → threads, newest first.
+  const threadsByAddr = new Map(), threadById = new Map();
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await sb().from('email_threads').select('id,contact_email,contact_name,subject,last_message_at,lead_id')
+      .order('last_message_at', { ascending: false }).order('id').range(from, from + 999);
+    if (error) return { configured: true, error: "Couldn't load the email threads. Try again." };
+    for (const t of data || []) {
+      threadById.set(t.id, t);
+      if (!threadsByAddr.has(t.contact_email)) threadsByAddr.set(t.contact_email, []);
+      threadsByAddr.get(t.contact_email).push(t);
+    }
+    if (!data || data.length < 1000) break;
+  }
+  if (!byAddr.size && !threadsByAddr.size) return { configured: true, new: 0, replies: [], thread_new: 0 };
 
   let msgs;
-  try { msgs = await fetchLeadReplies({ addresses: new Set(byAddr.keys()), since, timeoutMs: 20000 }); }
+  try { msgs = await fetchLeadReplies({ addresses: new Set([...byAddr.keys(), ...threadsByAddr.keys()]), since, timeoutMs: 20000 }); }
   catch (e) {
     console.warn('[inbox] read failed:', e.code || (e.timedOut ? 'timeout' : 'error'));
     return { configured: true, error: `Couldn't read the mailbox: ${safeReason(e)}.` };
   }
-  if (!msgs.length) return { configured: true, new: 0, replies: [] };
+  if (!msgs.length) return { configured: true, new: 0, replies: [], thread_new: 0 };
 
   // Already stored replies: every one is inserted after its email arrived, so after `since`.
   const { data: known, error: kErr } = await sb().from('lead_activities').select('lead_id,msg:data->>message_id')
@@ -117,10 +157,35 @@ async function checkLeadReplies() {
   if (kErr) return { configured: true, error: "Couldn't check which replies are already saved. Try again." };
   const seen = new Set((known || []).map(k => k.lead_id + '|' + k.msg));
 
+  // Thread messages: which are stored already, and which stored Message-IDs they answer.
+  const threadMsgs = msgs.filter(m => threadsByAddr.has(m.from));
+  const threadRows = [];
+  if (threadMsgs.length) {
+    const ids = threadMsgs.map(m => m.message_id);
+    const refIds = [...new Set(threadMsgs.flatMap(m => [m.in_reply_to, ...(m.references || [])]).filter(Boolean))];
+    const [{ data: have, error: hErr }, { data: refRows, error: rErr }] = await Promise.all([
+      sb().from('email_messages').select('message_id').in('message_id', ids),
+      refIds.length ? sb().from('email_messages').select('message_id,thread_id').in('message_id', refIds.slice(0, 500)) : Promise.resolve({ data: [] }),
+    ]);
+    if (hErr || rErr) return { configured: true, error: "Couldn't check which replies are already saved. Try again." };
+    const stored = new Set((have || []).map(r => r.message_id));
+    const refThread = new Map((refRows || []).map(r => [r.message_id, r.thread_id]));
+    for (const m of threadMsgs) {
+      if (stored.has(m.message_id)) continue;
+      const own = threadsByAddr.get(m.from);
+      // 1. In-Reply-To / References → one of our stored messages; 2. same subject without Re:; 3. their latest thread.
+      let tid = [m.in_reply_to, ...[...(m.references || [])].reverse()].map(r => r && refThread.get(r)).find(Boolean);
+      if (!tid) { const b = baseSubject(m.subject); tid = (own.find(t => baseSubject(t.subject) === b) || own[0]).id; }
+      threadRows.push({ thread_id: tid, direction: 'in', message_id: m.message_id, in_reply_to: m.in_reply_to || null,
+        refs: m.references || [], subject: m.subject, body: (m.text || '(no text)').slice(0, 10000), delivery: 'received',
+        created_at: m.date || new Date().toISOString(), _stop: isStopReply(m.text), _from: m.from });
+    }
+  }
+
   const rows = [], replies = [], stopIds = [];
   for (const m of msgs) {
     // Our templates say "Reply STOP": a reply that starts with STOP/unsubscribe opts the lead out.
-    const stop = /^\s*(stop|unsubscribe)\b/i.test(m.text || '');
+    const stop = isStopReply(m.text);
     for (const l of byAddr.get(m.from) || []) {
       if (seen.has(l.id + '|' + m.message_id)) continue;
       rows.push({ lead_id: l.id, type: 'email_reply', summary: `Reply: ${m.subject}`.slice(0, 140),
@@ -128,6 +193,13 @@ async function checkLeadReplies() {
       replies.push({ lead_id: l.id, name: l.name || null, subject: m.subject, date: m.date, stop });
       if (stop) stopIds.push(l.id);
     }
+  }
+  // STOP from any new reply (lead or thread): the address is never emailed again (email_suppressions).
+  const stopAddrs = [...new Set([...threadRows.filter(r => r._stop).map(r => r._from),
+    ...msgs.filter(m => isStopReply(m.text) && (byAddr.get(m.from) || []).some(l => !seen.has(l.id + '|' + m.message_id))).map(m => m.from)])];
+  if (stopAddrs.length) {
+    const { error } = await sb().from('email_suppressions').upsert(stopAddrs.map(e => ({ email_lower: e, reason: 'stop' })), { onConflict: 'email_lower', ignoreDuplicates: true });
+    if (error) return { configured: true, error: "Couldn't save the replies. Try again." };
   }
   // Opt-outs first: if this fails, the replies aren't saved either, so the next check retries both.
   if (stopIds.length) {
@@ -141,7 +213,34 @@ async function checkLeadReplies() {
     const { error } = await sb().from('lead_activities').insert(rows);
     if (error) return { configured: true, error: "Couldn't save the replies. Try again." };
   }
-  return { configured: true, new: rows.length, replies };
+  // Replies into their threads (ON CONFLICT message_id DO NOTHING: another check may have saved one meanwhile).
+  let threadNew = 0;
+  const threadReplies = [];
+  if (threadRows.length) {
+    const { data: saved, error } = await sb().from('email_messages')
+      .upsert(threadRows.map(({ _stop, _from, ...r }) => r), { onConflict: 'message_id', ignoreDuplicates: true })
+      .select('thread_id,message_id,body,created_at');
+    if (error) return { configured: true, error: "Couldn't save the replies. Try again." };
+    threadNew = (saved || []).length;
+    const stopById = new Map(threadRows.map(r => [r.message_id, r._stop]));
+    const byThread = new Map();
+    for (const s of saved || []) {
+      const cur = byThread.get(s.thread_id);
+      if (!cur || s.created_at > cur.created_at) byThread.set(s.thread_id, { ...s, stop: (cur && cur.stop) || stopById.get(s.message_id) });
+      else if (stopById.get(s.message_id)) cur.stop = true;
+    }
+    for (const [tid, s] of byThread) {
+      const t = threadById.get(tid);
+      // A reply reopens a closed thread and marks it unread; STOP marks it opted out (kept open).
+      const upd = { unread: true, status: 'open' };
+      if (!t || new Date(s.created_at) >= new Date(t.last_message_at)) Object.assign(upd, { last_message_at: s.created_at, last_direction: 'in', snippet: threadSnippet(s.body) });
+      if (s.stop) upd.opted_out = true;
+      const { error: uErr } = await sb().from('email_threads').update(upd).eq('id', tid);
+      if (uErr) console.error('[inbox] thread update failed');
+      threadReplies.push({ thread_id: tid, name: (t && t.contact_name) || null, subject: t ? t.subject : null, stop: !!s.stop });
+    }
+  }
+  return { configured: true, new: rows.length, replies, thread_new: threadNew, thread_replies: threadReplies };
 }
 
 /* ─── Admin assistant (POST /admin/assistant, /admin/assistant/run) ─── */
@@ -1594,6 +1693,11 @@ module.exports = async (req, res) => {
       const { data: unsub, error: unsubErr } = await sb().from('lead_activities').select('lead_id').eq('type', 'unsubscribed').in('lead_id', lead_ids);
       if (unsubErr) return res.status(500).json({ error: 'Could not check unsubscribes. Nothing was sent.' });
       const optedOut = new Set((unsub || []).map(a => String(a.lead_id)));
+      const addrs = (leads || []).map(l => String(l.email || '').trim().toLowerCase()).filter(Boolean);
+      const { data: sup, error: supErr } = addrs.length ? await sb().from('email_suppressions').select('email_lower').in('email_lower', addrs) : { data: [] };
+      if (supErr) return res.status(500).json({ error: 'Could not check unsubscribes. Nothing was sent.' });
+      const supSet = new Set((sup || []).map(r => r.email_lower));
+      for (const l of (leads || [])) if (supSet.has(String(l.email || '').trim().toLowerCase())) optedOut.add(String(l.id));
       let sent = 0, skipped = 0;
       const acts = [];
       const sentIds = [];
@@ -1628,6 +1732,123 @@ module.exports = async (req, res) => {
       catch (e) { _lastReplyCheck = null; console.error('[inbox] check failed'); return res.status(500).json({ error: "Couldn't check replies. Try again." }); }
       if (result.error) _lastReplyCheck.error = result.error;
       return res.status(200).json(result);
+    }
+
+    /* ─── Email threads (/leads → Inbox, db/email_threads.sql) ─── one person per send, threaded replies ─── */
+    const threadMatch = url.match(/^\/leads\/threads\/([^/]+)(\/reply)?$/);
+    if (url === '/leads/threads' || threadMatch) {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const tid = threadMatch ? threadMatch[1] : null;
+      if (tid && !UUID_RE.test(tid)) return res.status(404).json({ error: 'Thread not found' });
+      const isReply = !!(threadMatch && threadMatch[2]);
+
+      // GET /leads/threads?status=open|closed&page= → { threads, has_next, unread_count }
+      if (!tid && req.method === 'GET') {
+        const status = q.status === 'closed' ? 'closed' : 'open';
+        const page = Math.max(1, parseInt(q.page || '1') || 1), limit = 30;
+        const [{ data, error }, { count, error: cErr }] = await Promise.all([
+          sb().from('email_threads').select(THREAD_COLS).eq('status', status)
+            .order('last_message_at', { ascending: false }).order('id').range((page - 1) * limit, page * limit),
+          sb().from('email_threads').select('id', { count: 'exact', head: true }).eq('unread', true),
+        ]);
+        if (error || cErr) return res.status(500).json({ error: "Couldn't load the inbox. Try again." });
+        return res.status(200).json({ threads: (data || []).slice(0, limit), has_next: (data || []).length > limit, unread_count: count || 0 });
+      }
+
+      // POST /leads/threads { to, name?, subject, body, template_key? } → a new thread (one recipient)
+      // POST /leads/threads/:id/reply { body } → an answer in the thread
+      if (req.method === 'POST' && (!tid || isReply)) {
+        if (rateLimited(req, res, { limit: 30, windowMs: 60000, key: 'email-thread-send' })) return;
+        const b = req.body || {};
+        const body = threadText(b.body);
+        if (!body || body.length > 10000) return res.status(400).json({ error: 'Write a message (up to 10,000 characters).' });
+        let thread = null, to, subject, inReplyTo, references = [];
+        if (tid) {
+          const { data: t, error } = await sb().from('email_threads').select(THREAD_COLS).eq('id', tid).maybeSingle();
+          if (error) return res.status(500).json({ error: "Couldn't load the thread. Try again." });
+          if (!t) return res.status(404).json({ error: 'Thread not found' });
+          thread = t; to = t.contact_email;
+          subject = /^\s*re\s*:/i.test(t.subject) ? t.subject : ('Re: ' + t.subject).slice(0, 300);
+          // Answer the latest message; References = the thread's Message-IDs (last 20).
+          const { data: prev, error: pErr } = await sb().from('email_messages').select('message_id').eq('thread_id', tid)
+            .not('message_id', 'is', null).order('created_at', { ascending: true }).limit(200);
+          if (pErr) return res.status(500).json({ error: "Couldn't load the thread. Try again." });
+          references = (prev || []).map(m => m.message_id).slice(-20);
+          inReplyTo = references[references.length - 1];
+        } else {
+          to = threadAddr(b.to);
+          if (!to) return res.status(400).json({ error: "That email address doesn't look right." });
+          subject = threadLine(b.subject, 300);
+          if (!subject) return res.status(400).json({ error: 'Add a subject.' });
+        }
+        if (!EMAIL_CONFIGURED) return res.status(503).json({ error: "Email isn't set up: add RESEND_API_KEY (or SMTP_HOST / SMTP_PASS) in Vercel. Nothing was sent." });
+        const chk = await threadSendCheck(to);
+        if (chk.error) return res.status(500).json({ error: chk.error });
+        if (chk.reason) return res.status(409).json({ error: chk.reason });
+
+        const sent = await sendThreadEmail(to, subject, body, { inReplyTo, references });
+        if (!sent.ok) return res.status(502).json({ error: 'Not sent: the email provider refused it. Try again.' });
+
+        const now = new Date().toISOString();
+        const lead = chk.leads[0] || null;
+        if (!thread) {
+          const name = threadLine(b.name, 120) || (lead && lead.name ? String(lead.name).slice(0, 120) : null);
+          const { data: t, error } = await sb().from('email_threads').insert({
+            contact_email: to, contact_name: name, subject, lead_id: lead ? lead.id : null, status: 'open', unread: false,
+            last_message_at: now, last_direction: 'out', snippet: threadSnippet(body), created_by: auth.user.id,
+          }).select(THREAD_COLS).single();
+          if (error) { console.error('[threads] insert failed'); return res.status(200).json({ sent: true, warning: "Sent, but couldn't save the thread. Don't send it again." }); }
+          thread = t;
+        }
+        const { data: msg, error: mErr } = await sb().from('email_messages').insert({
+          thread_id: thread.id, direction: 'out', message_id: sent.message_id, in_reply_to: inReplyTo || null, refs: references,
+          subject, body, sent_by: auth.user.id, delivery: 'sent', created_at: now,
+        }).select('id,direction,subject,body,created_at,delivery').single();
+        if (mErr) { console.error('[threads] message insert failed'); return res.status(200).json({ sent: true, warning: "Sent, but couldn't save the message. Don't send it again." }); }
+        if (tid) {
+          const { error: uErr } = await sb().from('email_threads').update({ last_message_at: now, last_direction: 'out', snippet: threadSnippet(body), unread: false }).eq('id', tid);
+          if (uErr) console.error('[threads] thread update failed');
+        }
+        // To a lead's address: also on the lead's record (Activity tab), like bulk email.
+        if (chk.leads.length) {
+          const tk = typeof b.template_key === 'string' && /^[a-z0-9_:]{1,60}$/i.test(b.template_key) ? b.template_key : null;
+          const { error: aErr } = await sb().from('lead_activities').insert(chk.leads.map(l => ({ lead_id: l.id, type: 'email_sent', summary: `Email sent: ${subject}`.slice(0, 140),
+            data: { subject, to, body: body.slice(0, 3000), thread_id: thread.id, ...(tk ? { template_key: tk } : {}) } })));
+          if (aErr) console.error('[threads] lead activity failed');
+        }
+        return res.status(tid ? 200 : 201).json({ thread: { ...thread, last_message_at: now, last_direction: 'out', snippet: threadSnippet(body), unread: false }, message: msg });
+      }
+
+      // GET /leads/threads/:id → { thread, messages, can_send, reason? } (marks it read)
+      if (tid && !isReply && req.method === 'GET') {
+        const [{ data: t, error }, { data: msgs, error: mErr }] = await Promise.all([
+          sb().from('email_threads').select(THREAD_COLS).eq('id', tid).maybeSingle(),
+          sb().from('email_messages').select('id,direction,subject,body,created_at,delivery').eq('thread_id', tid).order('created_at', { ascending: true }).limit(200),
+        ]);
+        if (error || mErr) return res.status(500).json({ error: "Couldn't load the thread. Try again." });
+        if (!t) return res.status(404).json({ error: 'Thread not found' });
+        if (t.unread) {
+          const { error: uErr } = await sb().from('email_threads').update({ unread: false }).eq('id', tid);
+          if (!uErr) t.unread = false;
+        }
+        const chk = await threadSendCheck(t.contact_email);
+        return res.status(200).json({ thread: t, messages: msgs || [], can_send: !chk.reason && !chk.error, ...(chk.reason ? { reason: chk.reason } : {}) });
+      }
+
+      // PATCH /leads/threads/:id { status?: open|closed, unread?: bool }
+      if (tid && !isReply && req.method === 'PATCH') {
+        const b = req.body || {};
+        const upd = {};
+        if (b.status !== undefined) { if (!['open', 'closed'].includes(b.status)) return res.status(400).json({ error: 'Invalid status' }); upd.status = b.status; }
+        if (b.unread !== undefined) { if (typeof b.unread !== 'boolean') return res.status(400).json({ error: 'Invalid unread' }); upd.unread = b.unread; }
+        if (!Object.keys(upd).length) return res.status(400).json({ error: 'Nothing to change' });
+        const { data, error } = await sb().from('email_threads').update(upd).eq('id', tid).select(THREAD_COLS).maybeSingle();
+        if (error) return res.status(500).json({ error: "Couldn't update the thread. Try again." });
+        if (!data) return res.status(404).json({ error: 'Thread not found' });
+        return res.status(200).json({ thread: data });
+      }
+      return res.status(405).json({ error: 'Method not allowed' });
     }
 
     /* ─── GET /leads/followups ─── all pending follow-ups ─────────── */

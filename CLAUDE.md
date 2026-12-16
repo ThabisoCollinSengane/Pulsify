@@ -493,6 +493,15 @@ Timeline and gaps: `docs/speed-of-light.md`; measuring script `scripts/speed-of-
   `IMAP_HOST`, `IMAP_PORT` 993, `IMAP_USER`), falling back to `SMTP_HOST`/`SMTP_USER`/`SMTP_PASS`; without a password it
   answers `configured:false`. /leads checks on load (toast + banner), Tools "↩ Check email replies", assistant "Check
   replies" (page-only). Privacy policy v1.5 says replies are kept with the lead record.
+- **Inbox + Drops templates** (16 Dec 2026, `db/email_threads.sql`): /leads → Inbox: email anyone (one person per send,
+  `POST /leads/threads`) and answer in the same conversation (`/leads/threads/:id/reply`), Orbit/Salesforce-style. Our own
+  Message-ID `<uuid@pulsefy.co.za>` + In-Reply-To/References (`sendThreadEmail`, lib/email.js; other senders unchanged);
+  `check-replies` (lib/inbox.js now returns `in_reply_to`/`references`, still read-only) files replies by Message-ID, then
+  From + Re:-less subject, then the address's latest thread. Send refuses (409) suppressed addresses, unsubscribed leads and
+  `ignored` leads. STOP replies and `/unsubscribe` write `email_suppressions` (any address, not only leads). A send to a lead's
+  address links the thread and logs `email_sent`. Lead bulk email stays unthreaded. Tables are service role only; messages
+  12 months (`lib/retention.js`); privacy v1.6. Templates: creator = Drops (no paid promo), + `drops_business`,
+  `drops_organiser`, each with the verbatim "All Drops are managed through Pulsefy…" line + STOP opt-out.
 
 ### Event pin must match the town (5 Dec 2026) — `checkPinVsTown`, `db/guard_event_location.sql`
 The owner showed the fraud: town "Mthwalume", pin dragged to central Durban, saved as organiser-placed (90).
