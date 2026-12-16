@@ -689,10 +689,10 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 #map-search-input::placeholder{color:rgba(244,237,255,.55)}
 .map-loc{width:44px;height:44px;border-radius:14px;border:2px solid transparent;background:linear-gradient(135deg,#8B3DFF,#B026FF);color:#fff;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 14px rgba(139,61,255,.45)}
 .map-loc.on{border-color:var(--cy)}
-.map-tonight{display:flex;align-items:center;gap:10px;width:100%;height:52px;padding:0 6px 0 14px;box-sizing:border-box;border-radius:18px;background:linear-gradient(90deg,rgba(64,18,120,.88),rgba(28,12,66,.88));backdrop-filter:blur(14px);border:1.5px solid rgba(176,38,255,.75);box-shadow:0 0 16px rgba(176,38,255,.28);color:#fff;font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800;letter-spacing:.04em;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+.map-tonight{display:flex;align-items:center;gap:8px;width:fit-content;max-width:100%;height:44px;padding:0 5px 0 12px;box-sizing:border-box;border-radius:14px;background:linear-gradient(90deg,rgba(64,18,120,.88),rgba(28,12,66,.88));backdrop-filter:blur(14px);border:1.5px solid rgba(176,38,255,.75);box-shadow:0 0 16px rgba(176,38,255,.28);color:#fff;font-family:'Syne',sans-serif;font-size:.76rem;font-weight:800;letter-spacing:.04em;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
 .map-tonight .mt-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .map-tonight .mt-t em{font-style:normal;color:#C9A8FF;margin-left:4px}
-.mt-sw{flex-shrink:0;width:66px;height:36px;border-radius:50px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:.76rem;font-weight:800;letter-spacing:.06em;color:rgba(255,255,255,.7);transition:background .2s}
+.mt-sw{flex-shrink:0;width:48px;height:30px;border-radius:50px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:.66rem;font-weight:800;letter-spacing:.06em;color:rgba(255,255,255,.7);transition:background .2s}
 .map-tonight[aria-checked="true"] .mt-sw{background:linear-gradient(135deg,#8B3DFF,#C026D3);border-color:transparent;color:#fff;box-shadow:0 0 12px rgba(192,38,211,.55)}
 .map-chips{display:flex;gap:7px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -12px;padding:0 12px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .map-chips::-webkit-scrollbar{display:none}
@@ -1078,7 +1078,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
     </div>
     <div id="map-search-results" hidden role="listbox" aria-label="Search results" style="position:absolute;top:60px;left:0;right:0;z-index:5;max-height:52vh;overflow-y:auto;border-radius:14px;background:rgba(14,8,34,.98);border:1px solid rgba(176,38,255,.35);box-shadow:0 10px 30px rgba(0,0,0,.6)"></div>
     <button id="map-tonight-btn" class="map-tonight" role="switch" aria-checked="false" onclick="toggleTonightNear()">
-      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0"><defs><linearGradient id="mt-bolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF4FD8"/><stop offset="1" stop-color="#B026FF"/></linearGradient></defs><path d="M13.5 2L4 14h7l-1.5 8L19 10h-7l1.5-8z" fill="url(#mt-bolt)"/></svg>
+      <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0"><defs><linearGradient id="mt-bolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF4FD8"/><stop offset="1" stop-color="#B026FF"/></linearGradient></defs><path d="M13.5 2L4 14h7l-1.5 8L19 10h-7l1.5-8z" fill="url(#mt-bolt)"/></svg>
       <span class="mt-t">TONIGHT<em>NEAR ME</em></span>
       <span class="mt-sw" id="map-tonight-sw">OFF</span>
     </button>
@@ -2165,12 +2165,14 @@ function showMapSplash() {
   splash.innerHTML = `<img class="ms-logo" src="/pulsefy-wordmark.webp" alt="Pulsefy"/>`;
   mc.appendChild(splash);
   _mapSplashShownAt = Date.now();
+  // Touching the map takes the splash away at once (it used to sit over the live map and flicker on phones)
+  mc.addEventListener('pointerdown', () => { const s = document.getElementById('map-splash'); if (s) s.remove(); }, { once: true });
 }
 function hideMapSplash() {
   const s = document.getElementById('map-splash');
   if (!s) return;
-  // Hold the hero ~4s so the Pulsefy wordmark shows, then fade it away.
-  const wait = Math.max(0, 4000 - (Date.now() - _mapSplashShownAt));
+  // Short hold so the Pulsefy wordmark shows, then fade it away (a long hold over the live map flickered on phones).
+  const wait = Math.max(0, 1200 - (Date.now() - _mapSplashShownAt));
   setTimeout(() => {
     s.classList.add('ms-fade');
     s.addEventListener('animationend', e => { if (e.target === s) s.remove(); }); // after the fade, not halfway through it
@@ -5204,11 +5206,11 @@ function _tintMapStyle() {
     const id = l.id;
     if (l.type === 'background') set(id, 'background-color', '#160B38');
     else if (l.type === 'fill') {
-      if (/water/.test(id)) set(id, 'fill-color', '#0C0A33');
+      if (/water/.test(id)) set(id, 'fill-color', '#12407F'); // ocean, rivers, dams: blue so water reads as water
       else if (/building/.test(id)) set(id, 'fill-color', '#24144F');
       else if (/land|park|national|pitch|aeroway|structure/.test(id)) set(id, 'fill-color', '#1C0F44');
     } else if (l.type === 'line') {
-      if (/water/.test(id)) set(id, 'line-color', '#0C0A33');
+      if (/water/.test(id)) set(id, 'line-color', '#12407F');
       else if (/motorway|trunk/.test(id)) set(id, 'line-color', '#4A3290');
       else if (/road|street|bridge|tunnel|path|rail/.test(id)) set(id, 'line-color', '#30206A');
       else if (/admin/.test(id)) set(id, 'line-color', '#4B3A86');
