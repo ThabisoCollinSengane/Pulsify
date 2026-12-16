@@ -1,4 +1,4 @@
-const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode, DROP_MOVES } = require('../../lib/shared');
+const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode, DROP_MOVES, dropResults, notifyDropPartner } = require('../../lib/shared');
 // Scraped/typed image links: fix protocol-relative ones, drop anything the events URL check
 // (db/safe_ids_and_urls.sql) would reject instead of failing the whole save.
 const cleanImg = u => {
@@ -2639,6 +2639,17 @@ module.exports = async (req, res) => {
       }
       await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'drop_update', id, data.title,
         { from: row.status, to, creator_changed: creatorId !== row.creator_id });
+      if (to !== row.status) {
+        // Results kept on the Drop when it's done (the page views they're counted from go after 90 days)
+        if (to === 'COMPLETED') {
+          try {
+            const results = await dropResults(sb(), data);
+            const { error: rsErr } = await sb().from('drops').update({ results }).eq('id', id);
+            if (rsErr) console.error('[admin/drops] results', rsErr.message);
+          } catch (e) { console.error('[admin/drops] results', e.message); }
+        }
+        await notifyDropPartner(sb(), data, to);
+      }
       return res.status(200).json({ drop: { ...data, moves: DROP_MOVES[data.status] } });
     }
 

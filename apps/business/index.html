@@ -467,6 +467,7 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
   <div class="sec-head">
     <div><div class="sec-title">Analytics</div><div class="sec-sub">Last 7 days</div></div>
   </div>
+  <div id="drops-panel" style="padding:0 14px"></div>
   <div id="analytics-body" style="padding:0 14px 60px"></div>
 </div>
 
@@ -3783,6 +3784,7 @@ setTimeout(startOnboardingBiz, 1500);
 </div>
 
 <script src="/apps/shared/lumi-partner.js" defer></script>
+<script src="/apps/shared/drops-partner.js" defer></script>
 <script src="/apps/shared/pin-picker.js" defer></script>
 <script>
 // Lumi for partners — floating assistant (apps/shared/lumi-partner.js)
@@ -3795,6 +3797,9 @@ window.addEventListener('load', async () => {
       // Only show Lumi to accounts this dashboard is for (the page shows a gate screen otherwise)
       const { data: prof } = await c.from('profiles').select('role').eq('id', session.user.id).single();
       if (prof?.role !== 'business') return;
+      // Creator Drops panel (Analytics tab; #drops from a notification opens it)
+      if (window.DropsPartner) DropsPartner.mount(document.getElementById('drops-panel'), {
+        getToken: async () => (await c.auth.getSession()).data.session?.access_token || null, open: () => showTab('analytics') });
       LumiPartner.init({
       role: 'business',
       userId: session.user.id,

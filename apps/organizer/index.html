@@ -650,6 +650,7 @@ select.inp option{background:#1C1140}
       <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)">Event Analytics</div>
       <div id="analytics-premium-badge" style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;color:var(--or)"></div>
     </div>
+    <div id="drops-panel"></div>
     <select class="inp" id="analytics-event-sel" onchange="loadEventAnalytics(this.value)" style="margin-bottom:16px">
       <option value="">— Select an event —</option>
     </select>
@@ -4078,6 +4079,7 @@ setTimeout(startOnboardingOrg, 1500);
 </div>
 
 <script src="/apps/shared/lumi-partner.js" defer></script>
+<script src="/apps/shared/drops-partner.js" defer></script>
 <script src="/apps/shared/pin-picker.js" defer></script>
 <script>
 // Lumi for partners — floating assistant (apps/shared/lumi-partner.js)
@@ -4090,6 +4092,10 @@ window.addEventListener('load', async () => {
       // Only show Lumi to accounts this dashboard is for (the page shows a gate screen otherwise)
       const { data: prof } = await c.from('profiles').select('role').eq('id', session.user.id).single();
       if (!['organizer', 'admin'].includes(prof?.role)) return;
+      // Creator Drops panel (Analytics tab; #drops from a notification opens it)
+      if (window.DropsPartner) DropsPartner.mount(document.getElementById('drops-panel'), {
+        getToken: async () => (await c.auth.getSession()).data.session?.access_token || null,
+        open: () => { const b = document.querySelector('.tab[onclick*="analytics"]'); if (b) switchTab(b, 'pane-analytics'); } });
       LumiPartner.init({
       role: 'organizer',
       userId: session.user.id,
