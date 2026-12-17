@@ -1124,7 +1124,9 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
   <!-- Drops: approved creators only (loadDiscoverDrops); everyone else sees nothing -->
   <div id="disc-drops-wrap" style="display:none">
     <div class="sl"><span>🎬 Drops</span></div>
+    <div style="font-size:.66rem;color:var(--mu2);padding:0 16px 10px;line-height:1.5">How it works: accept an open Drop → Pulsefy sends the brief and books the date → you check in, film and send the link → it goes live on the map.</div>
     <div id="disc-drops-mine" style="padding:0 16px"></div>
+    <div style="font-size:.68rem;font-weight:700;color:var(--mu2);padding:4px 16px 6px">Open Drops · tap Accept to make one yours</div>
     <div class="hs" id="disc-drops-row"></div>
   </div>
   <div class="sl"><span><i class="ic ic-ticket"></i>Events</span><a onclick="openFAQ()" style="cursor:pointer"><i class="ic ic-help"></i>Help & FAQ</a></div>
@@ -1359,7 +1361,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
         <button class="mm-row" onclick="window.location.href='/profile-settings'"><span class="mico">⚙️</span><span class="mtxt"><span class="mtit">Profile &amp; account</span><span class="msub">Photo, bio, social links, music</span></span><span class="mchev">›</span></button>
         <button class="mm-row" onclick="window.location.href='/profile-settings#privacy'"><span class="mico">🔒</span><span class="mtxt"><span class="mtit">Privacy</span><span class="msub">Who sees your profile and can comment</span></span><span class="mchev">›</span></button>
         <button class="mm-row" onclick="window.location.href='/profile-settings#notifs'"><span class="mico">🔔</span><span class="mtxt"><span class="mtit">Notifications</span><span class="msub">What shows up in your bell</span></span><span class="mchev">›</span></button>
-        <button class="mm-row" onclick="window.location.href='/profile-settings#creator'"><span class="mico">🎬</span><span class="mtxt"><span class="mtit">Become a creator</span><span class="msub">Film Drops at places and events</span></span><span class="mchev">›</span></button>
+        <button class="mm-row" id="mm-creator-row" onclick="window.location.href='/profile-settings#creator'"><span class="mico">🎬</span><span class="mtxt"><span class="mtit">Become a creator</span><span class="msub">Film Drops at places and events</span></span><span class="mchev">›</span></button>
         <button class="mm-row" onclick="openFAQ()"><span class="mico">❓</span><span class="mtxt"><span class="mtit">Help &amp; FAQ</span><span class="msub">Answers to common questions</span></span><span class="mchev">›</span></button>
         <details class="mm-more">
           <summary class="mm-row"><span class="mico">📤</span><span class="mtxt"><span class="mtit">Invite a friend</span><span class="msub">Show your QR code or share a link</span></span><span class="mchev mm-caret">›</span></summary>
@@ -2211,7 +2213,7 @@ function showTab(name, _noPush) {
   if (!_noPush) { if (name !== prevTab) history.pushState({ tab: name, detail: false }, ''); else history.replaceState({ tab: name, detail: false }, ''); }
   document.documentElement.removeAttribute('data-boot-tab');
   setTimeout(triggerRev, 80);
-  if (name === 'me')      { renderProfile(); try { const _u = JSON.parse(localStorage.getItem('p_user') || '{}'); if (_u.id) startChecklist(_u.role, _u.id); } catch(_) {} }
+  if (name === 'me')      { renderProfile(); refreshCreatorRow(); try { const _u = JSON.parse(localStorage.getItem('p_user') || '{}'); if (_u.id) startChecklist(_u.role, _u.id); } catch(_) {} }
   if (name === 'tickets') renderBookings();
   if (name === 'discover' && !(_discKey === _discFilterKey() && Date.now() - _discAt < 60000)) loadDiscover(); // same filters < 60 s ago: keep what's shown
   if (name === 'map') {
@@ -4839,11 +4841,57 @@ async function loadDiscoverSquadDeals() {
 // Drops (creator side): GET /creator/me once per signed-in user per page visit; only approved creators see the strip.
 let _dropCreator = null; // { uid, ok }
 const _DROP_STEP = { ACCEPTED: 'Accepted. Pulsefy will send you the brief.', BRIEFED: 'Briefed. Pulsefy is setting the date.',
-  CONTENT_SUBMITTED: 'Video sent. Pulsefy is reviewing it.', IN_REVIEW: 'Pulsefy is reviewing your video.', APPROVED: 'Video approved ✓', POSTED: 'Posted ✓' };
+  CONTENT_SUBMITTED: 'Video sent. Pulsefy is reviewing it.', IN_REVIEW: 'Pulsefy is reviewing your video.', APPROVED: 'Video approved ✓', POSTED: 'Posted ✓', COMPLETED: 'Done ✓' };
+// What the creator does next at each step (My Drops). Shown with a step bar so they always know where the Drop is.
+const _DROP_BAR = [['ACCEPTED', 'Yours'], ['BRIEFED', 'Brief'], ['SCHEDULED', 'Booked'], ['IN_PROGRESS', 'At venue'], ['CONTENT_SUBMITTED', 'Video sent'], ['APPROVED', 'Approved'], ['POSTED', 'Live']];
+const _DROP_NEXT = {
+  ACCEPTED: "This Drop is yours ✓ Next: Pulsefy sends you the brief (what to film). You'll get a notification.",
+  BRIEFED: 'Next: read the brief above. Pulsefy is setting the date with the place and will notify you.',
+  SCHEDULED: 'Next: go at the booked time. When you arrive, tap Check in (you need to be within 150 m of the place).',
+  IN_PROGRESS: "Next: film one real video (about 30 seconds: walk-in, food or room, vibe). Say your visit code, post it, tag Pulsefy, then send the link here.",
+  CONTENT_SUBMITTED: 'Next: Pulsefy checks your video, usually within a day. You get a notification.',
+  IN_REVIEW: 'Next: Pulsefy checks your video, usually within a day. You get a notification.',
+  APPROVED: "Approved ✓ Make sure it's posted with your visit code. Next: Pulsefy puts it on the map.",
+  POSTED: "Live ✓ It's on the Pulsefy map with a gold star. Keep the video up.",
+  COMPLETED: 'Done ✓ Thanks! It counts on your creator record. Reliable creators get first pick of new Drops.',
+};
+function _dropBar(st) {
+  const idx = st === 'IN_REVIEW' ? 4 : st === 'COMPLETED' ? _DROP_BAR.length : _DROP_BAR.findIndex(b => b[0] === st);
+  return `<div style="display:flex;gap:3px;margin-top:8px" aria-label="Drop progress">${_DROP_BAR.map((b, i) => `<div style="flex:1;min-width:0;text-align:center">
+    <div style="height:4px;border-radius:2px;background:${i <= idx ? 'linear-gradient(90deg,#FF2D9A,#FF7A2F)' : 'rgba(255,255,255,.12)'}"></div>
+    <div style="font-size:.5rem;margin-top:3px;color:${i === idx ? 'var(--tx)' : 'var(--mu)'};font-weight:${i === idx ? 700 : 400};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${b[1]}</div></div>`).join('')}</div>`;
+}
+// Me tab → "My Drops" (and creator notifications): Discover, scrolled to the Drops section.
+function openMyDrops() {
+  showTab('discover');
+  if (typeof loadDiscoverDrops === 'function') loadDiscoverDrops();
+  let tries = 0;
+  const go = () => { const w = document.getElementById('disc-drops-wrap');
+    if (w && w.style.display !== 'none') w.scrollIntoView({ behavior: 'smooth', block: 'start' }); else if (++tries < 20) setTimeout(go, 250); };
+  setTimeout(go, 300);
+}
+// Me tab creator row: "Become a creator" / "Application in review" / "My Drops · N active"
+async function refreshCreatorRow() {
+  const row = document.getElementById('mm-creator-row'); if (!row || !currentUser) return;
+  try {
+    const j = await Api.get('/creator/me', { auth: true }), st = j.creator?.status;
+    const t = row.querySelector('.mtit'), sub = row.querySelector('.msub');
+    if (st === 'approved') {
+      const my = await Api.get('/drops/mine', { auth: true });
+      const active = (my.drops || []).filter(d => !['COMPLETED', 'REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(d.status));
+      const now = active.find(d => ['SCHEDULED', 'IN_PROGRESS'].includes(d.status)) || active[0];
+      t.textContent = 'My Drops';
+      sub.textContent = active.length ? active.length + ' active · ' + (now ? (_DROP_BAR.find(b => b[0] === now.status) || ['', _DROP_STEP[now.status] || ''])[1] + ': ' + now.title : '') : 'No active Drops · find open ones';
+      row.onclick = openMyDrops;
+    } else if (st === 'applied') { t.textContent = 'Creator application'; sub.textContent = "In review. You'll get a notification when it's decided"; }
+  } catch (_) {}
+}
 function _dropWhen(d) {
   const when = d.scheduled_for ? new Date(d.scheduled_for).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   const p = d.place || {};
-  return [p.name, p.venue, p.date, p.city, when, d.night ? 'Night' : ''].filter(Boolean).map(x).join(' · ');
+  const evDay = /^\d{4}-\d{2}-\d{2}/.test(p.date || '') ? new Date(String(p.date).slice(0, 10) + 'T12:00:00+02:00').toLocaleDateString('en-ZA', { timeZone: 'Africa/Johannesburg', weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  const where = [p.name, p.venue, p.city].filter(Boolean).map(x).join(' · ') + (evDay ? ' · event ' + x(evDay) : '');
+  return where + (when ? `<br>🗓 Your visit: <b style="color:var(--tx)">${x(when)}</b>${d.night ? ' · 🌙 Night' : ''}` : d.night ? ' · 🌙 Night' : '');
 }
 async function loadDiscoverDrops() {
   const wrap = document.getElementById('disc-drops-wrap'), row = document.getElementById('disc-drops-row'), mine = document.getElementById('disc-drops-mine');
@@ -4858,17 +4906,22 @@ async function loadDiscoverDrops() {
     const [av, my] = await Promise.all([Api.get('/drops/available', { auth: true }), Api.get('/drops/mine', { auth: true })]);
     const card = 'background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:11px 12px';
     const btn = 'margin-top:8px;padding:7px 14px;border:0;border-radius:50px;background:linear-gradient(135deg,#B026FF,#CC4400);color:#fff;font-family:Syne,sans-serif;font-size:.72rem;font-weight:700;cursor:pointer';
-    mine.innerHTML = (my.drops || []).filter(d => d.status === 'SCHEDULED' || d.status === 'IN_PROGRESS' || _DROP_STEP[d.status]).map(d => `<div style="${card};margin-bottom:8px">
+    const mineList = (my.drops || []).filter(d => d.status === 'SCHEDULED' || d.status === 'IN_PROGRESS' || _DROP_STEP[d.status]);
+    mine.innerHTML = (mineList.length ? `<div style="font-size:.68rem;font-weight:700;color:var(--mu2);margin:0 0 6px">Your Drops</div>` : '')
+      + mineList.map(d => `<div style="${card};margin-bottom:8px">
         <div style="font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700">${x(d.title)}</div>
         <div style="font-size:.62rem;color:var(--mu);margin-top:3px">${_dropWhen(d)}</div>
-        ${d.offer_text ? `<div style="font-size:.66rem;margin-top:4px">🎁 ${x(d.offer_text)}</div>` : ''}
+        ${_dropBar(d.status)}
+        ${d.offer_text ? `<div style="font-size:.66rem;margin-top:6px">🎁 ${x(d.offer_text)}</div>` : ''}
+        ${d.brief && d.status !== 'ACCEPTED' ? `<div style="font-size:.66rem;margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--border);line-height:1.5;white-space:pre-wrap">📝 <b>Brief</b><br>${x(d.brief)}</div>` : ''}
+        ${_DROP_NEXT[d.status] ? `<div style="font-size:.66rem;margin-top:6px;line-height:1.5;color:var(--tx)">${x(_DROP_NEXT[d.status])}</div>` : ''}
         ${d.night && d.safety_plan ? `<div style="font-size:.66rem;margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(0,229,255,.07);border:1px solid rgba(0,229,255,.25);line-height:1.5">🌙 <b>Night plan</b><br>Buddy: ${x(d.safety_plan.buddy || '–')}<br>Ride home: ${x(d.safety_plan.ride_home || '–')}<br>Check in with Pulsefy by: ${x(d.safety_plan.check_in_by || '–')}${d.safety_plan.notes ? '<br>' + x(d.safety_plan.notes) : ''}</div>` : ''}
         ${/^[A-Z2-9]{5}$/.test(d.visit_code || '') ? `<div style="font-size:.66rem;margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(255,122,47,.08);border:1px dashed rgba(255,122,47,.45);line-height:1.5">🔑 <b>Visit code: PULSE-${x(d.visit_code)}</b><br>Say it in your video and caption: “Say PULSE-${x(d.visit_code)} at the till.” The place counts everyone who says it.</div>` : ''}
         ${['IN_PROGRESS', 'CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED'].includes(d.status) ? `<div style="font-size:.64rem;color:var(--mu2);margin-top:6px">🔗 Put your Pulsefy link in the caption or bio, so the venue sees who came from your video:
           <button style="margin-left:4px;padding:3px 10px;min-height:32px;border-radius:50px;border:1px solid var(--border);background:none;color:var(--tx);font-size:.64rem;cursor:pointer" onclick="dropCopyLink(${jsStr(d.id)})">Copy link</button></div>` : ''}
         ${d.status === 'SCHEDULED' ? `<button style="${btn}" onclick="dropCheckIn(${jsStr(d.id)},this)">📍 Check in at the venue</button>`
           : d.status === 'IN_PROGRESS' ? `<button style="${btn}" onclick="dropSendLink(${jsStr(d.id)},this)">🎥 Send your video link</button>`
-          : `<div style="font-size:.66rem;color:var(--mu2);margin-top:6px">${x(_DROP_STEP[d.status])}</div>`}
+          : ''}
       </div>`).join('');
     row.innerHTML = (av.drops || []).map(d => `<div style="${card};width:230px;flex-shrink:0">
         <div style="font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x(d.title)}</div>
@@ -4888,7 +4941,7 @@ function dropCopyLink(id) {
 async function dropAccept(id, btn) {
   if (!confirm('Accept this Drop? Pulsefy will send you the brief and set the date with you.')) return;
   btn.disabled = true;
-  try { await Api.post('/drops/' + encodeURIComponent(id) + '/accept', {}, { auth: true }); showToast('Drop accepted ✓'); loadDiscoverDrops(); }
+  try { await Api.post('/drops/' + encodeURIComponent(id) + '/accept', {}, { auth: true }); showToast("Drop accepted ✓ It's yours. Pulsefy sends the brief next."); loadDiscoverDrops(); }
   catch (e) { showToast(e.message || "Couldn't accept", 'err'); btn.disabled = false; }
 }
 function dropCheckIn(id, btn) {
@@ -5360,6 +5413,7 @@ document.addEventListener('click', e => {
 window.addEventListener('load', () => {
   const m = /[?&]drop=([0-9a-f-]{36})/i.exec(location.search);
   if (m) setTimeout(() => _openDrop(m[1], 'view'), 900);
+  if (/[?&]drops=mine\b/.test(location.search)) setTimeout(openMyDrops, 900);
 });
 // Deep indigo look on the dark map (dark-v11 layer ids). The satellite view is left as it is.
 function _tintMapStyle() {
@@ -7596,6 +7650,9 @@ async function loadNotifications(append) {
         msgHtml = `<span${toActor} style="font-weight:700;color:var(--tx)">${x(actorName)}</span><span style="color:var(--mu2)"> and ${others} other${others>1?'s':''} ${x(verb)}</span>`;
       } else if (actorName && rawMsg.startsWith(actorName)) {
         msgHtml = `<span${toActor} style="font-weight:700;color:var(--tx)">${x(actorName)}</span><span style="color:var(--mu2)"> ${x(rawMsg.slice(actorName.length).trimStart())}</span>`;
+      } else if (!rawMsg && (n.title || n.body)) {
+        // System notifications (Drops, creator status, …) carry title + body instead of message
+        msgHtml = `${n.title ? `<span style="font-weight:700;color:var(--tx)">${x(n.title)}</span>` : ''}${n.title && n.body ? '<br>' : ''}${n.body ? `<span style="color:var(--mu2)">${x(n.body)}</span>` : ''}`;
       } else {
         msgHtml = `<span style="color:var(--mu2)">${x(rawMsg)}</span>`;
       }
@@ -7662,6 +7719,9 @@ function handleNotifClick(id, toActor) {
     goToTicket(data.booking_ref);
     return;
   }
+  // Drops: creator notifications open My Drops; partner ones go to their dashboard's Drops panel
+  if (data.for === 'creator' || n.entity_type === 'creator' || data.entity_type === 'creator') { openMyDrops(); return; }
+  if (typeof data.url === 'string' && /^\/(business|organizer)#drops$/.test(data.url)) { window.location.href = data.url; return; }
   if (n.entity_type === 'event' && n.entity_id) {
     openEv(n.entity_id);
     return;

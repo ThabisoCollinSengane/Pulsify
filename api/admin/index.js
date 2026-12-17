@@ -1,4 +1,4 @@
-const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode, DROP_MOVES, dropResults, dropVisitCounts, notifyDropPartner } = require('../../lib/shared');
+const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode, DROP_MOVES, dropResults, dropVisitCounts, notifyDropPartner, notifyDropCreator } = require('../../lib/shared');
 // Scraped/typed image links: fix protocol-relative ones, drop anything the events URL check
 // (db/safe_ids_and_urls.sql) would reject instead of failing the whole save.
 const cleanImg = u => {
@@ -2715,6 +2715,7 @@ module.exports = async (req, res) => {
           } catch (e) { console.error('[admin/drops] results', e.message); }
         }
         await notifyDropPartner(sb(), data, to);
+        await notifyDropCreator(sb(), data, to);
       }
       return res.status(200).json({ drop: { ...data, moves: DROP_MOVES[data.status], back: dropBackMoves(data.status) } });
     }
