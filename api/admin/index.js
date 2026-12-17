@@ -299,7 +299,21 @@ const { groqJson } = require('../../lib/groq');
 const ASSIST_RUNS = {
   instagram_scan: { file: 'scrape-leads.yml', inputs: { scan: 'instagram' } },
   organiser_pull: { file: 'organiser-posts.yml', inputs: {} },
+  tiktok_scan: { file: 'scrape-leads.yml', inputs: { scan: 'tiktok' } },
+  // Page-only (the model never names it): the TikTok accounts the admin pasted, checked by tiktokHandles().
+  tiktok_profiles: { file: 'scrape-leads.yml', inputs: { scan: 'profiles' }, profiles: true },
 };
+// Pasted TikTok links / @handles → up to 20 handles ([] if none). Short vm.tiktok.com links have no handle in them.
+function tiktokHandles(v) {
+  const parts = (Array.isArray(v) ? v.join(' ') : String(v || '')).slice(0, 4000).split(/[\s,;]+/);
+  const out = [];
+  for (const raw of parts) {
+    const m = raw.match(/tiktok\.com\/@([A-Za-z0-9._]{2,24})/i) || raw.match(/^@?([A-Za-z0-9._]{2,24})$/);
+    if (m && !/^https?:/i.test(m[1]) && !out.includes(m[1].toLowerCase())) out.push(m[1].toLowerCase());
+    if (out.length >= 20) break;
+  }
+  return out;
+}
 // Intents the page runs itself after a Confirm tap (never /assistant/run). The model only names one (+ one allowed
 // param); ids, phone numbers and message text always come from the page.
 const ASSIST_INTENTS = {
@@ -312,7 +326,7 @@ const ASSIST_INTENTS = {
   post_event:     { page: '*' },
 };
 const ASSIST_ACTION_LABELS = {
-  instagram_scan: 'Run the Instagram lead scan', organiser_pull: "Pull organisers' posts",
+  instagram_scan: 'Run the Instagram lead scan', organiser_pull: "Pull organisers' posts", tiktok_scan: 'Find TikTok creators',
   top_leads: 'Show who to contact first', set_status: 'Change the lead\'s status', whatsapp: 'Open WhatsApp',
   add_consent: 'Add them to the consent list', attention: 'Show what needs attention', weekly_summary: 'Show the weekly summary',
   post_event: 'Post an event',
@@ -348,6 +362,7 @@ Rules:
 - First contact is one message with an opt-out. Never advise spamming, repeated follow-ups, or messaging anyone again after they said STOP or no.
 - Never promise anything on the owner's behalf (deals, features, dates, results).
 - Actions are buttons on the page; nothing happens until the person taps Confirm there. Only suggest an action when the person asks for it. Never put ids, names, phone numbers, emails or message text in an action: the page fills those in itself.
+- "tiktok_scan" (both pages): when the person asks for TikTok leads or TikTok creators. TikTok only: Durban food and lifestyle creators and food places, keeping only accounts with a video over 1,000 views (followers don't matter). About $0.80 of the Apify credit. To check particular TikTok accounts, tell them to tap "Add TikTok accounts" on /leads and paste the links.
 - "post_event" (both pages): when the person wants to post, create, add or upload an event or a poster (to the home page, the feed or the site). Never say you can't post events: suggest this action.
 - Scans and pulls (only when the person asks to run or start a scan or a pull; "run new leads", "generate leads", "find/get/load more leads" and "scan Instagram" all mean instagram_scan, not top_leads; both pages): "instagram_scan" (finds new Durban Instagram leads; costs about $1 of the monthly $5 Apify credit) and "organiser_pull" (pulls recent Instagram posts from organisers who said yes; about $0.03 per organiser). Mention the cost.
 - Leads page only (page: leads):
@@ -428,7 +443,7 @@ function cleanAssistReply(o, templates, page) {
   const actions = [];
   for (const a of Array.isArray(o.actions) ? o.actions : []) {
     if (actions.length >= 3) break;
-    if (!a || typeof a.type !== 'string') continue;
+    if (!a || typeof a.type !== 'string' || a.type === 'tiktok_profiles') continue;
     const intent = has(ASSIST_INTENTS, a.type) ? ASSIST_INTENTS[a.type] : null;
     if (!has(ASSIST_RUNS, a.type) && !(intent && (intent.page === page || intent.page === '*'))) continue;
     const p = a.params && typeof a.params === 'object' && !Array.isArray(a.params) ? a.params : {};
@@ -2935,11 +2950,16 @@ module.exports = async (req, res) => {
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
       const action = (req.body || {}).action;
       if (typeof action !== 'string' || !Object.prototype.hasOwnProperty.call(ASSIST_RUNS, action)) return res.status(400).json({ error: 'Unknown action' });
-      if (_assistLastRun[action] && Date.now() - _assistLastRun[action] < 600000)
+      let { file, inputs } = ASSIST_RUNS[action];
+      if (ASSIST_RUNS[action].profiles) {
+        const handles = tiktokHandles((req.body || {}).profiles);
+        if (!handles.length) return res.status(400).json({ error: 'Paste TikTok profile links (tiktok.com/@name) or @names. Short vm.tiktok.com links don\'t show the name: open them first and copy the profile link.' });
+        inputs = { ...inputs, profiles: handles.join(',') };
+      }
+      if (_assistLastRun[action] && Date.now() - _assistLastRun[action] < (ASSIST_RUNS[action].profiles ? 120000 : 600000))
         return res.status(429).json({ error: 'Already started a few minutes ago' });
       const token = process.env.GH_ACTIONS_TOKEN;
       if (!token) return res.status(200).json({ ok: false, not_set_up: true, message: 'Starting scans from here isn\'t set up yet. Add GH_ACTIONS_TOKEN in Vercel.' });
-      const { file, inputs } = ASSIST_RUNS[action];
       let status = 0;
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), 8000);
@@ -2955,8 +2975,8 @@ module.exports = async (req, res) => {
       finally { clearTimeout(timer); }
       if (status === 204 || status === 200) {
         _assistLastRun[action] = Date.now();
-        await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'assistant_run', file, action, {});
-        return res.status(200).json({ ok: true, message: 'Started. It takes about 5-15 minutes.' });
+        await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'assistant_run', file, action, inputs.profiles ? { profiles: inputs.profiles } : {});
+        return res.status(200).json({ ok: true, message: inputs.profiles ? `Started for ${inputs.profiles.split(',').length} account(s). They show in the list in about 5 minutes, with their followers and views.` : 'Started. It takes about 5-15 minutes.' });
       }
       if (!status) return res.status(502).json({ error: 'Couldn\'t reach GitHub. Try again in a minute.' });
       return res.status(502).json({ error: `GitHub refused to start it (status ${status}). Check the token has Actions: Read and write on Pulsify.` });

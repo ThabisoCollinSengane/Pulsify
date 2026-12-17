@@ -27,11 +27,22 @@ const TT_TAGS = ['durbanevents', 'durbanparty', 'durbannightlife', 'durbanamapia
 const TT_PER_TAG = 18;
 // SCAN=instagram (manual run): Instagram only, with venue and event tags the weekly scan doesn't use,
 // so it finds new accounts. ~360 posts, about $0.95.
-const SCAN = process.env.SCAN === 'instagram' ? 'instagram' : 'weekly';
+const SCAN = ['instagram', 'tiktok', 'profiles'].includes(process.env.SCAN) ? process.env.SCAN : 'weekly';
 const IG_TAGS_MORE = ['durbanlounge', 'durbanclubs', 'durbanbars', 'durbannights', 'durbanvibes', 'durbanweekend',
   'thingstodoindurban', 'umhlangarocks', 'ballitoevents', 'durbanpromoters', 'durbangqom', 'kznparty', 'durbanrooftop',
   'durbancbd', 'durbanevent'];
 const IG_PER_TAG_MORE = 24;
+// SCAN=tiktok (manual run): TikTok only — Durban food + lifestyle creators and food places. ~210 videos, about $0.80.
+// Views matter more than followers: an account is kept only if one of its videos has more than MIN_VIEWS plays.
+const TT_TAGS_CREATORS = ['durbanfoodie', 'durbanfoodblogger', 'durbaneats', 'durbanfood', 'durbanrestaurants', 'durbancafe',
+  'umhlangafood', 'durbanlifestyle', 'durbaninfluencer', 'durbancreator', 'durbanblogger', 'durbanvlog', 'thingstodoindurban', 'durbantiktok'];
+const TT_PER_TAG_CREATORS = 15;
+const MIN_VIEWS = 1000;
+// SCAN=profiles (manual run): the TikTok accounts the owner pasted on /leads (PROFILES = comma-separated handles,
+// max 20), last 6 videos each, about $0.02 an account. Kept whatever their town or numbers: the owner picked them.
+const PROFILES = String(process.env.PROFILES || '').split(/[\s,]+/).map(h => h.replace(/^@/, '')).filter(h => /^[A-Za-z0-9._]{2,24}$/.test(h)).slice(0, 20);
+const TT_PER_PROFILE = 6;
+const LIFESTYLE = /lifestyle|vlog|day in (my|the) life|things to do|date (night|idea)|staycation|getaway|hidden gem|must ?(try|visit)|weekend|\bspots?\b|foodie|food ?review|taste test|mukbang/i;
 
 const DURBAN = /durban|\bdbn\b|kzn|kwazulu|umhlanga|umlazi|kwamashu|pinetown|ballito|amanzimtoti|westville|chatsworth|phoenix|morningside|florida ?road|berea|glenwood|ushaka|inanda|ntuzuma|clermont|hillcrest|durbs/i;
 const FOOD = /\bmenu\b|kota|bunny ?chow|shisa ?nyama|shisanyama|braai|\bgrill|burger|wings|platter|combo|pizza|kitchen|eatery|restaurant|\bcaf[eé]\b|takeaway|take-away|delivery|order now|brunch|breakfast|lunch special|dinner|curry|biryani|seafood|steak|chesa ?nyama|dessert|bakery|food truck|mr ?d|uber ?eats/gi;
@@ -132,13 +143,17 @@ function ttPost(v) {
   if (!a || !a.name) return null;
   return {
     platform: 'tiktok', handle: a.name, name: a.nickName || a.name, bio: a.signature || '', followers: typeof a.fans === 'number' ? a.fans : null,
+    views: typeof v.playCount === 'number' ? v.playCount : null,
     link: (a.bioLink && (a.bioLink.link || a.bioLink)) || null, caption: v.text || '', tags: (v.hashtags || []).map(h => h.name || h).join(' '),
     place: (v.locationMeta && (v.locationMeta.locationName || v.locationMeta.city)) || '', url: v.webVideoUrl, at: v.createTimeISO,
   };
 }
 
 // Group posts by account and decide what kind of lead it is (or drop it).
-function leadsFrom(posts) {
+const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
+// opts.creators: TikTok creator scan (views gate, lifestyle accounts count as creators).
+// opts.manual: accounts the owner pasted (no town, fit or views gate; default category creator).
+function leadsFrom(posts, opts = {}) {
   const by = new Map();
   for (const p of posts) {
     if (!p || !p.url) continue;
@@ -150,8 +165,13 @@ function leadsFrom(posts) {
   for (const list of by.values()) {
     const a = list[0], all = list.map(p => `${p.caption} ${p.tags} ${p.place}`).join(' \n ');
     const text = `${a.name} ${a.handle} ${a.bio} ${all}`;
-    if (!DURBAN.test(text)) continue;
-    if (NOT_FIT.test(`${a.name} ${a.handle}`) || list.every(p => NOT_FIT.test(p.caption))) continue;
+    const plays = list.map(p => p.views).filter(n => typeof n === 'number').sort((x, y) => y - x);
+    const best = plays.length ? plays[0] : null;
+    if (!opts.manual) {
+      if (!DURBAN.test(text)) continue;
+      if (NOT_FIT.test(`${a.name} ${a.handle}`) || list.every(p => NOT_FIT.test(p.caption))) continue;
+      if (opts.creators && !(best > MIN_VIEWS)) continue;
+    }
     const food = count(FOOD, `${a.name} ${a.handle} ${a.bio} ${all}`), org = count(ORG, `${a.name} ${a.handle} ${a.bio} ${all}`);
     let ev = null, evPost = null;
     for (const p of list) {
@@ -163,6 +183,7 @@ function leadsFrom(posts) {
     if (food >= 2 && food >= org) category = 'food';
     else if (org >= 3 || (ev && org >= 2)) category = 'event_organizer';
     else if (ev) category = 'event';
+    if (!category && (opts.manual || (opts.creators && (CREATOR.test(text) || LIFESTYLE.test(text))))) category = 'creator';
     if (!category) continue;
     if ((category === 'event_organizer' || category === 'event') && isVenue(a)) category = 'venue';
     // A review of someone else's place is a creator lead, not a food place.
@@ -173,7 +194,9 @@ function leadsFrom(posts) {
     const score = Math.min(100, Math.round(
       (ev ? 30 : 0) + Math.min(Math.max(food, org) * 6, 30) +
       (EMAIL.test(contact) || PHONE.test(contact) ? 15 : 0) + (list.length - 1) * 5 +
-      (a.followers ? Math.min(Math.log10(a.followers + 1) * 5, 20) : 0)));
+      (a.followers ? Math.min(Math.log10(a.followers + 1) * 5, 20) : 0) +
+      (best ? Math.min(Math.log10(best + 1) * 4, 20) : 0)));
+    const viewsLine = plays.length ? `Views: best ${fmtN(best)}, typical ${fmtN(plays[Math.floor(plays.length / 2)])} (${plays.length} video${plays.length > 1 ? 's' : ''} seen)\n` : '';
     out.push({
       name: a.name.slice(0, 120),
       category,
@@ -184,7 +207,7 @@ function leadsFrom(posts) {
       email: (contact.match(EMAIL) || [null])[0],
       phone: (contact.match(PHONE) || [null])[0],
       follower_count: a.followers,
-      description: ((a.bio ? a.bio.trim() + '\n\n' : '') + 'Post: ' + show.caption.replace(/\s+/g, ' ').trim()).slice(0, 900),
+      description: (viewsLine + (a.bio ? a.bio.trim() + '\n\n' : '') + 'Post: ' + show.caption.replace(/\s+/g, ' ').trim()).slice(0, 900),
       post_url: show.url,
       event_date: ev,
       source: a.platform,
@@ -197,7 +220,7 @@ function leadsFrom(posts) {
 
 // New accounts are added. Known ones only get their latest upcoming event (if it's newer and the
 // owner hasn't started on the lead yet), so nothing they've worked on is overwritten.
-async function save(leads) {
+async function save(leads, refresh) {
   let added = 0, updated = 0, same = 0;
   for (const l of leads) {
     const col = l.instagram ? 'instagram' : 'tiktok', handle = l[col];
@@ -206,6 +229,10 @@ async function save(leads) {
       const { error } = await sb.from('scraped_leads').insert(l);
       if (error) { if (error.code === '23505') same++; else console.error('insert', handle, error.message); }
       else added++;
+    } else if (refresh && old.status === 'new') {
+      // TikTok scans: fresh followers + views on leads nobody has started on yet
+      const { error } = await sb.from('scraped_leads').update({ follower_count: l.follower_count, description: l.description, post_url: l.post_url, score: l.score, updated_at: new Date().toISOString() }).eq('id', old.id);
+      if (error) console.error('update', handle, error.message); else updated++;
     } else if (old.status === 'new' && l.event_date && (!old.event_date || l.event_date > old.event_date)) {
       const { error } = await sb.from('scraped_leads').update({ event_date: l.event_date, post_url: l.post_url, description: l.description, updated_at: new Date().toISOString() }).eq('id', old.id);
       if (error) console.error('update', handle, error.message); else updated++;
@@ -217,19 +244,24 @@ async function save(leads) {
 if (require.main !== module) { module.exports = { eventDate, leadsFrom }; return; }
 
 (async () => {
-  const more = SCAN === 'instagram';
+  const more = SCAN === 'instagram', ttOnly = SCAN === 'tiktok' || SCAN === 'profiles';
   console.log(`scan: ${SCAN}`);
+  if (SCAN === 'profiles' && !PROFILES.length) { console.error('No TikTok accounts given (PROFILES)'); process.exit(1); }
+  const TT_OPTS = { shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadAvatars: false };
+  const ttInput = SCAN === 'tiktok' ? { hashtags: TT_TAGS_CREATORS, resultsPerPage: TT_PER_TAG_CREATORS, ...TT_OPTS }
+    : SCAN === 'profiles' ? { profiles: PROFILES, resultsPerPage: TT_PER_PROFILE, ...TT_OPTS }
+    : { hashtags: TT_TAGS, resultsPerPage: TT_PER_TAG, ...TT_OPTS };
   const [ig, tt] = await Promise.all([
-    run('Instagram', 'apify~instagram-hashtag-scraper', more
+    ttOnly ? [] : run('Instagram', 'apify~instagram-hashtag-scraper', more
       ? { hashtags: IG_TAGS_MORE, resultsType: 'posts', resultsLimit: IG_PER_TAG_MORE }
       : { hashtags: IG_TAGS, resultsType: 'posts', resultsLimit: IG_PER_TAG }),
-    more ? [] : run('TikTok', 'clockworks~tiktok-scraper', { hashtags: TT_TAGS, resultsPerPage: TT_PER_TAG, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadAvatars: false }),
+    more ? [] : run('TikTok', 'clockworks~tiktok-scraper', ttInput),
   ]);
   const posts = [...ig.map(igPost), ...tt.map(ttPost)].filter(Boolean);
-  const leads = leadsFrom(posts);
+  const leads = leadsFrom(posts, { creators: SCAN === 'tiktok', manual: SCAN === 'profiles' });
   const kinds = leads.reduce((m, l) => (m[l.category] = (m[l.category] || 0) + 1, m), {});
   console.log(`posts: instagram ${ig.length}, tiktok ${tt.length} -> leads ${leads.length} ${JSON.stringify(kinds)}`);
-  const r = await save(leads);
+  const r = await save(leads, ttOnly);
   console.log(`saved: ${r.added} new, ${r.updated} updated with a newer event, ${r.same} already known`);
   if (!ig.length && !tt.length) process.exit(1); // both platforms failed: show the run as failed
 })();
