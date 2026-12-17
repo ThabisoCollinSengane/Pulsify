@@ -793,3 +793,17 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   no-shows (NO_SHOW + SKIP_ATTEMPT), video within 48 h of check-in (history IN_PROGRESS → CONTENT_SUBMITTED), people
   reached (results.view), visit codes said; level New / Regular / Top (3+ done, no no-shows) / Watch (2+ no-shows).
 - Privacy policy 1.8 mentions visit codes.
+
+### 17 Dec 2026 — Creators know where their Drop is (My Drops)
+- **Bell showed system notifications blank:** the bell rendered only `notifications.message`; Drop/creator notifications
+  carry `title` + `body`. It now shows title (bold) + body when there's no message.
+- **Creator notifications:** `notifyDropCreator` (lib/shared.js) on admin moves (ACCEPTED when Pulsefy assigns,
+  BRIEFED, SCHEDULED, APPROVED, POSTED, COMPLETED, REJECTED, NO_SHOW/SKIP_ATTEMPT), never on back moves or the creator's
+  own moves; `data.for = 'creator'`, `url /?drops=mine`. Tapping one (or the creator-approved one) runs `openMyDrops()`;
+  partner notifications with `/business#drops` / `/organizer#drops` open that dashboard.
+- **My Drops (Discover → 🎬 Drops):** "How it works" line, "Your Drops" with a step bar (`_DROP_BAR`: Yours → Brief →
+  Booked → At venue → Video sent → Approved → Live), the brief (from BRIEFED), a "Next: …" line per status (`_DROP_NEXT`),
+  "Your visit: <date>" separate from the event date, COMPLETED Drops included; "Open Drops · tap Accept to make one yours".
+- **Me tab:** the 🎬 row (`#mm-creator-row`, `refreshCreatorRow`) reads "My Drops · N active · Booked: <title>" for
+  approved creators (opens My Drops) or "Creator application · In review" for applicants.
+- `/?drops=mine` opens My Drops.
