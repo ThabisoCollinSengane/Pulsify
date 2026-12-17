@@ -2932,11 +2932,21 @@ async function loadCreators() {
         <div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(c.display_name || c.username || 'Creator')}</b><span style="font-size:.72rem;color:var(--mu)">${esc(c.status)}</span></div>
         <div style="font-size:.8rem;color:var(--cy);margin-top:4px">${esc(_drHandles(c))}</div>
         <div style="font-size:.76rem;color:var(--mu2);margin-top:4px">${esc(c.city || 'No city')}${c.followers_note ? ' · ' + esc(c.followers_note) : ''} · applied ${esc(new Date(c.applied_at).toLocaleDateString('en-ZA'))}</div>
+        ${_drScore(c.scorecard)}
         ${c.about ? `<div style="font-size:.78rem;color:var(--mu2);margin-top:6px;white-space:pre-wrap">${esc(c.about)}</div>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${acts.map(a => `<button class="btn ${a === 'approved' ? 'btn-li' : 'btn-pk'}" style="min-height:44px" data-id="${esc(c.user_id)}" data-st="${a}" onclick="setCreatorStatus(this.dataset.id, this.dataset.st)">${label[a]}</button>`).join('')}</div>
       </div>`;
     }).join('');
   } catch (e) { el.innerHTML = `<div style="padding:16px;color:var(--pk)">${esc(e.message)}</div>`; }
+}
+// Creator scorecard (GET /admin/creators → scorecard): what they delivered, so the reliable ones get first pick.
+const _DR_LEVEL = { Top: ['⭐ Top', 'var(--li)'], Regular: ['Regular', 'var(--cy)'], New: ['New', 'var(--mu2)'], Watch: ['⚠️ Watch', 'var(--pk)'] };
+function _drScore(s) {
+  if (!s) return '<div style="font-size:.72rem;color:var(--mu);margin-top:6px">📊 No Drops yet</div>';
+  const lv = _DR_LEVEL[s.level] || [s.level, 'var(--mu2)'];
+  const cell = (n, l) => `<div style="flex:1 1 30%;min-width:80px;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:10px;padding:6px 8px"><div style="font-weight:800;font-variant-numeric:tabular-nums">${esc(String(n))}</div><div style="font-size:.64rem;color:var(--mu)">${l}</div></div>`;
+  return `<div style="margin-top:8px"><div style="font-size:.72rem;margin-bottom:6px">📊 Scorecard · <b style="color:${lv[1]}">${esc(lv[0])}</b></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:.8rem">${cell(s.done + ' / ' + s.drops, 'Drops done')}${cell(s.no_shows, 'no-shows')}${cell(s.on_time_pct == null ? '–' : s.on_time_pct + '%', 'video within 48 h')}${cell(s.people, 'people reached')}${cell(s.visits, 'visit codes said')}</div></div>`;
 }
 async function setCreatorStatus(id, status) {
   if (status !== 'approved' && !confirm(status === 'rejected' ? 'Reject this application?' : 'Put this creator on hold?')) return;
@@ -3019,6 +3029,7 @@ function _drRender(x) {
     <div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(x.title)}</b><span style="font-size:.72rem;color:var(--or)">${esc(x.status)}</span></div>
     <div style="font-size:.78rem;color:var(--mu2);margin-top:4px">${x.kind === 'event' ? '🎉' : '🏪'} ${esc(x.place?.name || x.business_id || x.event_id)}${x.night ? ' · 🌙 Night' : ''}${x.scheduled_for ? ' · ' + esc(new Date(x.scheduled_for).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })) : ''}</div>
     <div style="font-size:.76rem;color:var(--mu2);margin-top:4px">${x.offer_text ? esc(x.offer_text) + ' · ' : ''}${x.funded_by === 'pulsefy' ? 'Pulsefy provides' + (x.pulsefy_budget_zar != null ? ' (R' + esc(String(x.pulsefy_budget_zar)) + ')' : '') : 'Business provides'}</div>
+    ${x.visit_code ? `<div style="font-size:.76rem;color:var(--mu2);margin-top:4px">🔑 PULSE-${esc(x.visit_code)} · 👣 ${esc(String(x.visits || 0))} visit${x.visits === 1 ? '' : 's'} counted</div>` : ''}
     <div style="font-size:.76rem;color:var(--cy);margin-top:4px">${x.creator ? esc(_drHandles(x.creator)) : 'No creator yet'}${x.content_url ? ` · <a href="${esc(x.content_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--cy)">content ↗</a>` : ''}</div>
     ${x.brief ? `<div style="font-size:.76rem;color:var(--mu);margin-top:6px;white-space:pre-wrap">${esc(x.brief)}</div>` : ''}
     <details style="margin-top:10px"><summary style="cursor:pointer;font-size:.8rem;color:var(--mu2);min-height:32px">✏️ Edit this drop</summary>

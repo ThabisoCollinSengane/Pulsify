@@ -74,3 +74,37 @@ grant select, insert on public.drop_status_history to service_role;
 alter table public.page_views drop constraint if exists page_views_action_check;
 alter table public.page_views add constraint page_views_action_check check (action is null or action = any (array['tab','open_event','open_place','search','lumi','share','signup_click','get_tickets','drop']));
 alter table public.drops add column if not exists results jsonb check (results is null or (jsonb_typeof(results) = 'object' and pg_column_size(results) <= 2000));
+
+-- 17 Dec 2026 — visit codes (applied as drops_visit_codes + drops_visit_codes_grant).
+-- Each Drop gets a 5-character code (shown as PULSE-XXXXX). The creator says it in the video; the business /
+-- organiser taps "+1 visit" (POST /drops/:id/visit) when a customer says it. Counts only, never who visited.
+create or replace function public.drop_new_visit_code() returns text language plpgsql set search_path = public as $$
+declare a text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; c text; i int;
+begin
+  loop
+    c := '';
+    for i in 1..5 loop c := c || substr(a, 1 + floor(random() * length(a))::int, 1); end loop;
+    exit when not exists (select 1 from drops where visit_code = c);
+  end loop;
+  return c;
+end $$;
+revoke execute on function public.drop_new_visit_code() from public, anon, authenticated;
+grant execute on function public.drop_new_visit_code() to service_role;
+alter table public.drops add column if not exists visit_code text;
+update public.drops set visit_code = public.drop_new_visit_code() where visit_code is null;
+alter table public.drops alter column visit_code set default public.drop_new_visit_code();
+alter table public.drops alter column visit_code set not null;
+alter table public.drops drop constraint if exists drops_visit_code_format;
+alter table public.drops add constraint drops_visit_code_format check (visit_code ~ '^[A-HJ-NP-Z2-9]{5}$');
+create unique index if not exists drops_visit_code_key on public.drops (visit_code);
+create table if not exists public.drop_visits (
+  id         bigserial primary key,
+  drop_id    uuid not null references public.drops(id) on delete cascade,
+  by_user    uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists drop_visits_drop_idx on public.drop_visits (drop_id, created_at desc);
+alter table public.drop_visits enable row level security;   -- no policies: service role only (api)
+revoke all on public.drop_visits from anon, authenticated;
+grant all on public.drop_visits to service_role;
+grant usage, select on sequence public.drop_visits_id_seq to service_role;
