@@ -3021,29 +3021,46 @@ function _drRender(x) {
     <div style="font-size:.76rem;color:var(--mu2);margin-top:4px">${x.offer_text ? esc(x.offer_text) + ' · ' : ''}${x.funded_by === 'pulsefy' ? 'Pulsefy provides' + (x.pulsefy_budget_zar != null ? ' (R' + esc(String(x.pulsefy_budget_zar)) + ')' : '') : 'Business provides'}</div>
     <div style="font-size:.76rem;color:var(--cy);margin-top:4px">${x.creator ? esc(_drHandles(x.creator)) : 'No creator yet'}${x.content_url ? ` · <a href="${esc(x.content_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--cy)">content ↗</a>` : ''}</div>
     ${x.brief ? `<div style="font-size:.76rem;color:var(--mu);margin-top:6px;white-space:pre-wrap">${esc(x.brief)}</div>` : ''}
-    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:.8rem;color:var(--mu2);min-height:32px">✏️ Creator, date, link${x.night ? ', safety plan' : ''}</summary>
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:.8rem;color:var(--mu2);min-height:32px">✏️ Edit this drop</summary>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-        <select class="inp" id="dc-${id}">${opts}</select>
+        <input class="inp" id="dti-${id}" maxlength="80" placeholder="Title *" value="${esc(x.title || '')}"/>
+        <textarea class="inp" id="dbr-${id}" maxlength="1000" rows="3" placeholder="Brief for the creator (what to film)" style="resize:vertical">${esc(x.brief || '')}</textarea>
+        <input class="inp" id="dof-${id}" maxlength="200" placeholder="Offer e.g. Lunch for two" value="${esc(x.offer_text || '')}"/>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label style="flex:1;min-width:150px;font-size:.72rem;color:var(--mu)">Offer provided by<select class="inp" id="dfu-${id}" style="width:100%;margin-top:4px"><option value="business"${x.funded_by === 'pulsefy' ? '' : ' selected'}>The business</option><option value="pulsefy"${x.funded_by === 'pulsefy' ? ' selected' : ''}>Pulsefy</option></select></label>
+          <label style="flex:1;min-width:150px;font-size:.72rem;color:var(--mu)">Pulsefy budget (R, Pulsefy only)<input class="inp" id="dbu-${id}" type="number" min="0" max="1500" step="1" value="${x.pulsefy_budget_zar != null ? esc(String(x.pulsefy_budget_zar)) : ''}" style="width:100%;margin-top:4px"/></label>
+        </div>
+        <label style="font-size:.72rem;color:var(--mu)">Creator<select class="inp" id="dc-${id}" style="width:100%;margin-top:4px">${opts}</select></label>
         <input class="inp" type="datetime-local" id="dt-${id}" value="${esc(_drLocal(x.scheduled_for))}"/>
         <input class="inp" id="du-${id}" maxlength="300" placeholder="Content link (TikTok/Instagram)" value="${esc(x.content_url || '')}"/>
-        ${x.night ? `<input class="inp" id="ds-${id}-buddy" maxlength="200" placeholder="Who goes with them" value="${esc(sp.buddy || '')}"/>
+        <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--mu2)"><input type="checkbox" id="dni-${id}"${x.night ? ' checked' : ''} onchange="document.getElementById('dsw-${id}').style.display=this.checked?'flex':'none'"/> Night drop (needs a safety plan)</label>
+        <div id="dsw-${id}" style="display:${x.night ? 'flex' : 'none'};flex-direction:column;gap:8px">
+        <input class="inp" id="ds-${id}-buddy" maxlength="200" placeholder="Who goes with them" value="${esc(sp.buddy || '')}"/>
         <input class="inp" id="ds-${id}-ride" maxlength="200" placeholder="How they get home" value="${esc(sp.ride_home || '')}"/>
         <input class="inp" id="ds-${id}-checkin" maxlength="200" placeholder="Check-in with Pulsefy by (time)" value="${esc(sp.check_in_by || '')}"/>
-        <input class="inp" id="ds-${id}-snotes" maxlength="200" placeholder="Safety notes (optional)" value="${esc(sp.notes || '')}"/>` : ''}
-        <button class="btn btn-surf" style="min-height:44px" data-id="${id}" onclick="saveDropDetails(this.dataset.id)">Save</button>
+        <input class="inp" id="ds-${id}-snotes" maxlength="200" placeholder="Safety notes (optional)" value="${esc(sp.notes || '')}"/></div>
+        <button class="btn btn-surf" style="min-height:44px" data-id="${id}" onclick="saveDropDetails(this.dataset.id)">Save changes</button>
       </div>
     </details>
-    ${(x.moves || []).length ? `<input class="inp" id="dn-${id}" maxlength="300" placeholder="Note for the history (optional)" style="width:100%;margin-top:10px;box-sizing:border-box"/>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${x.moves.map(m => `<button class="btn ${['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(m) ? 'btn-pk' : 'btn-li'}" style="min-height:44px" data-id="${id}" data-st="${esc(m)}" onclick="moveDrop(this.dataset.id, this.dataset.st)">→ ${esc(m)}</button>`).join('')}</div>` : ''}
+    ${(x.moves || []).length || (x.back || []).length ? `<input class="inp" id="dn-${id}" maxlength="300" placeholder="Note for the history (optional)" style="width:100%;margin-top:10px;box-sizing:border-box"/>` : ''}
+    ${(x.moves || []).length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${x.moves.map(m => `<button class="btn ${['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(m) ? 'btn-pk' : 'btn-li'}" style="min-height:44px" data-id="${id}" data-st="${esc(m)}" onclick="moveDrop(this.dataset.id, this.dataset.st)">→ ${esc(m)}</button>`).join('')}</div>` : ''}
+    ${(x.back || []).length ? `<div style="display:flex;gap:8px;margin-top:8px"><select class="inp" id="db-${id}" style="flex:1;min-width:0">${x.back.map(m => `<option value="${esc(m)}">↩ Back to ${esc(m)}</option>`).join('')}</select>
+      <button class="btn btn-surf" style="min-height:44px;flex:none" data-id="${id}" onclick="moveDropBack(this.dataset.id)">Move back</button></div>
+      ${['APPROVED', 'POSTED'].includes(x.status) ? '<div style="font-size:.7rem;color:var(--mu);margin-top:4px">Live on the map now. Moving back to IN_REVIEW or earlier takes it off the map.</div>' : ''}` : ''}
     <button class="btn btn-surf" style="margin-top:8px;min-height:44px" data-id="${id}" onclick="toggleDropHistory(this.dataset.id)">🕘 History</button>
     <div id="dh-${id}" style="display:none;font-size:.74rem;color:var(--mu2);margin-top:8px"></div>
   </div>`;
 }
 async function saveDropDetails(id) {
   const g = k => document.getElementById(k);
+  const funded = g('dfu-' + id).value, budget = g('dbu-' + id).value.trim();
+  if (!g('dti-' + id).value.trim()) { _drMsg('Add a title', false); return; }
   const body = { creator_id: g('dc-' + id).value || null, content_url: g('du-' + id).value.trim() || null,
-    scheduled_for: g('dt-' + id).value ? new Date(g('dt-' + id).value).toISOString() : null };
-  if (g('ds-' + id + '-buddy')) body.safety_plan = _drSafety('ds-' + id + '-');
+    scheduled_for: g('dt-' + id).value ? new Date(g('dt-' + id).value).toISOString() : null,
+    title: g('dti-' + id).value.trim(), brief: g('dbr-' + id).value.trim(), offer_text: g('dof-' + id).value.trim(),
+    funded_by: funded, pulsefy_budget_zar: funded === 'pulsefy' && budget !== '' ? Number(budget) : null,
+    night: g('dni-' + id).checked };
+  body.safety_plan = body.night ? _drSafety('ds-' + id + '-') : null;
   try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', body); _drMsg('Saved', true); loadDrops(); }
   catch (e) { _drMsg(e.message, false); }
 }
@@ -3051,6 +3068,12 @@ async function moveDrop(id, status) {
   if (['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(status) && !confirm('Move this drop to ' + status + '? This is final.')) return;
   const n = document.getElementById('dn-' + id);
   try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { status, note: n ? n.value.trim() : '' }); _drMsg('Moved to ' + status, true); loadDrops(); }
+  catch (e) { _drMsg(e.message, false); }
+}
+async function moveDropBack(id) {
+  const st = document.getElementById('db-' + id).value, n = document.getElementById('dn-' + id);
+  if (!confirm('Move this drop back to ' + st + '?')) return;
+  try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { status: st, note: n ? n.value.trim() : '' }); _drMsg('Moved back to ' + st, true); loadDrops(); }
   catch (e) { _drMsg(e.message, false); }
 }
 async function toggleDropHistory(id) {
@@ -3741,10 +3764,13 @@ async function adminSqpFeature(promoId, on) {
     { label: 'Post an event', type: 'post_event' },
     { label: 'What needs my attention?', type: 'attention' },
     { label: 'Weekly summary', type: 'weekly_summary' },
+    { label: 'Find new leads', type: 'instagram_scan' },
   ];
-  const INTENTS = ['attention', 'weekly_summary'];
+  const INTENTS = ['attention', 'weekly_summary', 'post_event'];
   // "Post an event", "please create an event", "upload a poster": the poster card straight away, no model call.
-  const POST_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+)?((post|create|add)\s+(an?\s+|new\s+|an?\s+new\s+)?events?|upload\s+(an?\s+)?poster)\s*[.!]?\s*$/i;
+  const POST_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+|i want to\s+|help me\s+)?((post|create|add|publish)\s+(an?\s+|new\s+|an?\s+new\s+|this\s+|my\s+)?(events?|poster)|upload\s+(an?\s+|this\s+)?poster)\b[^?]{0,60}[.!]?\s*$/i;
+  // "Find new leads", "generate leads", "run the scan": the scan card straight away, no model call (same as /leads).
+  const SCAN_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+)?((run|start|get|load|fetch|pull|find)\b[^?]{0,25}\b(new|more|fresh)\s+(instagram\s+|tiktok\s+)?leads?\b|generate\b[^?]{0,25}\bleads?\b|(run|start)\b[^?]{0,15}\b(scan|scrape)\b|scan\s+(instagram|for (new\s+)?leads)\b)/i;
   const SAFE_ID = /^[A-Za-z0-9_.:-]{1,120}$/;   // events.id rule (db/safe_ids_and_urls.sql); UUIDs pass too
   const COST = {
     instagram_scan: 'This uses about $1 of the Apify credit ($5 a month).',
@@ -3911,6 +3937,7 @@ async function adminSqpFeature(promoId, on) {
     if (empty) empty.remove();
     line('me', q);
     inp.value = '';
+    if (SCAN_ASK.test(q)) { await runIntent('instagram_scan'); return; }
     if (POST_ASK.test(q)) { await runIntent('post_event'); return; }
     const wait = line('muted', 'Thinking…');
     setBusy(true);
@@ -3973,7 +4000,12 @@ async function adminSqpFeature(promoId, on) {
 
   // ── Intents: data from the admin GET routes, ids kept in closures, text only via textContent ──
   async function runIntent(type) {
-    const build = type === 'attention' ? attentionCard : type === 'weekly_summary' ? summaryCard : type === 'post_event' ? postEventCard : null;
+    const build = type === 'attention' ? attentionCard : type === 'weekly_summary' ? summaryCard : type === 'post_event' ? postEventCard
+      : type === 'instagram_scan' ? turn => {
+        turn.appendChild(el('div', 'as-msg', 'The Instagram scan looks for new Durban organisers, venues, events and food places. It takes a few minutes; the new leads then show on /leads.'));
+        const row = actionRow({ type, label: 'Run the Instagram lead scan' });
+        if (row) { turn.appendChild(row); row.querySelector('button').click(); }   // cost + Confirm; nothing runs until Confirm
+      } : null;
     if (!build) return;
     const turn = el('div', 'as-turn');
     list.appendChild(turn);

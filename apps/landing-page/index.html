@@ -9421,8 +9421,10 @@ async function loadSquadPlans(squadId) {
   pane.innerHTML = '<div style="padding:20px;font-size:.78rem;color:var(--mu)">Loading…</div>';
   try {
     const { plans } = await Api.get('/squads/' + squadId + '/plans', { auth: 'optional' });
+    (plans || []).forEach(p => { _sqPlanCache[p.id] = p; });
     renderPlansList(pane, plans || [], squadId);
-    if (_sqWantChooser === squadId) { _sqWantChooser = null; sqPlanChooser(squadId); }
+    if (_sqWantForm && _sqWantForm.squadId === squadId) { const w = _sqWantForm; _sqWantForm = null; showCreatePlanForm(squadId, w.pf); }
+    else if (_sqWantChooser === squadId) { _sqWantChooser = null; sqPlanChooser(squadId); }
   } catch(e) { pane.innerHTML = '<div style="padding:16px;font-size:.78rem;color:var(--mu)">Could not load plans.</div>'; }
 }
 
@@ -9466,6 +9468,7 @@ function renderPlansList(pane, plans, squadId) {
           <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
             ${goingCount?`<span style="font-size:.66rem;color:var(--li)">✓ ${goingCount} going</span>`:''}
             ${maybeCount?`<span style="font-size:.66rem;color:var(--mu)">? ${maybeCount} maybe</span>`:''}
+            ${currentUser && p.creator_id === currentUser.id ? `<button type="button" onclick="sqEditPlan(${jsStr(squadId)},${jsStr(p.id)})" style="margin-left:auto;background:transparent;border:1px solid var(--border);border-radius:50px;color:var(--mu2);font-size:.66rem;font-weight:700;padding:3px 10px;cursor:pointer">✏️ Edit</button>` : ''}
           </div>
         </div>
       </div>
@@ -9496,7 +9499,7 @@ function showCreatePlanForm(squadId, prefill) {
   pane.innerHTML = `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
       <button onclick="loadSquadPlans('${x(squadId)}')" style="background:transparent;border:none;color:var(--mu2);font-size:1.2rem;cursor:pointer;padding:0 4px 0 0">←</button>
-      <div style="font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800">Plan an Outing</div>
+      <div style="font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800">${pf.plan_id ? 'Edit plan' : 'Plan an Outing'}</div>
     </div>
     <div style="font-size:.68rem;color:var(--mu);font-weight:700;margin-bottom:6px;letter-spacing:.06em;text-transform:uppercase">Outing Type</div>
     <div id="outing-type-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${typePills}</div>
@@ -9514,7 +9517,7 @@ function showCreatePlanForm(squadId, prefill) {
         <div style="font-size:.62rem;color:var(--mu);font-weight:700;margin-bottom:4px;letter-spacing:.06em;text-transform:uppercase">Budget/person</div>
         <div style="display:flex;align-items:center;gap:4px">
           <span style="font-family:'Bebas Neue',sans-serif;font-size:1rem;color:var(--or)">R</span>
-          <input id="plan-budget" class="sq-input" type="number" min="0" max="99999" placeholder="0" style="margin-bottom:0;width:100%;text-align:right"/>
+          <input id="plan-budget" class="sq-input" type="number" min="0" max="99999" placeholder="0" value="${pf.budget_per_person ? x(pf.budget_per_person) : ''}" style="margin-bottom:0;width:100%;text-align:right"/>
         </div>
       </div>
     </div>
@@ -9523,7 +9526,8 @@ function showCreatePlanForm(squadId, prefill) {
       <span>🎟</span><span style="flex:1">${x(pf.name||'Linked event')}</span>
       <button onclick="document.getElementById('plan-event-id').remove();this.closest('div').remove()" style="background:transparent;border:none;color:var(--mu);cursor:pointer;font-size:.8rem">✕</button>
     </div>` : ''}
-    <button onclick="submitPlan('${x(squadId)}')" style="width:100%;padding:12px;background:linear-gradient(135deg,#B026FF,#CC4400);border:none;border-radius:50px;color:#fff;font-family:'Syne',sans-serif;font-weight:700;font-size:.85rem;cursor:pointer;margin-top:12px">Save Plan</button>`;
+    <button onclick="submitPlan('${x(squadId)}', ${jsStr(pf.plan_id || '')})" style="width:100%;padding:12px;background:linear-gradient(135deg,#B026FF,#CC4400);border:none;border-radius:50px;color:#fff;font-family:'Syne',sans-serif;font-weight:700;font-size:.85rem;cursor:pointer;margin-top:12px">${pf.plan_id ? 'Save changes' : 'Save Plan'}</button>
+    ${pf.plan_id ? `<button type="button" onclick="deleteSqPlan(${jsStr(squadId)}, ${jsStr(pf.plan_id)})" style="width:100%;padding:10px;background:transparent;border:1px solid rgba(255,45,154,.35);border-radius:50px;color:var(--pk);font-family:'Syne',sans-serif;font-weight:700;font-size:.78rem;cursor:pointer;margin-top:8px">Delete plan</button>` : ''}`;
   // auto-select General pill
   const ot = OUTING_ICONS[pf.outing_type] ? pf.outing_type : 'general';
   setTimeout(() => sqSelectOutingType(ot, document.querySelector(`[data-otype="${ot}"]`)), 0);
@@ -9537,7 +9541,7 @@ function sqSelectOutingType(typeId, el) {
   const inp = document.getElementById('plan-outing-type'); if (inp) inp.value = typeId;
 }
 
-async function submitPlan(squadId) {
+async function submitPlan(squadId, planId) {
   const title = (document.getElementById('plan-title')?.value||'').trim();
   const plan_date = document.getElementById('plan-date')?.value;
   const plan_time = document.getElementById('plan-time')?.value||null;
@@ -9551,11 +9555,32 @@ async function submitPlan(squadId) {
   if (!plan_date) { showToast('Date is required'); return; }
   if (!currentUser) { showToast('Sign in first'); return; }
   try {
-    await Api.post('/squads/' + squadId + '/plans', { title, plan_date, plan_time, location_name, notes, outing_type, budget_per_person, event_id }, { auth: true });
-    showToast('✅ Plan saved!');
+    if (planId) await Api.patch('/squads/' + squadId + '/plans/' + planId, { title, plan_date, plan_time, location_name, notes, outing_type, budget_per_person }, { auth: true });
+    else await Api.post('/squads/' + squadId + '/plans', { title, plan_date, plan_time, location_name, notes, outing_type, budget_per_person, event_id }, { auth: true });
+    showToast(planId ? '✅ Plan updated' : '✅ Plan saved!');
     loadSquadPlans(squadId);
   } catch(e) { showToast(e.message || 'Could not save plan'); }
 }
+
+async function deleteSqPlan(squadId, planId) {
+  if (!confirm('Delete this plan for everyone in the squad?')) return;
+  try {
+    await Api.del('/squads/' + squadId + '/plans/' + planId, undefined, { auth: true });
+    showToast('Plan deleted');
+    loadSquadPlans(squadId);
+  } catch (e) { showToast(e.message || 'Could not delete the plan'); }
+}
+// Edit a plan you made (from Plans or the Calendar)
+let _sqPlanCache = {};
+function sqEditPlan(squadId, planId) {
+  const p = _sqPlanCache[planId]; if (!p) return;
+  _sqWantForm = { squadId, pf: { plan_id: p.id, name: p.title, date_local: p.plan_date, time_local: p.plan_time, location: p.location_name,
+    notes: p.notes, outing_type: p.outing_type, budget_per_person: p.budget_per_person } };
+  showSqTab('plans', squadId);
+}
+// Calendar → "＋ Plan on this day"
+function sqPlanOnDay(squadId, ds) { _sqWantForm = { squadId, pf: { date_local: ds } }; showSqTab('plans', squadId); }
+let _sqWantForm = null;
 
 async function rsvpPlan(squadId, planId, status) {
   if (!currentUser) { showToast('Sign in first'); return; }
@@ -10132,6 +10157,7 @@ async function loadSqCalendar(squadId) {
   // Build a quick-lookup registry for the "+ Plan" button
   window._sqEvReg = {};
   feedEvents.forEach(e => { window._sqEvReg[e.id] = e; });
+  plans.forEach(p => { _sqPlanCache[p.id] = p; });
   const planDates = new Set(plans.map(p => p.plan_date));
   const todayStr = new Date().toISOString().split('T')[0];
   const eventDateMap = {};
@@ -10167,16 +10193,18 @@ async function loadSqCalendar(squadId) {
     if (sel) {
       const dayPlans = pl.filter(p => p.plan_date === sel);
       const dayEvs = edm[sel] || [];
-      if (dayPlans.length || dayEvs.length) {
+      {
         detailHtml = `<div style="margin-top:12px;background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:10px 12px">
           <div style="font-size:.66rem;font-family:'Syne',sans-serif;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin-bottom:8px">${new Date(sel+'T00:00:00').toLocaleDateString('en-ZA',{weekday:'long',day:'numeric',month:'long'})}</div>
-          ${dayPlans.map(p=>`<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)">
+          ${dayPlans.map(p=>{ const mine = currentUser && p.creator_id === currentUser.id; return `<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)">
             <span>${OUTING_ICONS[p.outing_type||'general']||'📅'}</span>
-            <div><div style="font-size:.82rem;font-weight:700">${x(p.title)}</div>${p.plan_time?`<div style="font-size:.66rem;color:var(--cy)">🕐 ${p.plan_time.slice(0,5)}</div>`:''}</div>
-          </div>`).join('')}
+            <div style="flex:1;min-width:0"><div style="font-size:.82rem;font-weight:700">${x(p.title)}</div>${p.plan_time?`<div style="font-size:.66rem;color:var(--cy)">🕐 ${p.plan_time.slice(0,5)}</div>`:''}</div>
+            ${mine ? `<button type="button" onclick="sqEditPlan(${jsStr(sid)},${jsStr(p.id)})" style="flex-shrink:0;background:transparent;border:1px solid var(--border);border-radius:50px;color:var(--mu2);font-size:.64rem;font-weight:700;padding:4px 10px;cursor:pointer">✏️ Edit</button>` : ''}
+          </div>`; }).join('')}
           ${dayEvs.slice(0,3).map(e=>`<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);cursor:pointer" onclick="openEv('${x(e.id)}')">
             <span>🎟</span><div><div style="font-size:.82rem;font-weight:700">${x(e.name)}</div><div style="font-size:.66rem;color:#B026FF">${x(e.venue_city||'')}</div></div>
           </div>`).join('')}
+          ${sel >= todayStr ? `<button type="button" class="sqx-btn" style="margin:10px 0 0" onclick="sqPlanOnDay(${jsStr(sid)},${jsStr(sel)})">＋ Plan on this day</button>` : (dayPlans.length || dayEvs.length ? '' : '<div style="font-size:.72rem;color:var(--mu)">Nothing planned on this day.</div>')}
         </div>`;
       }
     }
