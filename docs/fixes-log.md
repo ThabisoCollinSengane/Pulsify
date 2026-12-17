@@ -807,3 +807,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - **Me tab:** the 🎬 row (`#mm-creator-row`, `refreshCreatorRow`) reads "My Drops · N active · Booked: <title>" for
   approved creators (opens My Drops) or "Creator application · In review" for applicants.
 - `/?drops=mine` opens My Drops.
+
+### Drops: email alerts + dashboard bells (17 Dec 2026)
+- Every Drop notification now also emails the person (sign-in address via `auth.admin.getUserById`): `dropEmail` (lib/shared.js) → `sendDropEmail` (lib/email.js, DROPS_NOTE footer, never names/contacts the other side). Best effort: a failed email never stops a move.
+- Creator: their own Accept now sends a `TAKEN` confirmation ("It's yours…"); admin moves send the existing messages. Approving a creator application emails them too.
+- Business/organiser: ACCEPTED (creator picked), SCHEDULED, POSTED, COMPLETED → bell + email, link `/business#drops` / `/organizer#drops`.
+- Business/organiser bells (`openSNPanel`) showed system notifications blank (they only read `message`): now show bold title + body, and Drop ones open the Drops panel (`hashchange` reloads it when already on the page).

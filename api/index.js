@@ -2,7 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
 const { sendOrderEmail, unsubToken } = require('../lib/email');
 const { queueEmail } = require('../lib/email-queue');
-const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES, DROP_TRACK, dropResults, dropVisitCounts, notifyDropPartner } = require('../lib/shared');
+const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES, DROP_TRACK, dropResults, dropVisitCounts, notifyDropPartner, notifyDropCreator } = require('../lib/shared');
 const { syncTicketPurchase, syncBusinessRegistration, deleteContact } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const { SA_BANK_CODES } = require('../lib/payouts');
@@ -3501,7 +3501,7 @@ module.exports = async (req, res) => {
         if (!DROP_MOVES[from].includes(to)) throw new Error('bad move');
         let qy = sb().from('drops').update({ ...set, status: to, updated_at: new Date().toISOString() }).eq('id', id).eq('status', from);
         qy = mine ? qy.eq('creator_id', user.id) : qy.is('creator_id', null);
-        const { data, error } = await qy.select('id,title,business_id,event_id,scheduled_for').maybeSingle();
+        const { data, error } = await qy.select('id,title,business_id,event_id,scheduled_for,creator_id').maybeSingle();
         if (error) throw error;
         if (data) {
           const { error: hErr } = await sb().from('drop_status_history').insert({ drop_id: id, from_status: from, to_status: to, actor_id: user.id });
@@ -3515,6 +3515,7 @@ module.exports = async (req, res) => {
           if (!d) return res.status(409).json({ error: 'This drop was just taken. Pick another one.' });
           await notifyAdmins('Drop accepted', `A creator accepted "${d.title}". Send them the brief.`);
           await notifyDropPartner(sb(), d, 'ACCEPTED');
+          await notifyDropCreator(sb(), d, 'TAKEN');   // confirmation (+ email): it's yours, here's what's next
           return res.status(200).json({ success: true, status: 'ACCEPTED' });
         }
         const { data: row, error: rErr } = await sb().from('drops').select('status,business_id,event_id').eq('id', id).eq('creator_id', user.id).maybeSingle();

@@ -1,4 +1,4 @@
-const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode, DROP_MOVES, dropResults, dropVisitCounts, notifyDropPartner, notifyDropCreator } = require('../../lib/shared');
+const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode, DROP_MOVES, dropResults, dropVisitCounts, notifyDropPartner, notifyDropCreator, dropEmail } = require('../../lib/shared');
 // Scraped/typed image links: fix protocol-relative ones, drop anything the events URL check
 // (db/safe_ids_and_urls.sql) would reject instead of failing the whole save.
 const cleanImg = u => {
@@ -2578,6 +2578,7 @@ module.exports = async (req, res) => {
         user_id: id, type: 'system', read: false, title: note[0], body: note[1], data: { entity_type: 'creator', status },
       });
       if (nErr) console.error('[admin/creators] notification', nErr.message);
+      if (status === 'approved') await dropEmail(sb(), id, "You're a Pulsefy creator ✓", 'Your creator application was approved. Open Drops show in Discover → 🎬 Drops: tap Accept to make one yours, and Pulsefy sends you the brief.', '/?drops=mine', 'See open Drops');
       return res.status(200).json({ creator: data });
     }
 
