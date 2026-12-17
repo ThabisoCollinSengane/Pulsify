@@ -17,19 +17,20 @@
   const when = iso => iso ? new Date(iso).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   const safeLink = u => /^https:\/\/([a-z0-9-]+\.)*(tiktok|instagram)\.com\//i.test(u || '') ? u : null;
 
-  function results(r, kind) {
+  function results(r, kind, id) {
     if (!r) return '';
-    const tile = (n, label) => `<div style="flex:1 1 30%;min-width:88px;background:rgba(255,255,255,.04);border:1px solid rgba(168,108,255,.16);border-radius:12px;padding:8px 10px">
+    const tile = (n, label, tid) => `<div${tid ? ` id="${tid}"` : ''} style="flex:1 1 30%;min-width:88px;background:rgba(255,255,255,.04);border:1px solid rgba(168,108,255,.16);border-radius:12px;padding:8px 10px">
       <div style="font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:800;font-variant-numeric:tabular-nums">${esc(n)}</div><div style="font-size:.66rem;color:var(--mu2,#B09CC8)">${label}</div></div>`;
     const ba = (a, b) => `${Number(a) || 0} → ${Number(b) || 0}`;
     return `<div style="margin-top:10px">
       <div style="font-size:.62rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu,#9A8BC4);margin-bottom:6px">Results on Pulsefy</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${tile(r.visits || 0, 'said the visit code at your place', 'dvr-' + esc(id))}
         ${tile(r.view || 0, 'opened from the video link')}${tile(r.pin || 0, 'tapped the ⭐ on the map')}
         ${tile(r.directions || 0, 'tapped Directions')}${kind === 'event' ? tile(r.tickets || 0, 'tapped Get tickets') : ''}
         ${tile(ba(r.saves_before, r.saves_after), 'saves, 14 days before → after')}${kind === 'event' ? tile(ba(r.likes_before, r.likes_after), 'likes, 14 days before → after') : ''}
       </div>
-      <div style="font-size:.62rem;color:var(--mu,#9A8BC4);margin-top:6px;line-height:1.45">People, not taps: each phone counts once. Views and likes on TikTok or Instagram aren't included.</div>
+      <div style="font-size:.62rem;color:var(--mu,#9A8BC4);margin-top:6px;line-height:1.45">Visit code: the visits you counted. The rest: people, not taps; each phone counts once. Views and likes on TikTok or Instagram aren't included.</div>
     </div>`;
   }
 
@@ -49,7 +50,28 @@
       ${d.offer_text ? `<div style="font-size:.74rem;margin-top:8px">🎁 ${esc(d.offer_text)}</div>` : ''}
       ${d.creator ? `<div style="font-size:.72rem;margin-top:6px;color:var(--mu2,#B09CC8)">🎬 ${esc(d.creator)}${handles ? ' · ' + handles : ''}</div>` : ''}
       ${vid ? `<a href="${esc(vid)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:40px;margin-top:8px;padding:0 14px;border-radius:50px;background:linear-gradient(135deg,#B026FF,#FF2D88);color:#fff;font-size:.74rem;font-weight:700;text-decoration:none">▶ Watch the video</a>` : ''}
-      ${results(d.results, d.kind)}
+      ${code(d)}
+      ${results(d.results, d.kind, d.id)}
+    </div>`;
+  }
+
+  // Visit code: the creator puts it in the caption; the staff tap +1 when a customer says it.
+  function code(d) {
+    if (!/^[A-Z2-9]{5}$/.test(d.visit_code || '')) return '';
+    const c = 'PULSE-' + d.visit_code, id = esc(d.id);
+    const btn = (delta, label, aria) => `<button type="button" data-visit="${delta}" data-id="${id}" aria-label="${aria}" style="min-width:48px;min-height:44px;padding:0 14px;border-radius:50px;border:1px solid rgba(168,108,255,.3);background:${delta > 0 ? 'linear-gradient(135deg,#FF2D9A,#FF7A2F)' : 'transparent'};color:#fff;font-family:'Syne',sans-serif;font-size:.8rem;font-weight:800;cursor:pointer">${label}</button>`;
+    return `<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(255,122,47,.08);border:1px dashed rgba(255,122,47,.45)">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <div style="flex:1;min-width:150px">
+          <div style="font-size:.6rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu,#9A8BC4)">Visit code</div>
+          <div style="font-family:'Syne',sans-serif;font-size:1.05rem;font-weight:800;letter-spacing:.06em">${esc(c)}</div>
+        </div>
+        ${d.can_count_visits ? `<div style="display:flex;align-items:center;gap:6px">${btn(-1, '−1', 'Take back one visit')}
+          <span id="dv-${id}" style="min-width:34px;text-align:center;font-family:'Syne',sans-serif;font-weight:800;font-variant-numeric:tabular-nums">${esc(d.visits || 0)}</span>${btn(1, '+1 visit', 'Count one visit')}</div>` : ''}
+      </div>
+      <div style="font-size:.66rem;color:var(--mu2,#B09CC8);margin-top:6px;line-height:1.45">${d.can_count_visits
+        ? 'When a customer says this code at the till or door, tap +1 visit. Tell your staff.'
+        : 'The creator puts this code in the video. Once the video is approved you can count customers who say it here.'}</div>
     </div>`;
   }
 
@@ -66,6 +88,24 @@
         ${drops.length ? drops.map(card).join('') + `<div style="font-size:.66rem;color:var(--mu,#9A8BC4);line-height:1.5">${esc(NOTE)}</div>`
           : '<div style="font-size:.74rem;color:var(--mu2,#B09CC8);line-height:1.55">A Pulsefy creator visits, films and posts about your place, and a gold ⭐ shows it on the map. When Pulsefy sets up a Drop with you, its progress and results show here.</div>'}
       </div>`;
+      if (!el._pfVisit) {
+        el._pfVisit = true;
+        el.addEventListener('click', async ev => {
+          const b = ev.target.closest('button[data-visit]');
+          if (!b || b.disabled) return;
+          b.disabled = true;
+          try {
+            const t = await opts.getToken();
+            const r = await fetch('/api/drops/' + encodeURIComponent(b.dataset.id) + '/visit', { method: 'POST',
+              headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ delta: Number(b.dataset.visit) }) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.error || 'Could not save the visit');
+            const n = el.querySelector('#dv-' + CSS.escape(b.dataset.id)); if (n) n.textContent = String(j.visits);
+            const t2 = el.querySelector('#dvr-' + CSS.escape(b.dataset.id) + ' div'); if (t2) t2.textContent = String(j.visits);
+          } catch (e) { alert(e.message || 'Could not save the visit'); }
+          finally { b.disabled = false; }
+        });
+      }
       if (location.hash === '#drops' && opts.open) { opts.open(); setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); }
     } catch (e) {
       el.innerHTML = `<div style="font-size:.72rem;color:var(--mu,#9A8BC4);margin-bottom:12px">🎬 ${esc(e.message || 'Could not load your Drops')}</div>`;

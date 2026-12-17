@@ -2,7 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
 const { sendOrderEmail, unsubToken } = require('../lib/email');
 const { queueEmail } = require('../lib/email-queue');
-const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES, DROP_TRACK, dropResults, notifyDropPartner } = require('../lib/shared');
+const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES, DROP_TRACK, dropResults, dropVisitCounts, notifyDropPartner } = require('../lib/shared');
 const { syncTicketPurchase, syncBusinessRegistration, deleteContact } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const { SA_BANK_CODES } = require('../lib/payouts');
@@ -147,6 +147,8 @@ function haverBox(lat, lon, km) {
 // 16 Dec 2026: owner set 150 m (was 300 m). The phone's GPS accuracy (metres, from the request
 // body) earns up to 50 m of credit: a place counts when distance - min(accuracy, 50) <= 150.
 const PHOTO_RADIUS_M = 150;
+// Drop visit codes can be counted once the video is approved (db/drops.sql drop_visits).
+const DROP_VISIT_OPEN = ['APPROVED', 'POSTED', 'COMPLETED'];
 const MAX_GPS_CREDIT_M = 50;
 function gpsCredit(accuracy) {
   return Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 5000 ? Math.min(accuracy, MAX_GPS_CREDIT_M) : 0;
@@ -3389,7 +3391,7 @@ module.exports = async (req, res) => {
         ]);
         if (bz.error || ev.error) throw new Error((bz.error || ev.error).message);
         const names = new Map([...(bz.data || []), ...(ev.data || [])].map(p => [p.id, p.name]));
-        const cols = 'id,kind,business_id,event_id,title,offer_text,status,scheduled_for,night,content_url,creator_id,results,created_at';
+        const cols = 'id,kind,business_id,event_id,title,offer_text,status,scheduled_for,night,content_url,creator_id,results,created_at,visit_code';
         // ids in chunks of 100 (an organiser can have hundreds of events; one long .in() list breaks the URL)
         const chunks = (a, n = 100) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
         const lists = await Promise.all([
@@ -3403,6 +3405,7 @@ module.exports = async (req, res) => {
         const { data: crs, error: crErr } = crIds.length ? await sb().from('drop_creators').select('user_id,handle_instagram,handle_tiktok').in('user_id', crIds) : { data: [] };
         if (crErr) throw new Error(crErr.message);
         const cm = new Map((crs || []).map(c => [c.user_id, c]));
+        const visits = rows.length ? await dropVisitCounts(sb(), rows.map(d => d.id)) : {};
         const drops = await Promise.all(rows.map(async d => {
           const c = live(d) ? cm.get(d.creator_id) : null;
           let results = d.results || null;
@@ -3411,10 +3414,47 @@ module.exports = async (req, res) => {
             status: d.status, scheduled_for: d.scheduled_for, night: d.night,
             creator: d.creator_id ? 'Creator #' + (parseInt(d.creator_id.replace(/-/g, '').slice(0, 8), 16) % 900 + 100) : null,
             handle_instagram: c?.handle_instagram || null, handle_tiktok: c?.handle_tiktok || null,
-            content_url: live(d) ? d.content_url : null, results };
+            content_url: live(d) ? d.content_url : null,
+            results: results ? { ...results, visits: visits[d.id] || 0 } : null,   // visits are tapped after COMPLETED too: always live
+            visit_code: d.visit_code, visits: visits[d.id] || 0, can_count_visits: DROP_VISIT_OPEN.includes(d.status) };
         }));
         return res.status(200).json({ drops });
       } catch (e) { console.error('[drops/partner]', e.message); return res.status(500).json({ error: 'Could not load your Drops' }); }
+    }
+
+    /* ─── POST /drops/:id/visit ── { delta: 1 | -1 } — the business owner / event organiser counts a visit-code use
+       (someone said the Drop's code at the till or door). -1 removes their own latest tap. Counts only, never who. */
+    const dropVisitMatch = url.match(/^\/drops\/([0-9a-f-]{36})\/visit$/i);
+    if (dropVisitMatch && req.method === 'POST') {
+      if (rateLimited(req, res, { key: 'drop-visit', limit: 60, windowMs: 60000 })) return;
+      const user = await verifyToken(tokenFrom(req));
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const id = dropVisitMatch[1].toLowerCase(), delta = (req.body || {}).delta;
+      if (delta !== 1 && delta !== -1) return res.status(400).json({ error: 'delta must be 1 or -1' });
+      try {
+        const { data: d, error } = await sb().from('drops').select('id,status,business_id,event_id').eq('id', id).maybeSingle();
+        if (error) throw error;
+        if (!d) return res.status(404).json({ error: 'Not found' });
+        const { data: own, error: oErr } = d.business_id
+          ? await sb().from('businesses').select('id').eq('id', d.business_id).eq('owner_id', user.id).maybeSingle()
+          : await sb().from('events').select('id').eq('id', d.event_id).eq('organiser_id', user.id).maybeSingle();
+        if (oErr) throw oErr;
+        if (!own) return res.status(403).json({ error: 'This Drop is not on your place or event' });
+        if (!DROP_VISIT_OPEN.includes(d.status)) return res.status(409).json({ error: 'Visits count once the video is approved' });
+        const count = async () => (await dropVisitCounts(sb(), [id]))[id] || 0;
+        if (delta === 1) {
+          if (await count() >= 5000) return res.status(409).json({ error: 'That is the most visits one Drop can count' });
+          const { error: iErr } = await sb().from('drop_visits').insert({ drop_id: id, by_user: user.id });
+          if (iErr) throw iErr;
+        } else {
+          const { data: last, error: lErr } = await sb().from('drop_visits').select('id').eq('drop_id', id).eq('by_user', user.id).order('id', { ascending: false }).limit(1).maybeSingle();
+          if (lErr) throw lErr;
+          if (!last) return res.status(409).json({ error: 'No visit of yours to take back' });
+          const { error: dErr } = await sb().from('drop_visits').delete().eq('id', last.id);
+          if (dErr) throw dErr;
+        }
+        return res.status(200).json({ visits: await count() });
+      } catch (e) { console.error('[drops/visit]', e.message); return res.status(500).json({ error: 'Could not save the visit' }); }
     }
 
     /* ─── Drops, creator side (db/drops.sql) ── approved creators only; allow-listed fields
@@ -3430,11 +3470,11 @@ module.exports = async (req, res) => {
       if (cErr) { console.error('[drops]', cErr.message); return res.status(500).json({ error: 'Could not load' }); }
       if (url === '/drops/mine') {
         if (!cr) return res.status(200).json({ drops: [] });
-        const { data, error } = await sb().from('drops').select('id,kind,business_id,event_id,title,brief,offer_text,scheduled_for,night,status,content_url,safety_plan')
+        const { data, error } = await sb().from('drops').select('id,kind,business_id,event_id,title,brief,offer_text,scheduled_for,night,status,content_url,safety_plan,visit_code')
           .eq('creator_id', user.id).order('created_at', { ascending: false }).limit(50);
         if (error) { console.error('[drops/mine]', error.message); return res.status(500).json({ error: 'Could not load' }); }
         const before = ['ACCEPTED', 'BRIEFED'];   // safety plan shows once the drop is SCHEDULED
-        try { return res.status(200).json({ drops: (await dropPlaces(data || [])).map(d => ({ ...d, safety_plan: before.includes(d.status) ? null : d.safety_plan })) }); }
+        try { return res.status(200).json({ drops: (await dropPlaces(data || [])).map(d => ({ ...d, safety_plan: before.includes(d.status) ? null : d.safety_plan, visit_code: before.includes(d.status) ? null : d.visit_code })) }); }
         catch (e) { console.error('[drops/mine]', e.message); return res.status(500).json({ error: 'Could not load' }); }
       }
       if (cr?.status !== 'approved') return res.status(403).json({ error: 'Drops are for approved Pulsefy creators' });

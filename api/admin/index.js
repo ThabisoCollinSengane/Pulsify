@@ -1,4 +1,4 @@
-const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode, DROP_MOVES, dropResults, notifyDropPartner } = require('../../lib/shared');
+const { sb, sbAs, authUser, tokenFrom, corsHeaders, verifyToken, logAdminAction, rateLimited, captureError, geocodeSA, checkPinVsTown, provCode, DROP_MOVES, dropResults, dropVisitCounts, notifyDropPartner } = require('../../lib/shared');
 // Scraped/typed image links: fix protocol-relative ones, drop anything the events URL check
 // (db/safe_ids_and_urls.sql) would reject instead of failing the whole save.
 const cleanImg = u => {
@@ -72,11 +72,47 @@ const DROP_NEEDS_CREATOR = ['ACCEPTED', 'BRIEFED', 'SCHEDULED', 'IN_PROGRESS', '
 const DROP_NEEDS_CONTENT = ['CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED', 'COMPLETED'];
 const DROP_SAFETY_KEYS = ['buddy', 'ride_home', 'check_in_by', 'notes'];
 const DROP_ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
-const DROP_COLS = 'id,kind,business_id,event_id,title,brief,offer_text,funded_by,pulsefy_budget_zar,status,creator_id,scheduled_for,night,safety_plan,content_url,created_at,updated_at';
+const DROP_COLS = 'id,kind,business_id,event_id,title,brief,offer_text,funded_by,pulsefy_budget_zar,status,creator_id,scheduled_for,night,safety_plan,content_url,created_at,updated_at,visit_code';
 // Admin-only: step a Drop back (fix a mistake, take a video down) or reopen a stopped one.
 const DROP_CHAIN = ['LEAD', 'PITCHED', 'ACCEPTED', 'BRIEFED', 'SCHEDULED', 'IN_PROGRESS', 'CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED', 'COMPLETED'];
 const dropBackMoves = st => ['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(st) ? ['PITCHED']
   : DROP_CHAIN.slice(1, Math.max(1, DROP_CHAIN.indexOf(st))).reverse();
+// Creator scorecard (admin): what each creator delivered, from their Drops, the step history and visit codes.
+// on_time = video sent within 48 h of checking in. Level: New (none done) → Regular → Top (3+ done, no no-shows); Watch = 2+ no-shows.
+async function creatorScorecards(userIds) {
+  const out = {};
+  if (!userIds.length) return out;
+  const drops = [];
+  for (let i = 0; i < userIds.length; i += 100) {
+    const { data, error } = await sb().from('drops').select('id,creator_id,status,results').in('creator_id', userIds.slice(i, i + 100)).limit(5000);
+    if (error) throw new Error(error.message);
+    drops.push(...(data || []));
+  }
+  const ids = drops.map(d => d.id), hist = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await sb().from('drop_status_history').select('drop_id,to_status,created_at')
+      .in('drop_id', ids.slice(i, i + 100)).in('to_status', ['IN_PROGRESS', 'CONTENT_SUBMITTED']).limit(5000);
+    if (error) throw new Error(error.message);
+    (data || []).forEach(h => { (hist[h.drop_id] = hist[h.drop_id] || {})[h.to_status] = h.created_at; });
+  }
+  const visits = ids.length ? await dropVisitCounts(sb(), ids) : {};
+  for (const d of drops) {
+    const s = out[d.creator_id] = out[d.creator_id] || { drops: 0, done: 0, no_shows: 0, timed: 0, on_time: 0, people: 0, visits: 0 };
+    s.drops++;
+    if (['POSTED', 'COMPLETED'].includes(d.status)) s.done++;
+    if (['NO_SHOW', 'SKIP_ATTEMPT'].includes(d.status)) s.no_shows++;
+    const h = hist[d.id];
+    if (h && h.IN_PROGRESS && h.CONTENT_SUBMITTED) { s.timed++; if (new Date(h.CONTENT_SUBMITTED) - new Date(h.IN_PROGRESS) <= 48 * 3600000) s.on_time++; }
+    if (d.results) s.people += (Number(d.results.view) || 0);
+    s.visits += visits[d.id] || 0;
+  }
+  for (const s of Object.values(out)) {
+    s.on_time_pct = s.timed ? Math.round(100 * s.on_time / s.timed) : null;
+    s.level = s.no_shows >= 2 ? 'Watch' : s.done >= 3 && !s.no_shows ? 'Top' : s.done >= 1 ? 'Regular' : 'New';
+    delete s.timed; delete s.on_time;
+  }
+  return out;
+}
 const dropSafetyOk = p => !!p && ['buddy', 'ride_home', 'check_in_by'].every(k => p[k]);
 // Editable fields from b (PATCH passes b merged over the stored row) → { value } or { error }.
 function cleanDrop(b) {
@@ -2512,7 +2548,9 @@ module.exports = async (req, res) => {
       const ids = (data || []).map(c => c.user_id);
       const { data: profs } = ids.length ? await sb().from('profiles').select('id,display_name,username').in('id', ids) : { data: [] };
       const pm = Object.fromEntries((profs || []).map(p => [p.id, p]));
-      return res.status(200).json({ creators: (data || []).map(c => ({ ...c, display_name: pm[c.user_id]?.display_name || null, username: pm[c.user_id]?.username || null })) });
+      let cards = {};
+      try { cards = await creatorScorecards(ids); } catch (e) { console.error('[admin/creators] scorecard', e.message); }
+      return res.status(200).json({ creators: (data || []).map(c => ({ ...c, display_name: pm[c.user_id]?.display_name || null, username: pm[c.user_id]?.username || null, scorecard: cards[c.user_id] || null })) });
     }
 
     /* ─── PATCH /admin/creators/:user_id ── { status: approved|rejected|suspended } ── */
@@ -2562,6 +2600,8 @@ module.exports = async (req, res) => {
       ]);
       const map = (r, k) => Object.fromEntries((r.data || []).map(x => [x[k], x]));
       const bm = map(bz, 'id'), em = map(ev, 'id'), cm = map(cr, 'user_id');
+      let visits = {};
+      try { visits = list.length ? await dropVisitCounts(sb(), list.map(d => d.id)) : {}; } catch (e) { console.error('[admin/drops] visits', e.message); }
       // Budget = planned Pulsefy spend (rejected drops left out); month = SA calendar month of created_at.
       const month = s => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit' }).format(new Date(s));
       const thisMonth = month(Date.now());
@@ -2573,7 +2613,7 @@ module.exports = async (req, res) => {
         if (month(d.created_at) === thisMonth) budget.month_zar += d.pulsefy_budget_zar;
       }
       return res.status(200).json({
-        drops: list.map(d => ({ ...d, place: d.business_id ? bm[d.business_id] || null : em[d.event_id] || null, creator: cm[d.creator_id] || null, moves: DROP_MOVES[d.status], back: dropBackMoves(d.status) })),
+        drops: list.map(d => ({ ...d, place: d.business_id ? bm[d.business_id] || null : em[d.event_id] || null, creator: cm[d.creator_id] || null, moves: DROP_MOVES[d.status], back: dropBackMoves(d.status), visits: visits[d.id] || 0 })),
         budget,
       });
     }

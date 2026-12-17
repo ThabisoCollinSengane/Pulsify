@@ -780,3 +780,16 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   category `creator`. The model never names `tiktok_profiles`.
 - Both TikTok scans put "Views: best Xk, typical Yk (N videos seen)" at the top of the lead's description, add views to
   the score, and refresh followers/views on leads still `new` (others are left alone).
+
+### 17 Dec 2026 — Drop visit codes + creator scorecard
+- **Visit code:** every Drop has `drops.visit_code` (5 chars, shown `PULSE-XXXXX`, default `drop_new_visit_code()`, service
+  role only). The creator sees it from SCHEDULED on (`/drops/mine`) and says it in the video/caption. The business owner /
+  event organiser sees it in the 🎬 Drops panel and, once the Drop is APPROVED/POSTED/COMPLETED (`DROP_VISIT_OPEN`), taps
+  `+1 visit` / `−1` → `POST /drops/:id/visit {delta}` (owner check on businesses.owner_id / events.organiser_id; −1 removes
+  their own latest tap; max 5000 per Drop; 60/min). Rows in `drop_visits` (RLS on, no policies) hold only drop, who tapped
+  (the staff account) and when — never the customer. `dropResults` adds `visits`; `/drops/partner` always sends the live
+  count (taps continue after COMPLETED, so the snapshot's number is overridden). Admin drop cards show code + visits.
+- **Creator scorecard:** `GET /admin/creators` adds `scorecard` per creator (`creatorScorecards`): Drops done / assigned,
+  no-shows (NO_SHOW + SKIP_ATTEMPT), video within 48 h of check-in (history IN_PROGRESS → CONTENT_SUBMITTED), people
+  reached (results.view), visit codes said; level New / Regular / Top (3+ done, no no-shows) / Watch (2+ no-shows).
+- Privacy policy 1.8 mentions visit codes.
