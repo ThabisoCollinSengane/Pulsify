@@ -112,5 +112,10 @@
     }
   }
 
-  window.DropsPartner = { mount(el, opts) { if (el && opts && typeof opts.getToken === 'function') load(el, opts); } };
+  window.DropsPartner = { mount(el, opts) {
+    if (!el || !opts || typeof opts.getToken !== 'function') return;
+    load(el, opts);
+    // A Drop notification tapped on this page only changes the hash: reload the panel and jump to it.
+    window.addEventListener('hashchange', () => { if (location.hash === '#drops') { if (typeof closeSNPanel === 'function') closeSNPanel(); load(el, opts); } });
+  } };
 })();
