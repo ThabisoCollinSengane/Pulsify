@@ -767,3 +767,16 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   reaches the home page (handoff → /organizer Lumi → Publish).
 - **Lumi:** fan Lumi's APP_GUIDE covers Squads, Community and Drops (siza app-topic regex now matches squad/drop/creator/
   community/calendar); organiser and business guides explain 🎬 Creator Drops with the panel's own step names.
+
+### 17 Dec 2026 — TikTok creator scan + add TikTok accounts by hand
+- Why TikTok couldn't be scanned on demand: TikTok was only in the Monday `weekly` scan; the assistant's only on-demand
+  scan was `instagram_scan` (SCAN=instagram skips TikTok).
+- `SCAN=tiktok` (assistant/Tools "Find TikTok creators", `tiktok_scan`, ~$0.80): TikTok only, Durban food + lifestyle
+  hashtags (`TT_TAGS_CREATORS`). Keeps an account only if one of its videos has more than `MIN_VIEWS` (1,000) plays;
+  followers don't gate. Accounts with creator/lifestyle words and no other category become `creator`.
+- `SCAN=profiles` (Tools / assistant "Add TikTok accounts", page-only `tiktok_profiles`, ~$0.02 an account): the admin
+  pastes up to 20 tiktok.com/@ links or @names (`tiktokHandles` on the server, `ttHandles` on the page; vm.tiktok.com short
+  links have no name and are refused) → workflow input `profiles` → last 6 videos each; no town/fit/views gate; default
+  category `creator`. The model never names `tiktok_profiles`.
+- Both TikTok scans put "Views: best Xk, typical Yk (N videos seen)" at the top of the lead's description, add views to
+  the score, and refresh followers/views on leads still `new` (others are left alone).

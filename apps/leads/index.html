@@ -374,6 +374,8 @@ body.as-on .main-wrap{padding-bottom:96px}
       <button class="tm-item" role="menuitem" onclick="closeTools();openTemplatesModal()">📋 Outreach templates</button>
       <button class="tm-item" role="menuitem" onclick="closeTools();exportToCSV()">📎 Export CSV<span class="tm-sub">Everything matching the current filters</span></button>
       <button class="tm-item" role="menuitem" id="hs-sync-btn" onclick="syncAllToHubSpot(this)">⇪ Sync all to HubSpot</button>
+      <button class="tm-item" role="menuitem" onclick="closeTools();if(!window._leadsAsIntent||!_leadsAsIntent('add_tiktok'))toast('The assistant is still loading. Try again in a moment.',false)">🎵 Add TikTok accounts<span class="tm-sub">Paste links: Pulsefy adds them with followers + views</span></button>
+      <button class="tm-item" role="menuitem" onclick="closeTools();if(!window._leadsAsIntent||!_leadsAsIntent('tiktok_scan'))toast('The assistant is still loading. Try again in a moment.',false)">🎵 Find TikTok creators<span class="tm-sub">Durban food + lifestyle, videos over 1k views</span></button>
       <button class="tm-item" role="menuitem" onclick="closeTools();openScrapeModal()">🔍 Scrape map venues (OSM)<span class="tm-sub">May return 0 — the map server often blocks us</span></button>
       <button class="tm-item" role="menuitem" id="tm-email" onclick="emailToolClick()">✉️ Email status<span class="tm-sub" id="tm-email-sub">Checking…</span></button>
       <button class="tm-item" role="menuitem" id="tm-replies" onclick="checkRepliesTool()">↩ Check email replies<span class="tm-sub" id="tm-replies-sub">Replies to our emails in hello@pulsefy.co.za</span></button>
@@ -2268,6 +2270,8 @@ function fmtDate(ts) {
   const QUICK = [
     { label: 'Post an event', type: 'post_event' },
     { label: 'Find new leads', type: 'instagram_scan' },
+    { label: 'Find TikTok creators', type: 'tiktok_scan' },
+    { label: 'Add TikTok accounts', type: 'add_tiktok' },
     { label: 'Who should I contact first?', type: 'top_leads' },
     { label: 'Mark as contacted', type: 'set_status', params: { status: 'contacted' } },
     { label: 'Open WhatsApp', type: 'whatsapp' },
@@ -2281,9 +2285,11 @@ function fmtDate(ts) {
   const COST = {
     instagram_scan: 'This uses about $1 of the Apify credit ($5 a month).',
     organiser_pull: 'This uses about $0.03 per organiser of the Apify credit.',
+    tiktok_scan: 'This uses about $0.80 of the Apify credit ($5 a month).',
+    tiktok_profiles: 'This uses about $0.02 per account of the Apify credit ($5 a month).',
   };
   // A request (not a question) to run/find new leads or a scan: "Run new leads", "Find more leads", "Start the scan".
-  const SCAN_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+)?((run|start|get|load|fetch|pull|find)\b[^?]{0,25}\b(new|more|fresh)\s+(instagram\s+|tiktok\s+)?leads?\b|generate\b[^?]{0,25}\bleads?\b|(run|start)\b[^?]{0,15}\b(scan|scrape)\b|scan\s+(instagram|for (new\s+)?leads)\b)/i;
+  const SCAN_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+)?((run|start|get|load|fetch|pull|find)\b[^?]{0,25}\b(new|more|fresh)\s+(instagram\s+|tiktok\s+)?leads?\b|generate\b[^?]{0,25}\bleads?\b|(run|start)\b[^?]{0,15}\b(scan|scrape)\b|scan\s+(instagram|for (new\s+)?leads)\b|(find|get|scan|search)\b[^?]{0,20}\btik ?tok\b)/i;
   // "Post an event", "please create an event", "upload a poster": the poster card straight away, no model call.
   const POST_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+|i want to\s+|help me\s+)?((post|create|add|publish)\s+(an?\s+|new\s+|an?\s+new\s+|this\s+|my\s+)?(events?|poster)|upload\s+(an?\s+|this\s+)?poster)\b[^?]{0,60}[.!]?\s*$/i;
   // Not who Pulsefy is for (shops, salons, churches, property): never in "Contact these first".
@@ -2391,6 +2397,14 @@ function fmtDate(ts) {
     fab.focus();
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && mounted) close(); });
+  // Tools menu → open the assistant on one of its page-only cards.
+  window._leadsAsIntent = type => {
+    if (!mounted) return false;
+    open();
+    const empty = list.querySelector('.as-empty'); if (empty) empty.remove();
+    runIntent(type);
+    return true;
+  };
   // Phones: keep the sheet (and its input) above the on-screen keyboard.
   const vv = window.visualViewport;
   function fit() {
@@ -2466,7 +2480,7 @@ function fmtDate(ts) {
     line('me', q);
     inp.value = '';
     // "Run new leads", "find more leads", "start the scan": the scan card straight away, no model call.
-    if (SCAN_ASK.test(q)) { await runIntent('instagram_scan'); return; }
+    if (SCAN_ASK.test(q)) { await runIntent(/tik ?tok/i.test(q) ? 'tiktok_scan' : 'instagram_scan'); return; }
     if (POST_ASK.test(q)) { await runIntent('post_event'); return; }
     const wait = line('muted', 'Thinking…');
     setBusy(true);
@@ -2603,15 +2617,15 @@ function fmtDate(ts) {
       box.appendChild(row);
       wrap.appendChild(box);
       no.addEventListener('click', () => { box.remove(); b.disabled = false; b.focus(); });
-      ok.addEventListener('click', () => run(type, b, box, ok, no));
+      ok.addEventListener('click', () => run(type, b, box, ok, no, a.extra));
       ok.focus();
     });
     return wrap;
   }
-  async function run(type, b, box, ok, no) {
+  async function run(type, b, box, ok, no, extra) {
     ok.disabled = no.disabled = true;
     ok.textContent = 'Running…';
-    const res = await post('/admin/assistant/run', { action: type });
+    const res = await post('/admin/assistant/run', { action: type, ...(extra || {}) });
     box.remove();
     if (!res.r || !res.r.ok) { line('muted', failText(res, 'the server')); b.disabled = false; return; }
     if (res.j.ok) { line('ai', res.j.message || 'Started.'); b.textContent = '✓ ' + b.textContent; }
@@ -2639,6 +2653,13 @@ function fmtDate(ts) {
       turn.appendChild(row);
       row.querySelector('button').click();   // shows the cost + Confirm; nothing runs until Confirm
     };
+    else if (type === 'tiktok_scan') build = turn => {
+      say(turn, 'The TikTok scan looks for Durban food and lifestyle creators and food places. It keeps accounts with a video over 1,000 views, however many followers they have, and adds each one\'s views to the lead. New leads show in about 10 minutes.');
+      const row = actionRow({ type, label: 'Find TikTok creators' });
+      turn.appendChild(row);
+      row.querySelector('button').click();   // shows the cost + Confirm; nothing runs until Confirm
+    };
+    else if (type === 'add_tiktok') build = tiktokCard;   // page-only: the pasted accounts go to /assistant/run as tiktok_profiles
     else if (type === 'post_event') build = turn => {   // page-only (never /assistant/run): apps/shared/event-handoff.js
       if (!window.EventHandoff) { turn.appendChild(el('div', 'as-msg as-muted', "Couldn't load the poster tool. Reload the page.")); return; }
       turn.appendChild(EventHandoff.card({ organiser: _activeLead ? String(_activeLead.name || '') : '' }));
@@ -2651,6 +2672,37 @@ function fmtDate(ts) {
     await shown;
   }
   function say(turn, text) { turn.appendChild(el('div', 'as-msg as-ai', text)); }
+  // Paste TikTok links or @names (up to 20) → checked on TikTok (followers, recent views) → saved as leads.
+  const TT_HANDLE = /tiktok\.com\/@([A-Za-z0-9._]{2,24})/i, TT_PLAIN = /^@?([A-Za-z0-9._]{2,24})$/;
+  function ttHandles(text) {
+    const out = [];
+    for (const raw of String(text || '').split(/[\s,;]+/)) {
+      const m = raw.match(TT_HANDLE) || raw.match(TT_PLAIN);
+      if (m && !out.includes(m[1].toLowerCase())) out.push(m[1].toLowerCase());
+      if (out.length >= 20) break;
+    }
+    return out;
+  }
+  function tiktokCard(turn) {
+    const card = el('div', 'as-tpl');
+    card.appendChild(el('div', 'as-tpl-name', 'Add TikTok accounts'));
+    card.appendChild(el('div', 'as-msg as-muted', 'Paste up to 20 profile links (tiktok.com/@name) or @names, one per line. Pulsefy checks each account on TikTok and adds it to the list with its followers and recent views.'));
+    const ta = el('textarea', 'inp');
+    ta.rows = 5; ta.maxLength = 4000; ta.placeholder = 'https://www.tiktok.com/@durbanfoodie\n@kota_king';
+    ta.setAttribute('aria-label', 'TikTok accounts');
+    const found = el('div', 'as-msg as-muted', '');
+    const slot = el('div');
+    card.append(ta, found, slot);
+    const refresh = () => {
+      const h = ttHandles(ta.value);
+      found.textContent = h.length ? h.length + ' account' + (h.length > 1 ? 's' : '') + ': @' + h.join(', @') : (ta.value.trim() ? 'No TikTok names found. Short vm.tiktok.com links don\'t show the name: open them and copy the profile link.' : '');
+      slot.textContent = '';
+      if (h.length) slot.appendChild(actionRow({ type: 'tiktok_profiles', label: 'Check ' + h.length + ' account' + (h.length > 1 ? 's' : '') + ' on TikTok', extra: { profiles: h } }));
+    };
+    ta.addEventListener('input', refresh);
+    turn.appendChild(card);
+    setTimeout(() => ta.focus(), 50);
+  }
   function noLead(turn) { say(turn, 'Open a lead first: tap one in the list, then try again.'); }
   const LEAD_CHANGED = 'The open lead changed, open it again.';
 
