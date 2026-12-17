@@ -157,17 +157,22 @@ module.exports = async (req, res) => {
       const token = tokenFrom(req);
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
-      const [, , planId] = squadPlanDetailMatch;
-      const { title, notes, plan_date, plan_time, location_name, event_id } = req.body || {};
+      const [, squadId, planId] = squadPlanDetailMatch;
+      const { title, notes, plan_date, plan_time, location_name, event_id, outing_type, budget_per_person } = req.body || {};
+      if (plan_date && !/^\d{4}-\d{2}-\d{2}$/.test(String(plan_date))) return res.status(400).json({ error: 'Invalid date' });
+      if (plan_time && !/^\d{2}:\d{2}(:\d{2})?$/.test(String(plan_time))) return res.status(400).json({ error: 'Invalid time' });
       const updates = {};
-      if (title) updates.title = title.trim();
-      if (notes !== undefined) updates.notes = notes;
+      if (title) updates.title = String(title).trim().slice(0, 80);
+      if (notes !== undefined) updates.notes = notes == null ? null : String(notes).slice(0, 500) || null;
       if (plan_date) updates.plan_date = plan_date;
       if (plan_time !== undefined) updates.plan_time = plan_time || null;
-      if (location_name !== undefined) updates.location_name = location_name;
-      if (event_id !== undefined) updates.event_id = event_id || null;
-      const { error } = await sbAs(token).from('squad_plans').update(updates).eq('id', planId).eq('creator_id', auth.user.id);
+      if (location_name !== undefined) updates.location_name = location_name == null ? null : String(location_name).slice(0, 120) || null;
+      if (event_id !== undefined) updates.event_id = event_id ? String(event_id).slice(0, 120) : null;
+      if (typeof outing_type === 'string' && /^[a-z]{2,12}$/.test(outing_type)) updates.outing_type = outing_type;
+      if (budget_per_person !== undefined) { const b = parseInt(budget_per_person, 10); updates.budget_per_person = b > 0 && b < 100000 ? b : null; }
+      const { data: upd, error } = await sbAs(token).from('squad_plans').update(updates).eq('id', planId).eq('squad_id', squadId).eq('creator_id', auth.user.id).select('id');
       if (error) return res.status(400).json({ error: error.message });
+      if (!upd || !upd.length) return res.status(403).json({ error: 'Only the person who made this plan can change it' });
       return res.status(200).json({ ok: true });
     }
 
@@ -176,9 +181,10 @@ module.exports = async (req, res) => {
       const token = tokenFrom(req);
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
-      const [, , planId] = squadPlanDetailMatch;
-      const { error } = await sbAs(token).from('squad_plans').delete().eq('id', planId).eq('creator_id', auth.user.id);
+      const [, squadId, planId] = squadPlanDetailMatch;
+      const { data: del, error } = await sbAs(token).from('squad_plans').delete().eq('id', planId).eq('squad_id', squadId).eq('creator_id', auth.user.id).select('id');
       if (error) return res.status(400).json({ error: error.message });
+      if (!del || !del.length) return res.status(403).json({ error: 'Only the person who made this plan can delete it' });
       return res.status(200).json({ ok: true });
     }
 

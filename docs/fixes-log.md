@@ -748,3 +748,22 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - Map: GET /drops/live (APPROVED/POSTED) → `pf-drops` source + `drops-star` layer in `_addMapSourcesAndLayers`; click handler in the load handler.
 - Results: page_views action `drop` (`<id>:view|pin|directions|tickets`) via pfTrack; saves/likes as before→after totals. Snapshot to drops.results on COMPLETED. Partner notified on ACCEPTED/SCHEDULED/POSTED/COMPLETED (`notifyDropPartner`).
 - Drop counts are per random device id (anyone could send fake ids, like the Visitors tab); no money depends on them.
+
+### 17 Dec 2026 — Comment counts, Squads calendar edit, admin Drop edit/back, assistants post + scan, Lumi knows Squads/Drops
+- **Comments showed 0:** the full-screen event view saves comments as `entity_type 'event'`, the feed card as `'events'`;
+  `_sync_comment_count` only counted `'events'`. It now counts both, and all counts were recounted
+  (`db/comment_count_event_alias.sql`, applied). Keep both spellings counted.
+- **Squads calendar:** tapping a day always opens its box: `＋ Plan on this day` (today or later) opens the plan form with that
+  date (`sqPlanOnDay` → `_sqWantForm`, picked up by `loadSquadPlans`), and plans you made show `✏️ Edit` (calendar + Plans
+  cards → `sqEditPlan`, form in edit mode → PATCH, `Delete plan` → DELETE). PATCH also takes `outing_type` and
+  `budget_per_person`; PATCH/DELETE return 403 when nothing changed (not the creator).
+- **Admin Drops:** `✏️ Edit this drop` edits title, brief, offer, who provides it, budget, creator, date, video link, night +
+  safety plan. `↩ Back to` (admin only, `dropBackMoves` in api/admin) moves a Drop back to any earlier step, or reopens
+  REJECTED/NO_SHOW/SKIP_ATTEMPT as PITCHED. Back moves write a history row ("↩ Moved back."), never notify the partner, and
+  leaving COMPLETED clears the results snapshot (live counts again). `DROP_MOVES` (creator/partner flow) is unchanged.
+- **Admin/leads assistant:** `post_event` is now a model action on both pages (prompt says never "I can't post"), and
+  `POST_ASK` accepts "post this event to the landing page" etc. "Generate leads" → instagram_scan on both pages; /admin got
+  a "Find new leads" quick button with the same cost + Confirm card. The prompt explains the 🎬 Drops tab and how an event
+  reaches the home page (handoff → /organizer Lumi → Publish).
+- **Lumi:** fan Lumi's APP_GUIDE covers Squads, Community and Drops (siza app-topic regex now matches squad/drop/creator/
+  community/calendar); organiser and business guides explain 🎬 Creator Drops with the panel's own step names.

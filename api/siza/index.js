@@ -607,7 +607,7 @@ ${text.slice(0, 4000)}`;
       }
       const userTextsAll = [message, ...recentMsgs.filter(m => m.direction === 'in').map(m => m.body).reverse()].map(t => String(t || '').toLowerCase());
       const topics = {
-        app: /\b(pulsi?fy|pulsefy|the app|website|account|sign ?up|log ?in|register\w*|list(ing)? (my|an?) events?|organi[sz]\w*|sell\w* tickets?|refund\w*|cancel\w*|reschedul\w*|my tickets?|tickets? (didn'?t|not|never|missing)|didn'?t (get|receive)|qr( code)?|payment\w*|pay(ing)?|card|eft|fees?|commission|support|help ?desk|contact (you|pulsi?fy|pulsefy)|resell\w*|transfer\w*|lumi|who are you|what are you|how (does|do|can) (it|this|i|you))\b/.test(userTextsAll[0]),
+        app: /\b(pulsi?fy|pulsefy|the app|website|account|sign ?up|log ?in|register\w*|list(ing)? (my|an?) events?|organi[sz]\w*|sell\w* tickets?|refund\w*|cancel\w*|reschedul\w*|my tickets?|tickets? (didn'?t|not|never|missing)|didn'?t (get|receive)|qr( code)?|payment\w*|pay(ing)?|card|eft|fees?|commission|support|help ?desk|contact (you|pulsi?fy|pulsefy)|resell\w*|transfer\w*|lumi|squads?|drops?|creators?|community|calendar|who are you|what are you|how (does|do|can) (it|this|i|you))\b/.test(userTextsAll[0]),
         food: /\b(eat|drink|restaurant|food|bar|spot|place to go|where to go|pub|cafe|coffee|lunch|dinner|breakfast|brunch|sushi|braai|cocktail|shisa ?nyama|lounge|before|after ?party)\b/.test(userTextsAll[0]),
       };
 

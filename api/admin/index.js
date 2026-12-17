@@ -73,6 +73,10 @@ const DROP_NEEDS_CONTENT = ['CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTE
 const DROP_SAFETY_KEYS = ['buddy', 'ride_home', 'check_in_by', 'notes'];
 const DROP_ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
 const DROP_COLS = 'id,kind,business_id,event_id,title,brief,offer_text,funded_by,pulsefy_budget_zar,status,creator_id,scheduled_for,night,safety_plan,content_url,created_at,updated_at';
+// Admin-only: step a Drop back (fix a mistake, take a video down) or reopen a stopped one.
+const DROP_CHAIN = ['LEAD', 'PITCHED', 'ACCEPTED', 'BRIEFED', 'SCHEDULED', 'IN_PROGRESS', 'CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED', 'COMPLETED'];
+const dropBackMoves = st => ['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(st) ? ['PITCHED']
+  : DROP_CHAIN.slice(1, Math.max(1, DROP_CHAIN.indexOf(st))).reverse();
 const dropSafetyOk = p => !!p && ['buddy', 'ride_home', 'check_in_by'].every(k => p[k]);
 // Editable fields from b (PATCH passes b merged over the stored row) → { value } or { error }.
 function cleanDrop(b) {
@@ -305,11 +309,13 @@ const ASSIST_INTENTS = {
   add_consent:    { page: 'leads' },
   attention:      { page: 'admin' },
   weekly_summary: { page: 'admin' },
+  post_event:     { page: '*' },
 };
 const ASSIST_ACTION_LABELS = {
   instagram_scan: 'Run the Instagram lead scan', organiser_pull: "Pull organisers' posts",
   top_leads: 'Show who to contact first', set_status: 'Change the lead\'s status', whatsapp: 'Open WhatsApp',
   add_consent: 'Add them to the consent list', attention: 'Show what needs attention', weekly_summary: 'Show the weekly summary',
+  post_event: 'Post an event',
 };
 // First word of a display name, letters (any language), - and ' only, max 30. '' if nothing is left.
 const assistFirstName = n => typeof n === 'string'
@@ -328,6 +334,9 @@ Admin panel (/admin) tabs:
 - Missions: Pulsefy-wide missions (visit places, get a reward from the business).
 - Notify: send a notification to users.
 - Banners: the home page banners.
+- 🎬 Drops: creators (approve, reject, suspend applications) and Drops. A Drop = an approved creator films a real visit to a place or event; the business or organiser chooses the offer; Pulsefy coordinates everything and creators and businesses never get each other's contacts; no money moves in the app. Steps: LEAD → PITCHED → ACCEPTED → BRIEFED → SCHEDULED → IN_PROGRESS (creator checked in) → CONTENT_SUBMITTED → IN_REVIEW → APPROVED → POSTED → COMPLETED (or REJECTED / NO_SHOW / SKIP_ATTEMPT). "✏️ Edit this drop" changes the title, brief, offer, creator, date, video link, night safety plan; "↩ Back to" moves a Drop back a step (e.g. take a posted video down) or reopens a stopped one. APPROVED and POSTED Drops show a gold star on the map and the business/organiser sees results (people, saves, likes, taps) on their dashboard.
+
+How an event gets onto the home page (landing page): the "post_event" action opens a card where the admin adds a poster and/or details and an organiser name, then "Open in the organiser dashboard" hands it to Lumi on /organizer, which fills the event form; the admin checks the preview and taps Publish, and it is live on the home feed and map. Only post an organiser's event if they are on the 🤝 Organisers consent list.
 
 Leads page (/leads): accounts found on Instagram/TikTok and Google. Statuses: new, contacted, converted, ignored. Categories: food (food places), venue (lounges, bars, clubs), event_organizer (promoters/organisers), event (someone posted one upcoming event), creator (food bloggers, reviewers, influencers). The page has WhatsApp and email message templates; the team picks one and the page fills it in. Mark a lead contacted after sending, converted when they join or say yes, ignored when not a fit or they said no.
 
@@ -339,7 +348,8 @@ Rules:
 - First contact is one message with an opt-out. Never advise spamming, repeated follow-ups, or messaging anyone again after they said STOP or no.
 - Never promise anything on the owner's behalf (deals, features, dates, results).
 - Actions are buttons on the page; nothing happens until the person taps Confirm there. Only suggest an action when the person asks for it. Never put ids, names, phone numbers, emails or message text in an action: the page fills those in itself.
-- Scans and pulls (only when the person asks to run or start a scan or a pull; "run new leads", "find/get/load more leads" and "scan Instagram" all mean instagram_scan, not top_leads): "instagram_scan" (finds new Durban Instagram leads; costs about $1 of the monthly $5 Apify credit) and "organiser_pull" (pulls recent Instagram posts from organisers who said yes; about $0.03 per organiser). Mention the cost.
+- "post_event" (both pages): when the person wants to post, create, add or upload an event or a poster (to the home page, the feed or the site). Never say you can't post events: suggest this action.
+- Scans and pulls (only when the person asks to run or start a scan or a pull; "run new leads", "generate leads", "find/get/load more leads" and "scan Instagram" all mean instagram_scan, not top_leads; both pages): "instagram_scan" (finds new Durban Instagram leads; costs about $1 of the monthly $5 Apify credit) and "organiser_pull" (pulls recent Instagram posts from organisers who said yes; about $0.03 per organiser). Mention the cost.
 - Leads page only (page: leads):
   - "top_leads": shows the 5 leads to contact first.
   - "set_status" with params {"status": "contacted" or "converted" or "ignored"}: changes the status of the lead open on the page. Only when a lead is open.
@@ -420,7 +430,7 @@ function cleanAssistReply(o, templates, page) {
     if (actions.length >= 3) break;
     if (!a || typeof a.type !== 'string') continue;
     const intent = has(ASSIST_INTENTS, a.type) ? ASSIST_INTENTS[a.type] : null;
-    if (!has(ASSIST_RUNS, a.type) && !(intent && intent.page === page)) continue;
+    if (!has(ASSIST_RUNS, a.type) && !(intent && (intent.page === page || intent.page === '*'))) continue;
     const p = a.params && typeof a.params === 'object' && !Array.isArray(a.params) ? a.params : {};
     let params = null;
     if (a.type === 'set_status') {
@@ -2548,7 +2558,7 @@ module.exports = async (req, res) => {
         if (month(d.created_at) === thisMonth) budget.month_zar += d.pulsefy_budget_zar;
       }
       return res.status(200).json({
-        drops: list.map(d => ({ ...d, place: d.business_id ? bm[d.business_id] || null : em[d.event_id] || null, creator: cm[d.creator_id] || null, moves: DROP_MOVES[d.status] })),
+        drops: list.map(d => ({ ...d, place: d.business_id ? bm[d.business_id] || null : em[d.event_id] || null, creator: cm[d.creator_id] || null, moves: DROP_MOVES[d.status], back: dropBackMoves(d.status) })),
         budget,
       });
     }
@@ -2607,7 +2617,8 @@ module.exports = async (req, res) => {
       const c = cleanDrop({ ...row, ...b });
       if (c.error) return res.status(400).json({ error: c.error });
       const to = b.status === undefined || b.status === row.status ? row.status : b.status;
-      if (to !== row.status && !(DROP_MOVES[row.status] || []).includes(to))
+      const back = to !== row.status && dropBackMoves(row.status).includes(to);
+      if (to !== row.status && !back && !(DROP_MOVES[row.status] || []).includes(to))
         return res.status(400).json({ error: `Can't move a drop from ${row.status} to ${to}` });
       let creatorId = row.creator_id;
       if (b.creator_id !== undefined) {
@@ -2629,17 +2640,17 @@ module.exports = async (req, res) => {
       if (noteT.length > 300) return res.status(400).json({ error: 'Note: up to 300 characters' });
       // Guarded on the stored status so two admins can't both move the same drop.
       const { data, error } = await sb().from('drops')
-        .update({ ...v, status: to, creator_id: creatorId, updated_at: new Date().toISOString() })
+        .update({ ...v, status: to, creator_id: creatorId, updated_at: new Date().toISOString(), ...(row.status === 'COMPLETED' && to !== 'COMPLETED' ? { results: null } : {}) })
         .eq('id', id).eq('status', row.status).select(DROP_COLS).maybeSingle();
       if (error) return res.status(400).json({ error: error.message });
       if (!data) return res.status(409).json({ error: 'Someone else just changed this drop. Reload and try again.' });
       if (to !== row.status) {
-        const { error: hErr } = await sb().from('drop_status_history').insert({ drop_id: id, from_status: row.status, to_status: to, actor_id: auth.user.id, note: noteT || null });
+        const { error: hErr } = await sb().from('drop_status_history').insert({ drop_id: id, from_status: row.status, to_status: to, actor_id: auth.user.id, note: ((back ? '↩ Moved back. ' : '') + noteT).trim().slice(0, 300) || null });
         if (hErr) { console.error('[admin/drops] history', hErr.message); return res.status(500).json({ error: 'Saved, but the history line could not be written: ' + hErr.message }); }
       }
       await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'drop_update', id, data.title,
-        { from: row.status, to, creator_changed: creatorId !== row.creator_id });
-      if (to !== row.status) {
+        { from: row.status, to, back, creator_changed: creatorId !== row.creator_id });
+      if (to !== row.status && !back) {
         // Results kept on the Drop when it's done (the page views they're counted from go after 90 days)
         if (to === 'COMPLETED') {
           try {
@@ -2650,7 +2661,7 @@ module.exports = async (req, res) => {
         }
         await notifyDropPartner(sb(), data, to);
       }
-      return res.status(200).json({ drop: { ...data, moves: DROP_MOVES[data.status] } });
+      return res.status(200).json({ drop: { ...data, moves: DROP_MOVES[data.status], back: dropBackMoves(data.status) } });
     }
 
     /* ═══ Organiser consent list — admin 🤝 Organisers; db/organiser_consents.sql ═══ */
