@@ -3444,6 +3444,10 @@ module.exports = async (req, res) => {
         const count = async () => (await dropVisitCounts(sb(), [id]))[id] || 0;
         if (delta === 1) {
           if (await count() >= 5000) return res.status(409).json({ error: 'That is the most visits one Drop can count' });
+          const { count: today, error: tErr } = await sb().from('drop_visits').select('id', { count: 'exact', head: true })
+            .eq('drop_id', id).gte('created_at', new Date(Date.now() - 86400000).toISOString());
+          if (tErr) throw tErr;
+          if ((today || 0) >= 500) return res.status(409).json({ error: '500 visits in a day is the most one Drop can count. Message Pulsefy if that is real.' });
           const { error: iErr } = await sb().from('drop_visits').insert({ drop_id: id, by_user: user.id });
           if (iErr) throw iErr;
         } else {

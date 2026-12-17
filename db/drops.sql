@@ -94,6 +94,7 @@ alter table public.drops add column if not exists visit_code text;
 update public.drops set visit_code = public.drop_new_visit_code() where visit_code is null;
 alter table public.drops alter column visit_code set default public.drop_new_visit_code();
 alter table public.drops alter column visit_code set not null;
+alter table public.drops drop constraint if exists drops_visit_code_format;
 alter table public.drops add constraint drops_visit_code_format check (visit_code ~ '^[A-HJ-NP-Z2-9]{5}$');
 create unique index if not exists drops_visit_code_key on public.drops (visit_code);
 create table if not exists public.drop_visits (
