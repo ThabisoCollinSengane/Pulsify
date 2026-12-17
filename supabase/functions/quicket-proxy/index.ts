@@ -94,12 +94,18 @@ async function writeCache(events: any[]) {
   } catch (e: any) { console.log(`[quicket-cache] write failed: ${e.message}`); }
 }
 
+// Since 2 Dec 2026 Quicket answers this list request with 404 "No HTTP resource was found" (the
+// public list route is gone; single events now need a Quicket user token). The stored list keeps
+// being served until Quicket gives us a working way to list events. The reply is logged.
 async function fetchPage(page: number): Promise<{ results: any[]; pages: number }> {
   const p = new URLSearchParams({ api_key: QUICKET_KEY, pageSize: '500', page: String(page) });
   const r = await fetch(`https://api.quicket.co.za/api/events?${p}`, {
     headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(60000),   // ~2 MB a page, slow
   });
-  if (!r.ok) throw new Error(`Quicket ${r.status} on page ${page}`);
+  if (!r.ok) {
+    console.log(`[quicket-proxy] page ${page} → ${r.status}: ${(await r.text().catch(() => '')).replace(QUICKET_KEY, '…').slice(0, 200)}`);
+    throw new Error(`Quicket ${r.status} on page ${page}`);
+  }
   const j = await r.json();
   return { results: Array.isArray(j?.results) ? j.results : [], pages: Number(j?.pages) || 1 };
 }
@@ -147,6 +153,7 @@ function normalize(item: any, today: string, horizon: string) {
 
 // One refresh at a time per worker; concurrent callers share it.
 let refreshing: Promise<any[]> | null = null;
+let failedAt = 0;   // after a failed refresh this worker waits 10 min before asking Quicket again
 function refresh(): Promise<any[]> {
   refreshing ??= doRefresh().finally(() => { refreshing = null; });
   return refreshing;
@@ -226,9 +233,9 @@ Deno.serve(async (req: Request) => {
       // serve the old copy now, refresh after the response is sent
       all = cached.events;
       source = 'quicket-cache-stale';
-      if (!refreshing) {
+      if (!refreshing && Date.now() - failedAt > 10 * 60e3) {
         // @ts-ignore EdgeRuntime is provided by Supabase
-        EdgeRuntime.waitUntil(refresh().catch((e: any) => console.log(`[quicket-proxy] refresh failed: ${e.message}`)));
+        EdgeRuntime.waitUntil(refresh().catch((e: any) => { failedAt = Date.now(); console.log(`[quicket-proxy] refresh failed: ${e.message}`); }));
       }
     } else {
       all = await refresh();
