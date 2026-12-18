@@ -3569,6 +3569,7 @@ module.exports = async (req, res) => {
         followers: own('follows', 'following_id', 'follower_id,created_at'),
         saved: own('saved_items'),
         events_going: own('event_attendances'),
+        organiser_reviews: own('organiser_reviews'),
         event_likes: own('event_likes'),
         reactions: own('reactions'),
         places_visited: own('place_visits', 'user_id', 'place_type,place_id,name,city,visits,first_visited_at,last_visited_at'),
@@ -3617,6 +3618,7 @@ module.exports = async (req, res) => {
         ['squad_invites', 'inviter_id', 'invitee_id'], ['squad_points', 'user_id'],
         ['notifications', 'user_id', 'from_user_id'],
         ['place_visits', 'user_id'], ['place_visit_log', 'user_id'], ['drop_creators', 'user_id'],
+        ['organiser_reviews', 'user_id'],
       ];
       // Remove stored files first (ID docs, face scan, avatar, cover) — best effort, logged.
       const [{ data: prof }, { data: kyc }] = await Promise.all([
