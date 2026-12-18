@@ -828,3 +828,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 ### Discover search on the new engine + "Not in the map" (18 Dec 2026)
 - Discover: a typed search (`discQuery`) calls `GET /events/search` (genre chip added as a word, place category chip and Near me filter the results), header shows "· in Durban · this weekend"; falls back to the old direct queries if the call fails. Browsing without a search is unchanged.
 - Map search list: events/places without a valid SA pin show "Not in the map" in their line; tapping one opens it and toasts "Not in the map: … has no map pin yet".
+
+### Search results above the keyboard + small "Tonight near me" chip (18 Dec 2026)
+- Home (`#search-inp`) and Discover (`#disc-search-inp`) searches now open a list right under the box (`_searchDrop`, `.sdrop`), like the map: up to 8 events + 4 places and "See all N results ↓". Owner: the keyboard hid the results lower down, so it looked like nothing was found.
+- Shown only while the box has focus; Enter or "See all" closes the keyboard and scrolls to the full results (`#feed-lbl` / `#disc-biz-hdr`). If there's little room, the box's scroller (home scrolls `.hi`, not the panel) moves the search row up first; the list height follows `visualViewport` (above the keyboard and tab bar).
+- Rows keep focus with `mousedown` preventDefault; a picked event is added to `_searchHits` so `openEv` finds Quicket results that aren't in the feed.
+- Map: the big Tonight near me bar is now a small switch chip in the chip row, between 🌙 Tonight and 📅 This weekend (same `#map-tonight-btn` / `_syncTonightUi`). The top is one row shorter, so the round tools, More menu and Explored bar moved up (188px → 136px).
