@@ -3013,7 +3013,8 @@ async function loadQuicketDirect(container, city, genre, gen) {
     section.innerHTML = html;
     container.querySelector('.no-results')?.remove();
     container.appendChild(section);
-    eventsForMap = [...eventsForMap, ...fresh];
+    // Replace by id: each feed reload re-adds the same Quicket events (the map listed one event 7 times)
+    eventsForMap = [...eventsForMap.filter(e => !fresh.some(n => n.id === e.id)), ...fresh];
   } catch(e) {
     console.warn('[Quicket Edge] failed:', e.message);
   }
@@ -6103,7 +6104,15 @@ function placeMapMarkers() {
 
   const catF = currentMapFilter;
 
-  let evs = eventsForMap.filter(e => e.venue_lat && e.venue_lon);
+  // One entry per event: the same event can arrive twice (by id, or as both a Pulsefy and a Quicket copy)
+  const _evSeen = new Set();
+  let evs = eventsForMap.filter(e => {
+    if (!e.venue_lat || !e.venue_lon) return false;
+    const k = _evFp(e) + '|' + String(e.venue_name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (_evSeen.has(e.id) || _evSeen.has(k)) return false;
+    _evSeen.add(e.id); _evSeen.add(k);
+    return true;
+  });
   let bzs = bizForMap.filter(b => b.lat && b.lon);
 
   const today = _sastDate(0);
