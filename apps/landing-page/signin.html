@@ -4,6 +4,21 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
 <meta name="theme-color" content="#160C32"/>
+<!-- Moving between Pulsefy pages: fade instead of a blank flash, and start fetching the next page as soon as a finger touches its link or button -->
+<style>@view-transition{navigation:auto}::view-transition-group(root){animation-duration:.18s}@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}</style>
+<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/api/*"}}]},"eagerness":"moderate"}]}</script>
+<script>(function(){ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'))) return;
+  var seen = {};   // buttons that navigate in JS, e.g. onclick="location.href='/feeds'"
+  addEventListener('pointerdown', function(e) {
+    var el = e.target && e.target.closest && e.target.closest('[data-href],[onclick]');   // data-href: set where onclick is a JS property
+    var m = el && (el.dataset.href ? [0, 0, el.dataset.href] : /location\.href\s*=\s*(['"])(\/[^'"`$]*)\1/.exec(el.getAttribute('onclick') || ''));
+    if (!m || seen[m[2]] || m[2].indexOf('/api/') === 0) return;
+    seen[m[2]] = 1;
+    var s = document.createElement('script'); s.type = 'speculationrules';
+    s.textContent = JSON.stringify({ prefetch: [{ urls: [m[2]] }] });
+    document.head.appendChild(s);
+  }, { capture: true, passive: true });
+})();</script>
 <meta name="description" content="Sign in to Pulsefy — South Africa's live event discovery platform. Find what's on, follow organisers, plan outings with your squad."/>
 <meta name="robots" content="noindex,follow"/>
 <title>Sign In — Pulsefy 🇿🇦</title>
