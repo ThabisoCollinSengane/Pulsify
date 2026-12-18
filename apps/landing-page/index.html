@@ -32,6 +32,21 @@
 <style>html[data-boot-tab] #tab-home{visibility:hidden}</style>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#160C32"/>
+<!-- Moving between Pulsefy pages: fade instead of a blank flash, and start fetching the next page as soon as a finger touches its link or button -->
+<style>@view-transition{navigation:auto}::view-transition-group(root){animation-duration:.18s}@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}</style>
+<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/api/*"}}]},"eagerness":"moderate"}]}</script>
+<script>(function(){ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'))) return;
+  var seen = {};   // buttons that navigate in JS, e.g. onclick="location.href='/feeds'"
+  addEventListener('pointerdown', function(e) {
+    var el = e.target && e.target.closest && e.target.closest('[data-href],[onclick]');   // data-href: set where onclick is a JS property
+    var m = el && (el.dataset.href ? [0, 0, el.dataset.href] : /location\.href\s*=\s*(['"])(\/[^'"`$]*)\1/.exec(el.getAttribute('onclick') || ''));
+    if (!m || seen[m[2]] || m[2].indexOf('/api/') === 0) return;
+    seen[m[2]] = 1;
+    var s = document.createElement('script'); s.type = 'speculationrules';
+    s.textContent = JSON.stringify({ prefetch: [{ urls: [m[2]] }] });
+    document.head.appendChild(s);
+  }, { capture: true, passive: true });
+})();</script>
 <meta name="description" content="Pulsefy — South Africa's live event discovery platform. Find concerts, festivals, shisanyamas, hotels, restaurants and nightlife near you. Follow organisers, plan outings with your squad. Pulsefy doesn't sell tickets."/>
 <meta name="keywords" content="events south africa, concerts SA, festivals south africa, shisanyama, nightlife johannesburg, durban events, cape town events, tickets, event discovery, gigs, live music, restaurants, hotels, venues, pulsefy"/>
 <meta name="author" content="Pulsefy"/>
@@ -5378,13 +5393,19 @@ function initMap() {
       maxZoom: 18,
       dragRotate: true,            // free navigation: rotate
       pitchWithRotate: true,
-      touchPitch: true
+      touchPitch: true,
+      trackResize: false            // resized by _mapFitWindow below, only while the Map tab is on screen
       // maxBounds removed — free navigation across the globe
     });
   } catch(e) {
     _showMapErr('Map init failed: ' + (e.message || e));
     return;
   }
+  // A phone's address bar / keyboard resizes the window on other tabs too. Resizing the hidden map shrank it
+  // to 0×0, so it came back blank and redrew (flicker). Only resize while it's on screen.
+  const _mapFitWindow = () => { const c = document.getElementById('mc'); if (mapObj && c && c.offsetWidth && c.offsetHeight) { mapObj.resize(); mapObj.triggerRepaint(); } };
+  window.addEventListener('resize', _mapFitWindow);
+  window.addEventListener('orientationchange', _mapFitWindow);
   // Free navigation — allow touch rotation (globe spin)
   mapObj.touchZoomRotate.enableRotation();
 
@@ -5544,6 +5565,8 @@ function initMap() {
 // which can be overridden by CSS or animation callbacks.
 // Threshold > 13 matches clusterMaxZoom:13 — individual markers only at street/venue level.
 let _markersVisible = null;
+// Add/remove a pin only when its state changes: Mapbox's addTo() re-appends it, which restarts the tonight rings.
+function _mkOn(m, on) { if (!!m._pfOn === on) return; m._pfOn = on; try { if (on) m.addTo(mapObj); else m.remove(); } catch(e) {} }
 function _toggleMapMarkersForZoom() {
   if (!mapObj) return;
   // Scale markers with zoom: small when far out, larger up close. One CSS
@@ -5559,8 +5582,7 @@ function _toggleMapMarkersForZoom() {
     const shouldShow = mapObj.getZoom() > 12;
     if (_markersVisible !== shouldShow) {
       _markersVisible = shouldShow;
-      if (shouldShow) mapMarkers.forEach(m => { try { m.addTo(mapObj); } catch(e){} });
-      else mapMarkers.forEach(m => { try { m.remove(); } catch(e){} });
+      mapMarkers.forEach(m => _mkOn(m, shouldShow));
     }
   }
   _togglePoiMarkersForZoom();
@@ -5570,8 +5592,7 @@ function _togglePoiMarkersForZoom() {
   const shouldShow = mapObj.getZoom() > (currentMapFilter === 'outdoors' ? 6 : 9);
   if (_poiMarkersVisible === shouldShow) return;
   _poiMarkersVisible = shouldShow;
-  if (shouldShow) poiMarkers.forEach(m => { try { m.addTo(mapObj); } catch(e){} });
-  else poiMarkers.forEach(m => { try { m.remove(); } catch(e){} });
+  poiMarkers.forEach(m => _mkOn(m, shouldShow));
 }
 
 // Adds fog + cluster source + busy-areas glow + teardrop cluster pins.
@@ -5599,6 +5620,7 @@ function _addMapSourcesAndLayers() {
     // Cluster source — hierarchical: province at zoom 3-5, region 6-8, city 9-10, individual 11+
     // clusterRadius 160 = at country zoom all KZN markers collapse into one provincial bubble.
     // clusterMaxZoom 11 = individual DOM markers take over above this (matching _toggleMapMarkersForZoom).
+    _spotsJson = '';   // new (empty) source: placeMapMarkers must send the spots again
     mapObj.addSource('pulsify-spots', {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: [] },
@@ -6062,9 +6084,20 @@ function _evLiveNow(ev) {
 const _SPORT_NAME = /\b(soccer|football|futsal|psl|rugby(?! club)|cricket(?! club)|netball|hockey(?! club)|basketball|volleyball|tennis(?! club)|padel|squash(?! club)|golf (day|classic|tournament|open)|marathon|parkrun|park run|fun run|trail run|colou?r run|walk ?[\/&] ?run|run ?[\/&] ?walk|run and walk|\d+ ?km|triathlon|duathlon|cycle tour|cycling|mtb|(fun|tube|road|cycle|bike|boat|green|trail|charity|relay|obstacle|horse|motor|drag) race|race ?day|race meeting|racing|durban july|sevens|boxing(?! day)|mma|fight (league|night)|wrestling|karate|jiu.?jitsu|derby)\b/i;
 function _isSportEv(e) { return /sport/i.test(e.genre || '') || (e.tags || []).includes('sport') || _SPORT_NAME.test(e.name || ''); }
 
+// Pins are kept between redraws when nothing they show changed (same spot, look, photo, count, tonight/live).
+// Rebuilding every pin on each data refresh, pan or tab visit made them blink (photos repainted, rings restarted).
+let _mkCache = new Map(), _spotsJson = '';
+function _keepMarker(prev, sig, lng, lat, build) {
+  while (_mkCache.has(sig)) sig += '#';   // two identical pins on one spot
+  let m = prev.get(sig);
+  if (m) prev.delete(sig);
+  else m = new mapboxgl.Marker({ element: build(), anchor: 'bottom' }).setLngLat([lng, lat]);
+  _mkCache.set(sig, m);
+  return m;
+}
 function placeMapMarkers() {
   if (!mapObj) return;
-  mapMarkers.forEach(m => { try { m.remove(); } catch(e){} });
+  const prevMk = _mkCache; _mkCache = new Map();
   mapMarkers = [];
   const geoFeatures = [];
 
@@ -6117,20 +6150,25 @@ function placeMapMarkers() {
     const s   = _ms(evT || ev0, 'event');
     const cnt = events.length;
     const key = lat.toFixed(4) + ',' + lon.toFixed(4);
-    const el  = _makeMarkerEl(s, true, cnt > 1 ? (ev0.venue_name || ev0.name || '') : (ev0.name || ''), cnt > 1 ? cnt : null, cnt === 1 ? ev0.image_url : null, !!evT, !!evT && events.some(_evLiveNow));
-    if (events.every(_isApproxLoc)) { el.classList.add('mp-approx'); el.title = 'Approximate location'; }
-
-    const _open = e => {
-      e.stopPropagation();
-      if (e.cancelable) e.preventDefault();
-      if (window._mapMarkerTapped) window._mapMarkerTapped();
-      if (cnt === 1) showMapPanel(ev0, 'event', s);
-      else showVenueEventsPanel(events, s);
-    };
-    el.addEventListener('click', _open);
-    el.addEventListener('touchend', _open, { passive: false });
-
-    mapMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lon, lat]).addTo(mapObj));
+    const label = cnt > 1 ? (ev0.venue_name || ev0.name || '') : (ev0.name || ''), img = cnt === 1 ? ev0.image_url : null;
+    const live = !!evT && events.some(_evLiveNow), approx = events.every(_isApproxLoc);
+    const m = _keepMarker(prevMk, ['e', key, s.bg, s.grad, label, cnt, img, !!evT, live, approx].join('|'), lon, lat, () => {
+      const el = _makeMarkerEl(s, true, label, cnt > 1 ? cnt : null, img, !!evT, live);
+      if (approx) { el.classList.add('mp-approx'); el.title = 'Approximate location'; }
+      const _open = e => {
+        e.stopPropagation();
+        if (e.cancelable) e.preventDefault();
+        if (window._mapMarkerTapped) window._mapMarkerTapped();
+        const d = el._pf;   // latest data for this pin (it can outlive a refresh)
+        if (d.events.length === 1) showMapPanel(d.events[0], 'event', d.s);
+        else showVenueEventsPanel(d.events, d.s);
+      };
+      el.addEventListener('click', _open);
+      el.addEventListener('touchend', _open, { passive: false });
+      return el;
+    });
+    m.getElement()._pf = { events, s };
+    mapMarkers.push(m);
     geoFeatures.push({
       type: 'Feature',
       properties: {
@@ -6150,18 +6188,20 @@ function placeMapMarkers() {
     if (isNaN(lat) || isNaN(lon) || lat < -35 || lat > -22 || lon < 16 || lon > 33) return;
     const s   = _ms(item, 'biz');
     const key = lat.toFixed(4) + ',' + lon.toFixed(4);
-    const el  = _makeMarkerEl(s, false, item.name || '', null);   // places don't pulse — only tonight's events do
-
-    const _open = e => {
-      e.stopPropagation();
-      if (e.cancelable) e.preventDefault();
-      if (window._mapMarkerTapped) window._mapMarkerTapped();
-      showMapPanel(item, 'biz', s);
-    };
-    el.addEventListener('click', _open);
-    el.addEventListener('touchend', _open, { passive: false });
-
-    mapMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lon, lat]).addTo(mapObj));
+    const m = _keepMarker(prevMk, ['b', key, s.bg, s.grad, item.name || ''].join('|'), lon, lat, () => {
+      const el = _makeMarkerEl(s, false, item.name || '', null);   // places don't pulse — only tonight's events do
+      const _open = e => {
+        e.stopPropagation();
+        if (e.cancelable) e.preventDefault();
+        if (window._mapMarkerTapped) window._mapMarkerTapped();
+        showMapPanel(el._pf.item, 'biz', el._pf.s);
+      };
+      el.addEventListener('click', _open);
+      el.addEventListener('touchend', _open, { passive: false });
+      return el;
+    });
+    m.getElement()._pf = { item, s };
+    mapMarkers.push(m);
     geoFeatures.push({
       type: 'Feature',
       properties: { type: 'biz', is_free: false, genre_color: s.bg, venue_key: key, count: 1 },
@@ -6172,8 +6212,12 @@ function placeMapMarkers() {
   _mapShown = { ..._mapShown, evs, bzs };
   _renderMapSheet();
 
-  // Sync cluster + unclustered-dot source with rich feature properties
-  if (mapObj.getSource && mapObj.getSource('pulsify-spots')) {
+  prevMk.forEach(m => _mkOn(m, false));   // pins no longer shown
+
+  // Sync cluster + unclustered-dot source with rich feature properties (only when they changed: setData re-draws the bubbles)
+  const spotsJson = JSON.stringify(geoFeatures);
+  if (spotsJson !== _spotsJson && mapObj.getSource && mapObj.getSource('pulsify-spots')) {
+    _spotsJson = spotsJson;
     mapObj.getSource('pulsify-spots').setData({ type: 'FeatureCollection', features: geoFeatures });
   }
 
@@ -7237,7 +7281,7 @@ function renderProfile() {
 
   if (!loggedIn) {
     const ab = document.getElementById('auth-btn');
-    if (ab) { ab.textContent = 'Sign In'; ab.onclick = () => window.location.href = '/signin'; }
+    if (ab) { ab.textContent = 'Sign In'; ab.dataset.href = '/signin'; ab.onclick = () => window.location.href = '/signin'; }
     return;
   }
 
@@ -7305,7 +7349,7 @@ function renderProfile() {
 
   // Top-right button → community feeds
   const ab = document.getElementById('auth-btn');
-  if (ab) { ab.textContent = 'Community'; ab.onclick = () => window.location.href = '/feeds'; }
+  if (ab) { ab.textContent = 'Community'; ab.dataset.href = '/feeds'; ab.onclick = () => window.location.href = '/feeds'; }
 
   // Role-gated menu items
   const role = (prof?.role || sess?.role || 'user');
@@ -9230,7 +9274,7 @@ async function initSupabaseSession() {
       localStorage.setItem('p_profile', JSON.stringify(profile));
     }
     const btn = document.getElementById('auth-btn');
-    if (btn) { btn.textContent='Community'; btn.onclick=()=>{ window.location.href='/feeds'; }; }
+    if (btn) { btn.textContent='Community'; btn.dataset.href = '/feeds'; btn.onclick=()=>{ window.location.href='/feeds'; }; }
     currentUser = session.user;
     // Sync saved items from DB so they survive across devices/sessions
     try {
@@ -9332,7 +9376,7 @@ async function initSupabaseSession() {
         ['p_user','p_profile','p_token','p_sev','p_sbiz'].forEach(k => localStorage.removeItem(k));
         currentUser = null;
         const btn = document.getElementById('auth-btn');
-        if (btn) { btn.textContent = 'Sign In'; btn.onclick = null; }
+        if (btn) { btn.textContent = 'Sign In'; btn.onclick = null; delete btn.dataset.href; }
         renderProfile();
       } catch(e) {}
     }
@@ -9350,7 +9394,7 @@ document.addEventListener('DOMContentLoaded', initSupabaseSession);
     var s = JSON.parse(localStorage.getItem('p_user'));
     if (s && s.id) {
       var btn = document.getElementById('auth-btn');
-      if (btn) { btn.textContent = 'Community'; btn.onclick = function(){ window.location.href='/feeds'; }; }
+      if (btn) { btn.textContent = 'Community'; btn.dataset.href = '/feeds'; btn.onclick = function(){ window.location.href='/feeds'; }; }
       // Seed currentUser from cache so tabs opened before initSupabaseSession
       // resolves (async) don't falsely show "Sign in to see your tickets".
       // initSupabaseSession will overwrite this with the real session object.
