@@ -239,11 +239,12 @@ module.exports = async (req, res) => {
     // Home + map search. lib/query.js reads the words (slang, city, dates, free); pulse_search (db/pulse_search.sql)
     // ranks our events, the stored Quicket list and places, allowing near-spellings. `city` = the feed's chosen city (ranks higher only).
     if (url === '/events/search' && req.method === 'GET') {
+      if (rateLimited(req, res, { limit: 40, windowMs: 60000, key: 'search' })) return;   // typing searches ~2-4 times a word
       const raw = String(q.q || '').slice(0, 120);
       const u = understand(raw);
       const limit = Math.min(80, Math.max(1, parseInt(q.limit || '40') || 40));
       if (!u.groups.length && !u.city && !u.province && !u.range && !u.free) return res.status(200).json({ results: [], places: [], understood: null });
-      const near = !u.city && q.city && q.city !== 'all' ? CITIES.find(c => c.re.test(fold(q.city))) : null;
+      const near = !u.city && q.city && q.city !== 'all' ? CITIES.find(c => c.re.test(fold(String(q.city).slice(0, 60)))) : null;
       const { data, error } = await sb().rpc('pulse_search', {
         p_groups: u.groups, p_lat: u.city?.lat ?? null, p_lon: u.city?.lon ?? null, p_km: u.city?.km ?? null, p_city_names: u.city?.names ?? null,
         p_province: u.province, p_from: u.range?.from ?? null, p_to: u.range?.to ?? null, p_free: u.free,
