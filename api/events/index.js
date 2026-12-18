@@ -1,6 +1,7 @@
 const { sb, sbAs, corsHeaders, haverBox, geocodeSA, checkPinVsTown, provCode, rateLimited, authUser, captureError, validate } = require('../../lib/shared');
 const { groqVision, groqJson } = require('../../lib/groq');
 const { WX_DAYS, metSeries, pickForecast } = require('../../lib/weather');
+const { understand, fold, CITIES } = require('../../lib/query');
 
 /* ─── Post with Lumi: draft cleaning (also used by POST /events) ─── */
 const SAFE_URL = /^https?:\/\/[^"'<>\s]+$/;
@@ -234,23 +235,34 @@ module.exports = async (req, res) => {
       });
     }
 
-    /* ─── GET /events/search ──────────────────────────────── */
+    /* ─── GET /events/search?q=&city=&limit= ─────────────── */
+    // Home + map search. lib/query.js reads the words (slang, city, dates, free); pulse_search (db/pulse_search.sql)
+    // ranks our events, the stored Quicket list and places, allowing near-spellings. `city` = the feed's chosen city (ranks higher only).
     if (url === '/events/search' && req.method === 'GET') {
-      const term  = (q.q || '').replace(/[^\w\s&'-]/g, ' ').trim().slice(0, 80);
-      const limit = Math.min(20, parseInt(q.limit || '10'));
-      if (!term) return res.status(200).json({ results: [] });
-
-      const { data, error } = await sb().from('events')
+      if (rateLimited(req, res, { limit: 40, windowMs: 60000, key: 'search' })) return;   // typing searches ~2-4 times a word
+      const raw = String(q.q || '').slice(0, 120);
+      const u = understand(raw);
+      const limit = Math.min(80, Math.max(1, parseInt(q.limit || '40') || 40));
+      if (!u.groups.length && !u.city && !u.province && !u.range && !u.free) return res.status(200).json({ results: [], places: [], understood: null });
+      const near = !u.city && q.city && q.city !== 'all' ? CITIES.find(c => c.re.test(fold(String(q.city).slice(0, 60)))) : null;
+      const { data, error } = await sb().rpc('pulse_search', {
+        p_groups: u.groups, p_lat: u.city?.lat ?? null, p_lon: u.city?.lon ?? null, p_km: u.city?.km ?? null, p_city_names: u.city?.names ?? null,
+        p_province: u.province, p_from: u.range?.from ?? null, p_to: u.range?.to ?? null, p_free: u.free,
+        p_near_lat: near?.c[0] ?? null, p_near_lon: near?.c[1] ?? null, p_near_km: near?.km ?? null, p_limit: limit,
+      });
+      const understood = { words: u.words, city: u.city?.name || null, province: u.province, when: u.range?.label || null, free: u.free };
+      if (!error) return res.status(200).json({ results: data?.events || [], places: data?.places || [], understood });
+      // Smart search failed: plain name/venue search on our own events so the bar still works
+      console.error('[search] pulse_search:', error.message);
+      const term = raw.replace(/[^\w\s&'-]/g, ' ').trim().slice(0, 80);
+      if (!term) return res.status(200).json({ results: [], places: [], understood });
+      const { data: rows, error: e2 } = await sb().from('events')
         .select('id,name,venue_city,venue_name,date_local,time_local,genre,image_url,is_free,price_min,hype_score,like_count,comment_count,is_frontline,frontline_rank,source,organiser_name')
-        .gte('date_local', today)
-        .eq('is_active', true)
-        .eq('approved', true)
-        .or(`name.ilike.%${term}%,venue_city.ilike.%${term}%,genre.ilike.%${term}%,venue_name.ilike.%${term}%,organiser_name.ilike.%${term}%,description.ilike.%${term}%`)
-        .order('hype_score', { ascending: false })
-        .limit(limit);
-
-      if (error) return res.status(400).json({ error: error.message });
-      return res.status(200).json({ results: data || [] });
+        .gte('date_local', today).eq('is_active', true).eq('approved', true)
+        .or(`name.ilike.%${term}%,venue_city.ilike.%${term}%,genre.ilike.%${term}%,venue_name.ilike.%${term}%,organiser_name.ilike.%${term}%`)
+        .order('hype_score', { ascending: false }).limit(Math.min(limit, 20));
+      if (e2) return res.status(400).json({ error: e2.message });
+      return res.status(200).json({ results: rows || [], places: [], understood });
     }
 
     /* ─── GET /events/weather?lat=&lon=&date=YYYY-MM-DD&time=HH:MM (forecast at an event, MET Norway) ─── */

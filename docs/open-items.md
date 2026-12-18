@@ -1,0 +1,26 @@
+# Open items — read at the start of every session, update at the end
+
+_Last updated: 18 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
+History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
+
+## Waiting on the owner
+- **Quicket access is broken since 2 Dec 2026.** `GET api.quicket.co.za/api/events` → 404 "No HTTP resource was found" for every key/param; single events need a `usertoken` header (from a Quicket account: My Account → API Keys). Docs: docs.quicket.com (Postman). The stored list (`quicket_cache`, fetched 2 Dec) is still served (~1,175 events to Feb) but nothing new appears. Owner to ask Quicket support for the current list endpoint or get a user token → save it as an environment secret (never in chat), then update `supabase/functions/quicket-proxy` (deploy via Supabase MCP) + `api/index.js` QUICKET_KEY use.
+- **Drop email test:** "TEST – Picnic setup Drop" moved to BRIEFED 17 Dec 11:18 UTC; bell row for GrokDurban exists. Owner to confirm the email arrived (Vercel logs not reachable from the sandbox). Next test: move it to SCHEDULED with a date → GrokDurban + PULSEFY EVENTS get "booked" bell + email.
+- **3 TEST Drops** on All White Picnic (`c8e1c1f6…` Picnic setup BRIEFED, `66887526…` Night Drop IN_PROGRESS, `a56d0ad3…` Highlights POSTED): delete when the owner says so.
+- **GrokDurban** (`c7a7b0c6-8d6e-418a-a6a4-f4efcb0990b0`, owner's test creator) is approved: ask whether it stays.
+- **Creator templates:** owner hasn't said whether to add paid tiers from the Creator Handbook (left out: no-payment rule).
+- **Apify credit:** ~$4 of $5 used this month (17 Dec); TikTok/Instagram scans may run out.
+
+## Known follow-ups (not started)
+- Discover tab search (`loadDiscover`, `discQuery`) still uses its own ilike query — could use `/events/search` / `pulse_search`.
+- "umhlanga food" style searches need every word to match; a place-type word with an area could match places only.
+- Lumi error replies send `_debug: msg` to the browser (api/siza catch) — consider removing.
+- Drop emails are awaited inline (slower accept tap); re-approving a creator re-sends the approval email (security review LOW items, PR #334).
+- Business/organiser bell: tapping a Drop notification while already on `#drops` doesn't reload (no hashchange).
+- Dead code: `/events/search` and lead/scrape handlers in `api/index.js` are unreachable (rewrites send them elsewhere).
+- `apps/business/CLAUDE.md` still describes Premium R499 tiers — out of date with the "no Premium / no payments" rule.
+- Maskandi chip shows nothing until a Maskandi event is listed.
+
+## Key IDs
+- PULSEFY EVENTS (owner/admin/organiser): `3fdbaa30-40bb-424a-a276-bb748b4c3811`
+- Supabase project: `cjzewfvtdayjgjdpdmln`; work branch `claude/fix-event-organizer-feeds-ZCzRM`
