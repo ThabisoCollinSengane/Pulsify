@@ -7,7 +7,6 @@ const { forecastAt, dayForecast } = require('../../lib/weather');
 // Dates are handled as SA-local YYYY-MM-DD strings (events.date_local is too).
 const saToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const dowOf   = iso => new Date(iso + 'T12:00:00Z').getUTCDay();
 const fmtDay  = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const todayLine = () => {
   const t = saToday();
@@ -15,24 +14,8 @@ const todayLine = () => {
   return `\n\nTODAY IS ${long} (South Africa). Use it to interpret "tonight", "this weekend", "next week", and say dates naturally ("this Saturday", "tomorrow night") instead of raw dates.`;
 };
 
-const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-function detectDateRange(text) {
-  const t = saToday(), dow = dowOf(t);
-  if (/\b(tonight|today|this evening|right now|vanaand|vandag|namhlanje|namuhla|kusihlwa|kajeno|bosiu)\b/.test(text)) return { from: t, to: t, label: 'tonight' };
-  if (/\b(tomorrow|kusasa|ngomso|hosane)\b/.test(text) || /(^|\s)môre(\s|$)/.test(text)) { const d = addDays(t, 1); return { from: d, to: d, label: 'tomorrow' }; }
-  if (/\b(next weekend|volgende naweek)\b/.test(text)) { const fri = addDays(t, ((5 - dow + 7) % 7) + 7); return { from: fri, to: addDays(fri, 2), label: 'next weekend' }; }
-  if (/\bnext week\b/.test(text)) { const mon = addDays(t, ((1 - dow + 7) % 7) || 7); return { from: mon, to: addDays(mon, 6), label: 'next week' }; }
-  if (/\b(weekend|naweek|mpelasonto|impelaveki)\b/.test(text)) {
-    const from = (dow === 6 || dow === 0) ? t : addDays(t, (5 - dow + 7) % 7);
-    return { from, to: addDays(t, (7 - dow) % 7), label: 'this weekend' };
-  }
-  if (/\bthis week\b/.test(text)) return { from: t, to: addDays(t, (7 - dow) % 7), label: 'this week' };
-  for (let i = 0; i < 7; i++) {
-    if (new RegExp('\\b' + WEEKDAYS[i] + '\\b').test(text)) { const d = addDays(t, (i - dow + 7) % 7); return { from: d, to: d, label: WEEKDAYS[i] }; }
-  }
-  if (/\b(this month|next few weeks)\b/.test(text)) return { from: t, to: addDays(t, 30), label: 'the next month' };
-  return null;
-}
+// Dates ("tonight", "this weekend", isiZulu/Afrikaans words) and near-spellings: shared with the search bar (lib/query.js)
+const { detectDateRange, WEEKDAYS, closeWord, fixTypos } = require('../../lib/query');
 
 const CITY_ALIASES = [
   [/\b(durban|dbn|durbs|ethekwini|umhlanga|ballito|berea|glenwood|morningside|kzn|kwazulu)\b/, 'Durban'],
@@ -78,6 +61,8 @@ const GENRES = [
   [/\bmarket\b/, 'market'], [/\b(art|exhibition|gallery)\b/, 'art'], [/\btheat(re|er)|\bplay\b/, 'theatre'],
   [/\bsport|\bmarathon|\brugby|\bsoccer|\bfootball|\bpsl\b|\bcricket|\bnetball|\bgolf|\bpadel|\btennis|\bboxing\b(?! day)|\bmma\b|\bfight night|\bhorse ?rac|\bdurban july|\bfun run|\bparkrun|\btrail run|\bcycl(ing|e race|e tour)|\btriathlon|\bderby\b/, 'sport'], [/\bwellness|\byoga\b/, 'wellness'],
   [/\bfamily|\bkids\b/, 'family'], [/\bstudent/, 'student'], [/\bnightlife\b/, 'nightlife'],
+  [/\b(u)?maskh?andi\b/, 'maskandi'], [/\bfood\b|\bbraai\b|\bshisa ?nyama|\bbrunch\b/, 'food'], [/\boutdoors?\b|\bhik(e|es|ing)\b|\bpicnic/, 'outdoor'],
+  [/\bfilm\b|\bmovies?\b|\bcinema\b/, 'film'],
 ];
 
 // First match wins, scanning the newest user message first, then older ones.
@@ -94,14 +79,16 @@ const METROS = {
 
 // Quicket events — the same list the home feed shows. quicket-proxy keeps it in
 // quicket_cache (service role only); read it straight from there, kept 10 min per instance.
-let _qkt = { at: 0, events: [] };
+let _qkt = { at: 0, events: [], fetchedAt: null };
 async function quicketEvents() {
   if (Date.now() - _qkt.at < 10 * 60e3) return _qkt.events;
-  const { data, error } = await sb().from('quicket_cache').select('events').eq('key', 'all').maybeSingle();
+  const { data, error } = await sb().from('quicket_cache').select('events,fetched_at').eq('key', 'all').maybeSingle();
   if (error) { console.error('[lumi] quicket cache:', error.message); return _qkt.events; }
-  _qkt = { at: Date.now(), events: Array.isArray(data?.events) ? data.events : [] };
+  _qkt = { at: Date.now(), events: Array.isArray(data?.events) ? data.events : [], fetchedAt: data?.fetched_at || null };
   return _qkt.events;
 }
+// When the stored Quicket list is more than 2 days old, Lumi says to check times on the event page.
+const quicketStale = () => _qkt.fetchedAt && Date.now() - Date.parse(_qkt.fetchedAt) > 2 * 864e5;
 const SA_PROVINCES = ['Western Cape', 'Gauteng', 'KwaZulu-Natal', 'Eastern Cape', 'Limpopo', 'Mpumalanga', 'North West', 'Free State', 'Northern Cape'];
 const CITY_KM = { Durban: 35, Johannesburg: 30, 'Cape Town': 40, Pretoria: 25 }; // others 20
 const kmBetween = (a, b, c, d) => Math.hypot((c - a) * 111, (d - b) * 111 * Math.cos(a * Math.PI / 180));
@@ -156,7 +143,8 @@ async function findDbEvents({ city, genres, range, free }, limit) {
   const { data, error } = await q;
   if (error) console.error('[lumi] events query:', error.message);
   let rows = data || [];
-  if (genres?.length) rows = rows.filter(e => genres.some(g => String(e.genre || '').toLowerCase().includes(g)));
+  const squash = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');   // "hip-hop" = "hiphop", "r&b" = "rb"
+  if (genres?.length) rows = rows.filter(e => genres.some(g => squash(e.genre).includes(squash(g))));
   return rows.slice(0, limit);
 }
 
@@ -262,7 +250,7 @@ function matchTyped(text, events, limit = 5) {
   for (const e of events) {
     const name = typedWords(e.name || '').join(' ');
     const hay = new Set(typedWords(`${e.name || ''} ${e.venue_name || ''}`));
-    const hits = words.filter(w => hay.has(w));
+    const hits = words.filter(w => hay.has(w) || (w.length >= 5 && [...hay].some(h => closeWord(w, h))));
     const named = (all.length >= 2 && strong.length && (' ' + name + ' ').includes(' ' + phrase + ' '))
       || (hits.length >= 2 && hits.some(w => !WEAK_WORDS.has(w)));
     const inPlace = places.length && typedWords(e.venue_city || '').some(w => places.includes(placeKey(w)));
@@ -665,7 +653,7 @@ ${text.slice(0, 4000)}`;
           + '\n- If they want to report this event, tell them to tap 🚩 Report on the event page: the Pulsefy team reviews reports (not the organiser).';
       } else {
         // Discovery mode — work out what the person wants, then query real events.
-        const userTexts = userTextsAll;
+        const userTexts = userTextsAll.map(fixTypos);
         const allText = userTexts.join(' ');
 
         let city = firstHit(userTexts, t => { for (const [re, c] of CITY_ALIASES) if (re.test(t)) return c; return null; });
@@ -728,6 +716,8 @@ ${text.slice(0, 4000)}`;
           if (events.length) eventsContext += (fallbackNote
             ? `\n\nNone of these is an exact match (${fallbackNote}). Closest alternatives on Pulsify:\n`
             : `\n\n${typed.length ? 'MORE ' : ''}MATCHING EVENTS ON PULSIFY:\n`) + events.map(evLine).join('\n');
+          if (quicketStale() && [...typed, ...events].some(e => e.source === 'quicket'))
+            eventsContext += '\n\nNOTE: the "tickets via Quicket" events above come from a list that has not been updated for a few days. When you suggest one, say to check the time and price on the event page (Quicket button) before going.';
         }
 
         // Spots (restaurants/bars) when they ask about food, drinks or where to go.
@@ -887,6 +877,11 @@ ${text.slice(0, 4000)}`;
           reply = "Lumi is a bit overloaded right now. Try again in a moment!";
         } else {
           reply = "Eish, something went sideways on my side. Try again in a sec!";
+        }
+        // Discovery chat with real events already found: show them instead of only saying sorry
+        if (!eventId && altLines.length && !/GROQ_API_KEY/.test(msg)) {
+          reply = "My thinking cap is off for a moment, but here's what I found on Pulsefy:\n\n" + altLines.slice(0, 5).map(l => '• ' + l).join('\n') + '\n\nTap one for the details, or ask me again in a minute.';
+          if (channel === 'whatsapp') reply = reply.replace(/\*\*(.+?)\*\*/g, '*$1*');
         }
         return res.status(200).json({ reply, conversationId: convId, suggestPurchase: false, suggestContact: !!eventId, _debug: msg });
       }

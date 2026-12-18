@@ -3263,29 +3263,33 @@ function handleSearch(val) {
   eventsForMap.filter(ev => _evMatches(ev, words)).forEach(add);
   _showSearchResults(q, hits, false);
   searchTimer = setTimeout(async () => {
-    const qk = new URLSearchParams({ q, city: feedCity || 'all', province: (feedCity && feedCity !== 'all') ? 'all' : (feedProvince || 'all'), limit: '60' });
-    const [db, quicket] = await Promise.all([
-      Api.get('/events/search?q=' + encodeURIComponent(q) + '&limit=20').then(j => j.results || [], () => []),
-      fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + qk, { signal: _timeoutSignal(15000) })
-        .then(r => r.ok ? r.json() : {}).then(j => j.events || [], () => []),
-    ]);
+    // One ranked search (our events + Quicket + places; slang, dates and near-spellings understood: GET /events/search)
+    const r = await Api.get('/events/search?' + new URLSearchParams({ q, city: feedCity || 'all', limit: '60' })).then(j => j, () => null);
     if (gen !== _searchGen) return; // typed more since
-    db.forEach(add); quicket.forEach(add);
-    _showSearchResults(q, hits, true);
+    if (r) { seen.clear(); hits.length = 0; (r.results || []).forEach(add); eventsForMap.filter(ev => _evMatches(ev, words)).forEach(add); }
+    _showSearchResults(q, hits, true, r?.places || [], r?.understood);
   }, 250);
 }
-function _showSearchResults(q, list, done) {
+// What the search understood, shown after the count: "in Durban · this weekend · free"
+function _searchUnderstood(u) {
+  if (!u) return '';
+  const bits = [u.city ? 'in ' + u.city : u.province ? 'in ' + u.province : '', u.when || '', u.free ? 'free' : ''].filter(Boolean);
+  return bits.length ? ' · ' + bits.join(' · ') : '';
+}
+function _showSearchResults(q, list, done, places, understood) {
+  places = places || [];
   ++_feedReqId; ++_feedGen;   // a feed load still in flight must not overwrite the results
   _ejectFeedBreaks();
   feedTotalPages = feedPage;  // no infinite scroll while searching
   _searchHits = list;         // openEv finds results that aren't in the feed here
   document.getElementById('feed-pg').style.display = 'none';
   const pill = document.getElementById('feed-new-pill'); if (pill) pill.style.display = 'none';
-  const n = list.length;
+  const n = list.length + places.length;
   document.getElementById('feed-lbl').innerHTML = '<i class="ic ic-search"></i>' +
-    x(n ? n + ' result' + (n === 1 ? '' : 's') + ' for "' + q + '"' : done ? 'No results for "' + q + '"' : 'Searching for "' + q + '"…');
+    x((n ? n + ' result' + (n === 1 ? '' : 's') + ' for "' + q + '"' : done ? 'No results for "' + q + '"' : 'Searching for "' + q + '"…') + _searchUnderstood(understood));
   const feedEl = document.getElementById('events-feed');
-  if (n) feedEl.innerHTML = list.slice(0, 80).map((ev, i) => buildCard(ev, i).replace('class="fc rv"', 'class="fc rv in"')).join('');
+  const placesHtml = places.length ? `<div style="font-family:'Syne',sans-serif;font-size:.58rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);padding:2px 0 6px">📍 Places</div><div class="hs" style="padding:0 0 10px">${places.map(buildBizCard).join('')}</div>` : '';
+  if (n) feedEl.innerHTML = placesHtml + list.slice(0, 80).map((ev, i) => buildCard(ev, i).replace('class="fc rv"', 'class="fc rv in"')).join('');
   else if (!done) feedEl.innerHTML = feedSkeleton();
   else {
     feedEl.innerHTML = `
@@ -6393,15 +6397,15 @@ async function _mapSearchRun(q, remote) {
   const places = bizForMap.filter(b => { const t = _fold([b.name, b.suburb, b.city, b.category].join(' ')); return words.every(w => t.includes(w)); }).slice(0, 6);
   _renderMapSearch(q, evs, places, remote ? 'loading' : 'local');
   if (!remote) return;
-  const qk = new URLSearchParams({ q, city: 'all', province: 'all', limit: '40' });
-  const [db, quicket] = await Promise.all([
-    Api.get('/events/search?q=' + encodeURIComponent(q) + '&limit=20').then(j => j.results || [], () => []),
-    fetch('https://cjzewfvtdayjgjdpdmln.supabase.co/functions/v1/quicket-proxy?' + qk, { signal: _timeoutSignal(15000) })
-      .then(r => r.ok ? r.json() : {}).then(j => j.events || [], () => []),
-  ]);
+  const r = await Api.get('/events/search?' + new URLSearchParams({ q, limit: '40' })).then(j => j, () => null);
   if (gen !== _mapSearchGen) return;   // typed more since
-  db.forEach(add); quicket.forEach(add);
-  _renderMapSearch(q, evs, places, 'done');
+  if (r) {
+    const local = evs.splice(0); seen.clear();
+    (r.results || []).forEach(add); local.forEach(add);
+    const ids = new Set(places.map(b => b.id));
+    (r.places || []).forEach(b => { if (!ids.has(b.id)) { ids.add(b.id); places.push(b); } });
+  }
+  _renderMapSearch(q, evs, places.slice(0, 8), 'done');
 }
 function _renderMapSearch(q, evs, places, state) {
   const box = document.getElementById('map-search-results'); if (!box) return;

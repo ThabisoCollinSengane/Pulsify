@@ -177,6 +177,7 @@ preview build ("Vercel Deploy" check) has passed and review/security have passed
 
 ## 7. Must-know rules (full history: `docs/fixes-log.md`)
 
+**Start every session by reading `docs/open-items.md`** (what's unfinished / waiting on the owner) and update it before you finish.
 **Before touching an area, grep its section in `docs/fixes-log.md`** (`grep -n '^### ' docs/fixes-log.md`).
 New dated notes go there, not here. Keep this list short.
 
