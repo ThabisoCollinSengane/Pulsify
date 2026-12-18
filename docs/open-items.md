@@ -20,6 +20,7 @@ History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 - Dead code: `/events/search` and lead/scrape handlers in `api/index.js` are unreachable (rewrites send them elsewhere).
 - `apps/business/CLAUDE.md` still describes Premium R499 tiers — out of date with the "no Premium / no payments" rule.
 - Maskandi chip shows nothing until a Maskandi event is listed.
+- Map chip row: at 390px the "Tonight near me" chip starts near the right edge (its ON/OFF pill needs a small scroll); move it earlier if the owner wants it fully visible.
 
 ## Key IDs
 - PULSEFY EVENTS (owner/admin/organiser): `3fdbaa30-40bb-424a-a276-bb748b4c3811`
