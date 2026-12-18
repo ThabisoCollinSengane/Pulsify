@@ -20,6 +20,8 @@ History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 - Dead code: `/events/search` and lead/scrape handlers in `api/index.js` are unreachable (rewrites send them elsewhere).
 - `apps/business/CLAUDE.md` still describes Premium R499 tiers — out of date with the "no Premium / no payments" rule.
 - Maskandi chip shows nothing until a Maskandi event is listed.
+- Security (pre-existing, not fixed): `insert_squad_invite(p_squad_id, p_inviter_id, p_invitee_id)` is SECURITY DEFINER and trusts `p_inviter_id` instead of `auth.uid()`. Owner offered a fix (18 Dec).
+- Organiser reviews (live 18 Dec): no "Report review" yet (admins can delete); a fake account could still tap "I'm going" before an event to qualify. No reviews exist yet.
 - Business page (18 Dec): "Creator Drops" row from the owner's mock-up not built (needs a public, creator-consented list of posted Drop content). Only 2 of 33 places are claimed and none have menu items or deals yet, so most pages show the basic sections.
 - Map chip row: at 390px the "Tonight near me" chip starts near the right edge (its ON/OFF pill needs a small scroll); move it earlier if the owner wants it fully visible.
 
