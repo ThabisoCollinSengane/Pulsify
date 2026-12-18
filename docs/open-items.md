@@ -9,6 +9,7 @@ History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 - **3 TEST Drops** on All White Picnic (`c8e1c1f6…` Picnic setup BRIEFED, `66887526…` Night Drop IN_PROGRESS, `a56d0ad3…` Highlights POSTED): delete when the owner says so.
 - **GrokDurban** (`c7a7b0c6-8d6e-418a-a6a4-f4efcb0990b0`, owner's test creator) is approved: ask whether it stays.
 - **Creator templates:** owner hasn't said whether to add paid tiers from the Creator Handbook (left out: no-payment rule).
+- **LinkedIn profile kit** (18 Dec): copy-and-paste page at https://claude.ai/artifact/9SqcW1EgqLZP6VBUQHrLb4 (headline, About, Pulsefy/MzansiAcademy/call-centre experience, featured, skills, launch post). Still needs the owner's call-centre company, job title, dates and number of years, plus start dates for Pulsefy and MzansiAcademy. No LinkedIn connector; HubSpot social needs the `social.read` permission. MzansiAcademy facts (from mzansiacademysa.co.za): free forever, CAPS-aligned, Grade 10–12, 21 subjects, 500+ topics, quizzes, certificates, AI learning guide, study groups.
 - **Apify credit:** ~$4 of $5 used this month (17 Dec); TikTok/Instagram scans may run out.
 
 ## Known follow-ups (not started)
