@@ -2334,6 +2334,7 @@ function _loadMapboxLibs(cb) {
 /* ── NAVIGATION ── */
 let _mapOpenCity = null; // city the map was last opened on (re-fly only when the feed city changes)
 function showTab(name, _noPush) {
+  if (!document.getElementById('tab-' + name)) name = 'home';   // stale saved/Back tab (e.g. old 'friends') would hide every panel
   sessionStorage.setItem('p_last_tab', name);
   prevTab = curTab; curTab = name;
   if (name !== prevTab) try { pfTrack('tab', name); } catch (_) {}   // admin Visitors (anonymous)
@@ -9704,6 +9705,7 @@ async function showSquadTab(squadId) {
   if (workspace) workspace.innerHTML = '<div style="padding:20px;font-size:.78rem;color:var(--mu)">Loading…</div>';
   try {
     const detail = await Api.get('/squads/' + squadId, { auth: 'optional' });
+    if (_activeSquadTab !== squadId) return; // another squad was picked while this one loaded
     renderSquadWorkspace(detail, workspace);
   } catch(e) {
     if (workspace) workspace.innerHTML = `<div style="padding:20px;text-align:center;color:var(--mu);font-size:.84rem">Failed to load.<br><button onclick="showSquadTab('${squadId}')" style="background:transparent;border:none;color:var(--or);cursor:pointer;font-family:'Syne',sans-serif;font-weight:700">Retry</button></div>`;
@@ -10772,17 +10774,16 @@ async function handleSquadInviteLink(squadId) {
   const sb2 = getSB(); if (!sb2) return;
   const session = (await sb2.auth.getSession()).data?.session;
   if (session) {
-    // Logged in — open the squad directly
-    showTab('friends');
-    setTimeout(async () => {
-      try {
-        const detail = await Api.get('/squads/' + encodeURIComponent(squadId), { auth: true });
-        if (detail && detail.squad) {
-          const el = document.getElementById('squad-content');
-          if (el) { renderSquadWorkspace(detail, el); }
-        }
-      } catch(e) {}
-    }, 300);
+    // Logged in — open the Squads sheet on this squad (there is no 'friends' tab any more: showing it blanked the app)
+    if (!currentUser) currentUser = session.user;   // loadSquads needs it; getUser() may not have finished yet
+    _activeSquadTab = squadId;
+    _squadsLoaded = true;   // load once, below, so we know whether you're already in it
+    openSocialSheet('squads');
+    await loadSquads();
+    if (!_mySquads.some(s => s.id === squadId)) {   // not in it yet: open its Members tab, where Join is
+      await showSquadTab(squadId);
+      if (_activeSquadTab === squadId && !_sqCurrentIsMember && document.getElementById('sqt-members')) showSqTab('members', squadId);
+    }
     return;
   }
   // Not logged in — show invite banner
