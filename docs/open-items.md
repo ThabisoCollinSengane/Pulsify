@@ -12,7 +12,6 @@ History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 - **Apify credit:** ~$4 of $5 used this month (17 Dec); TikTok/Instagram scans may run out.
 
 ## Known follow-ups (not started)
-- Discover tab search (`loadDiscover`, `discQuery`) still uses its own ilike query — could use `/events/search` / `pulse_search`.
 - "umhlanga food" style searches need every word to match; a place-type word with an area could match places only.
 - Lumi error replies send `_debug: msg` to the browser (api/siza catch) — consider removing.
 - Drop emails are awaited inline (slower accept tap); re-approving a creator re-sends the approval email (security review LOW items, PR #334).
