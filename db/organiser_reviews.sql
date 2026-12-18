@@ -64,3 +64,53 @@ REVOKE EXECUTE ON FUNCTION public.trg_notif_on_org_review() FROM public, anon, a
 DROP TRIGGER IF EXISTS trg_notif_on_org_review ON public.organiser_reviews;
 CREATE TRIGGER trg_notif_on_org_review AFTER INSERT ON public.organiser_reviews
   FOR EACH ROW EXECUTE FUNCTION public.trg_notif_on_org_review();
+
+-- ── Fix (18 Dec 2026, same day): past events are is_active = false, so clients can't read them through
+-- events RLS. The organiser check moves into the definer function, and two definer read functions
+-- return only public facts: reviews (+ reviewer name/avatar + event name/date), the caller's rateable
+-- events, and an organiser's past approved events.
+DROP POLICY IF EXISTS orv_insert ON public.organiser_reviews;
+DROP FUNCTION IF EXISTS public.can_review_event(text);
+CREATE OR REPLACE FUNCTION public.can_review_event(p_event text, p_org uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM events e
+    WHERE e.id = p_event AND e.organiser_id = p_org AND e.organiser_id <> auth.uid() AND e.approved
+      AND coalesce(e.end_date_local, e.date_local) < (now() AT TIME ZONE 'Africa/Johannesburg')::date
+      AND (EXISTS (SELECT 1 FROM event_attendances a WHERE a.event_id = e.id AND a.user_id = auth.uid() AND a.status = 'going'
+                     AND a.created_at < ((coalesce(e.end_date_local, e.date_local) + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg'))
+        OR EXISTS (SELECT 1 FROM bookings b WHERE b.event_id = e.id AND b.user_id = auth.uid() AND b.status = 'confirmed'))
+  )
+$$;
+REVOKE EXECUTE ON FUNCTION public.can_review_event(text, uuid) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.can_review_event(text, uuid) TO authenticated;
+CREATE POLICY orv_insert ON public.organiser_reviews FOR INSERT TO authenticated
+  WITH CHECK (user_id = (SELECT auth.uid()) AND public.can_review_event(event_id, organiser_id));
+
+CREATE OR REPLACE FUNCTION public.organiser_reviews_for(p_org uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
+  SELECT jsonb_build_object(
+    'reviews', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('id', r.id, 'user_id', r.user_id, 'event_id', r.event_id, 'rating', r.rating, 'body', r.body, 'created_at', r.created_at,
+        'author', jsonb_build_object('display_name', p.display_name, 'username', p.username, 'avatar_url', p.avatar_url),
+        'events', jsonb_build_object('name', e.name, 'date_local', e.date_local)) ORDER BY r.created_at DESC)
+      FROM (SELECT * FROM organiser_reviews WHERE organiser_id = p_org ORDER BY created_at DESC LIMIT 200) r
+      JOIN profiles p ON p.id = r.user_id LEFT JOIN events e ON e.id = r.event_id), '[]'::jsonb),
+    'can_rate', CASE WHEN auth.uid() IS NULL THEN '[]'::jsonb ELSE coalesce((
+      SELECT jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'date_local', e.date_local) ORDER BY e.date_local DESC)
+      FROM events e WHERE e.organiser_id = p_org AND public.can_review_event(e.id, p_org)), '[]'::jsonb) END)
+$$;
+REVOKE EXECUTE ON FUNCTION public.organiser_reviews_for(uuid) FROM public;
+GRANT EXECUTE ON FUNCTION public.organiser_reviews_for(uuid) TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.organiser_past_events(p_org uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
+  SELECT coalesce(jsonb_agg(x ORDER BY x->>'date_local' DESC), '[]'::jsonb) FROM (
+    SELECT jsonb_build_object('id', id, 'name', name, 'date_local', date_local, 'image_url', image_url, 'venue_name', venue_name,
+      'venue_city', venue_city, 'attendance_count', attendance_count) x
+    FROM events WHERE organiser_id = p_org AND approved AND coalesce(status, '') NOT IN ('cancelled', 'postponed')
+      AND coalesce(end_date_local, date_local) < (now() AT TIME ZONE 'Africa/Johannesburg')::date
+    ORDER BY date_local DESC LIMIT 24) t
+$$;
+REVOKE EXECUTE ON FUNCTION public.organiser_past_events(uuid) FROM public;
+GRANT EXECUTE ON FUNCTION public.organiser_past_events(uuid) TO anon, authenticated;

@@ -659,15 +659,23 @@ async function renderPostedEvents(userId) {
       .select('id,name,venue_name,venue_city,date_local,time_local,price_min,is_free,image_url,is_frontline,attendance_count,created_at', { count: 'exact' })
       .eq('organiser_id', userId).order('date_local', { ascending: false }).limit(40);
     document.getElementById('stat-events').textContent = count || 0;
-    if (!evs?.length) {
+    if (!evs?.length && !document.body.classList.contains('org-mode')) {   // organisers: past events still come from the definer read below
       el.innerHTML = currentUser && currentUser.id === userId
         ? `<div class="empty"><div class="empty-ico">🎟</div><div class="empty-title">No events yet</div><div class="empty-sub">Post your first event — it shows on the home feed and the map.</div><button class="empty-btn" onclick="window.location.href='${_upProfile?.role === 'business' ? '/business' : '/organizer'}'">Create an event</button></div>`
         : '<div class="empty"><div class="empty-ico">🎟</div><div class="empty-title">No upcoming events</div><div class="empty-sub">Follow to see their next event in your feed.</div></div>';
       return;
     }
-    const upcoming = evs.filter(e => e.date_local >= today);
-    const past     = evs.filter(e => e.date_local < today);
-    if (document.body.classList.contains('org-mode')) { el.innerHTML = _orgEventsHtml(upcoming.slice().reverse(), past, today); _orgFacts(evs); }
+    const upcoming = (evs || []).filter(e => e.date_local >= today);
+    const past     = (evs || []).filter(e => e.date_local < today);
+    if (document.body.classList.contains('org-mode')) {
+      // Ended events are inactive and hidden by events RLS: their past list comes from organiser_past_events
+      const { data: pastAll } = await sb.rpc('organiser_past_events', { p_org: userId }).then(r => r, () => ({}));
+      const pastList = Array.isArray(pastAll) && pastAll.length ? pastAll : past;
+      const upc = upcoming.filter(e => !pastList.some(p => p.id === e.id));
+      el.innerHTML = _orgEventsHtml(upc.slice().reverse(), pastList, today);
+      _orgFacts([...upc, ...pastList]);
+      document.getElementById('stat-events').textContent = Math.max(count || 0, upc.length + pastList.length);
+    }
     else {
     const card = (ev, isPast) => {
       const img = _firstImageUrl(ev.image_url);
@@ -1341,25 +1349,12 @@ function _upAgo(iso) {
 }
 async function _orgLoadReviews(profile) {
   const box = document.getElementById('org-reviews'); if (!box) return;
-  const { data, error } = await sb.from('organiser_reviews')
-    .select('id,user_id,event_id,rating,body,created_at,author:profiles!organiser_reviews_user_id_fkey(display_name,username,avatar_url),events(name,date_local)')
-    .eq('organiser_id', profile.id).order('created_at', { ascending: false }).limit(200);
-  if (error) { box.innerHTML = ''; return; }
-  _orvRows = data || [];
-  // Events of theirs this viewer went to (past) — what they may rate
-  _orvMine = [];
-  if (currentUser && currentUser.id !== profile.id) {
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' });
-    const past = q => q.eq('user_id', currentUser.id).eq('events.organiser_id', profile.id).lt('events.date_local', today).limit(50).then(r => r, () => ({}));
-    const [a, bk] = await Promise.all([
-      past(sb.from('event_attendances').select('event_id, created_at, events!inner(id,name,date_local,end_date_local,organiser_id)').eq('status', 'going')),
-      past(sb.from('bookings').select('event_id, events!inner(id,name,date_local,organiser_id)').eq('status', 'confirmed')),
-    ]);
-    const seen = new Set();
-    // A going mark only counts if it was made before the event ended (same rule as the database)
-    const before = r => { const e = r.events; if (!e) return false; const end = new Date((e.end_date_local || e.date_local) + 'T00:00:00+02:00'); end.setDate(end.getDate() + 1); return new Date(r.created_at) < end; };
-    [...((a && a.data) || []).filter(before), ...((bk && bk.data) || [])].forEach(r => { const e = r.events; if (e && !seen.has(e.id)) { seen.add(e.id); _orvMine.push(e); } });
-  }
+  // Past events are inactive (hidden by events RLS), so one definer read returns the reviews with their
+  // event names plus the events this viewer may rate (db/organiser_reviews.sql: organiser_reviews_for)
+  const { data, error } = await sb.rpc('organiser_reviews_for', { p_org: profile.id });
+  if (error || !data) { box.innerHTML = ''; return; }
+  _orvRows = data.reviews || [];
+  _orvMine = currentUser && currentUser.id !== profile.id ? (data.can_rate || []) : [];
   const n = _orvRows.length, avg = n ? _orvRows.reduce((s, r) => s + r.rating, 0) / n : 0;
   if (n) { document.getElementById('stat-rate').textContent = avg.toFixed(1) + '★'; document.getElementById('stat-rate-wrap').hidden = false; }
   _orvRender(profile);
