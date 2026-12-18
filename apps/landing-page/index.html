@@ -4688,8 +4688,24 @@ async function loadDiscover(cat, append) {
     loadDiscoverDrops();      // approved creators only
   }
   try {
-    const sb = getSB();
     const today = _sastDate(0);
+    // A typed search uses the same engine as the home and map search (typos, slang, dates, places). Falls back to the lists below if it fails.
+    if (q && !append) {
+      const r = await Api.get('/events/search?' + new URLSearchParams({ q: discGenre && discGenre !== 'all' ? q + ' ' + discGenre : q, city: nearMeActive ? 'all' : (feedCity || 'all'), limit: '60' })).then(j => j, () => null);
+      if (gen !== _discGen) return;
+      if (r) {
+        const near = (lat, lon) => !nearMeActive || !(userLat && userLon) || (lat && lon && _haversineKm(userLat, userLon, lat, lon) <= nearMeRadius);
+        const bizList = (r.places || []).filter(b => (!cat || cat === 'all' || b.category === cat) && near(b.lat, b.lon));
+        const evList = (r.results || []).filter(ev => near(ev.venue_lat, ev.venue_lon));
+        const hdr = document.getElementById('disc-biz-hdr');
+        if (hdr) hdr.innerHTML = `<i class="ic ic-search"></i>Results for "${x(q)}"${x(_searchUnderstood(r.understood))}`;
+        if (dr) dr.innerHTML = bizList.length ? bizList.map(b => buildBizCard(b)).join('') : `<p style="padding:16px;color:var(--mu);font-size:.8rem">No places match "${x(q)}".</p>`;
+        if (de) de.innerHTML = evList.length ? evList.map(ev => _discEvCard(ev, today)).join('')
+          : `<p style="grid-column:1/-1;padding:24px 16px;color:var(--mu);font-size:.8rem;text-align:center">No events match "${x(q)}".</p>`;
+        return;
+      }
+    }
+    const sb = getSB();
     let bq = sb.from('businesses')
       .select('id,name,category,suburb,city,lat,lon,rating,review_count,price_range,cover_image_url,is_frontline,frontline_rank,tagline')
       .eq('is_active', true)
@@ -6416,8 +6432,12 @@ function _renderMapSearch(q, evs, places, state) {
     `<span style="min-width:0;flex:1"><span style="display:block;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x(title)}</span>` +
     `<span style="display:block;font-size:.66rem;color:var(--mu2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x(sub)}</span></span></button>`;
   const evDate = ev => { const d = (ev.date_local || '').slice(0, 10); try { return d ? new Date(d + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }) : ''; } catch (_) { return d; } };
-  let html = _mapSearchHits.evs.map((ev, i) => row('ev', i, ev.image_url, '🎟', ev.name, [evDate(ev), ev.venue_name, ev.venue_city].filter(Boolean).join(' · '))).join('');
-  html += places.map((b, i) => row('pl', i, b.cover_image_url, '📍', b.name, [b.category, b.suburb || b.city].filter(Boolean).join(' · '))).join('');
+  // Results without a pin still open, but can't be shown on the map: say so
+  const pinned = (lat, lon) => { lat = parseFloat(lat); lon = parseFloat(lon); return lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33; };
+  const evPinned = ev => { const p = eventsForMap.find(e => e.id === ev.id) || ev; return pinned(p.venue_lat, p.venue_lon); };
+  const noPin = ok => ok ? '' : 'Not in the map';
+  let html = _mapSearchHits.evs.map((ev, i) => row('ev', i, ev.image_url, '🎟', ev.name, [evDate(ev), ev.venue_name, ev.venue_city, noPin(evPinned(ev))].filter(Boolean).join(' · '))).join('');
+  html += places.map((b, i) => row('pl', i, b.cover_image_url, '📍', b.name, [b.category, b.suburb || b.city, noPin(pinned(b.lat, b.lon))].filter(Boolean).join(' · '))).join('');
   if (state === 'loading') html += `<div style="padding:9px 12px;font-size:.68rem;color:var(--mu2)">Searching all events…</div>`;
   else if (state === 'done' && !evs.length && !places.length) html += `<div style="padding:9px 12px;font-size:.7rem;color:var(--mu2)">No events or places called "${x(q)}"</div>`;
   html += `<button type="button" onclick="doMapSearch(document.getElementById('map-search-input').value)" style="display:block;width:100%;padding:11px 12px;background:none;border:none;color:var(--cy);font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;text-align:left;cursor:pointer">🗺 Go to the area "${x(q)}"</button>`;
@@ -6439,7 +6459,7 @@ function _mapSearchPick(kind, i) {
   if (mapObj && lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33) {
     mapObj.flyTo({ center: [lon, lat], zoom: 15, duration: 900, essential: true });
     _mapFitDone = true;
-  } else showToast('This event has no map pin yet');
+  } else showToast(kind === 'ev' ? 'Not in the map: this event has no map pin yet' : 'Not in the map: this place has no map pin yet');
   const type = kind === 'ev' ? 'event' : 'biz';
   showMapPanel(it, type, _ms(it, type));
 }
