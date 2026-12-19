@@ -115,7 +115,7 @@ function savePrivacy(prefs) {
 async function signUp({ fullName, username, email, password, dob, phone, province, city, genres, isOrg, avatarUrl }) {
   // Use Supabase JS directly for auth
   const SUPA_URL = 'https://cjzewfvtdayjgjdpdmln.supabase.co';
-  const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
+  const SUPA_KEY = 'sb_publishable_jjvjOAKYjkWCvzMxUcXkzA_GMJLbg93';
 
   const authRes = await fetch(`${SUPA_URL}/auth/v1/signup`, {
     method: 'POST',
@@ -156,7 +156,7 @@ async function signUp({ fullName, username, email, password, dob, phone, provinc
 /* Sign in */
 async function signIn(email, password) {
   const SUPA_URL = 'https://cjzewfvtdayjgjdpdmln.supabase.co';
-  const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
+  const SUPA_KEY = 'sb_publishable_jjvjOAKYjkWCvzMxUcXkzA_GMJLbg93';
 
   const authRes = await fetch(`${SUPA_URL}/auth/v1/token?grant_type=password`, {
     method: 'POST',
@@ -356,7 +356,7 @@ async function syncProfileWithSupabase() {
   console.log('[storage] Syncing profile with Supabase...');
   
   const SUPA_URL = 'https://cjzewfvtdayjgjdpdmln.supabase.co';
-  const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
+  const SUPA_KEY = 'sb_publishable_jjvjOAKYjkWCvzMxUcXkzA_GMJLbg93';
   
   try {
     // Get session from Supabase directly

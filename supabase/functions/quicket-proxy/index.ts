@@ -10,7 +10,16 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const QUICKET_KEY = Deno.env.get('QUICKET_API_KEY') || '203a3a6d9893a2e30cd626badb5644ec';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || 'https://cjzewfvtdayjgjdpdmln.supabase.co';
-const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+// New secret keys (SUPABASE_SECRET_KEYS = {"name": "sb_secret_…"}): the one named "server", else any;
+// the legacy service_role key only while it still exists (legacy keys disabled 19 Dec 2026).
+const SERVICE_KEY = (() => {
+  try {
+    const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
+    const k = keys.server || keys.default || Object.values(keys)[0];
+    if (typeof k === 'string' && k) return k;
+  } catch { /* fall through */ }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+})();
 const CACHE_KEY = 'all';
 const FRESH_MS = 30 * 60 * 1000;
 const HORIZON_DAYS = 90;
@@ -61,7 +70,10 @@ const km = (a: number, b: number, c: number, d: number) => {
   return Math.sqrt(x * x + y * y) * 6371;
 };
 const saToday = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
-const svcHeaders = () => ({ 'apikey': SERVICE_KEY, 'Authorization': `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' });
+// sb_ keys go on the apikey header only (they aren't JWTs, so a Bearer header with one is rejected).
+const svcHeaders = () => SERVICE_KEY.startsWith('sb_')
+  ? { 'apikey': SERVICE_KEY, 'Content-Type': 'application/json' }
+  : { 'apikey': SERVICE_KEY, 'Authorization': `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' };
 
 // copy kept in this worker between requests, so a warm worker skips the ~1 MB cache read
 let mem: { events: any[]; fetched_at: string } | null = null;

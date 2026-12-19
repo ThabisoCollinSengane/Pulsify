@@ -16,7 +16,7 @@ async function marketingConsent(userId) {
 }
 
 const SUPA_URL  = process.env.SUPABASE_URL  || 'https://cjzewfvtdayjgjdpdmln.supabase.co';
-const SUPA_ANON = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
+const SUPA_ANON = process.env.SUPABASE_ANON_KEY || 'sb_publishable_jjvjOAKYjkWCvzMxUcXkzA_GMJLbg93';
 const SUPA_SVC  = process.env.SUPABASE_SERVICE_KEY || SUPA_ANON;
 
 const sb = () => createClient(SUPA_URL, SUPA_SVC,

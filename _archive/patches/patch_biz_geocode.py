@@ -91,7 +91,7 @@ async function doRegister() {
   // Try Supabase Auth
   try {
     const SUPA = 'https://cjzewfvtdayjgjdpdmln.supabase.co';
-    const KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk';
+    const KEY  = 'sb_publishable_jjvjOAKYjkWCvzMxUcXkzA_GMJLbg93';
     const r = await fetch(`${SUPA}/auth/v1/signup`, {
       method:'POST', headers:{'Content-Type':'application/json','apikey':KEY},
       body: JSON.stringify({email, password:pw, data:{full_name:name}})

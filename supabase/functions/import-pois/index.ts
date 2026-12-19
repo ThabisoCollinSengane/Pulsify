@@ -18,7 +18,15 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const IMPORT_SECRET = Deno.env.get('POI_IMPORT_SECRET') || 'pulsify_poi_2026';
 const SUPABASE_URL  = Deno.env.get('SUPABASE_URL') || 'https://cjzewfvtdayjgjdpdmln.supabase.co';
-const SERVICE_KEY   = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+// New secret keys (SUPABASE_SECRET_KEYS = {"name": "sb_secret_…"}): "server", else any; legacy key as a fallback.
+const SERVICE_KEY   = (() => {
+  try {
+    const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
+    const k = keys.server || keys.default || Object.values(keys)[0];
+    if (typeof k === 'string' && k) return k;
+  } catch { /* fall through */ }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+})();
 const APIFY_TOKEN   = Deno.env.get('APIFY_TOKEN') || '';
 
 const CORS = {
