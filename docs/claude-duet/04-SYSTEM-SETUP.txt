@@ -1,0 +1,102 @@
+PULSEFY SYSTEM SETUP (for Claude Duet and anyone taking over)
+Written 19 December 2026. No passwords, keys or tokens are written here (this repo is public).
+Every secret lives in the service it belongs to (Vercel environment variables, GitHub repository
+secrets, Supabase). Only their NAMES are listed below.
+
+======================================================================
+1. THE PIECES
+======================================================================
+  Website + app ...... https://pulsefy.co.za. Plain HTML/CSS/JavaScript pages (no framework),
+                       mobile first. Main app: apps/landing-page/index.html.
+  Hosting + API ...... Vercel (project "pulsify"). Server code = Node.js functions in api/
+                       (max 12 functions on the plan; admin and leads routes all in api/admin/index.js).
+  Database + logins .. Supabase (project ref cjzewfvtdayjgjdpdmln): Postgres with row-level security,
+                       Auth (Google sign-in + email/password), Storage (photos, posters).
+  Code ............... GitHub: ThabisoCollinSengane/Pulsify (public). Main branch = live site.
+  Maps ............... Mapbox GL (map tiles and pins); OpenStreetMap/Nominatim for address lookups.
+  AI (Lumi) .......... Groq (language + vision models) behind api/siza.
+  Email out .......... Resend (or SMTP) from hello@pulsefy.co.za.
+  Email in ........... the hello@pulsefy.co.za mailbox (cPanel), read-only over IMAP by /leads → Inbox.
+  Lead scans ......... GitHub Actions + Apify (free plan, $5/month hard cap) for Instagram/TikTok;
+                       OpenStreetMap + business websites for Durban businesses (free).
+  Events feed ........ Quicket list (frozen since 2 Dec 2026, Quicket's API changed).
+  CRM (optional) ..... HubSpot sync from /leads.
+  Weather ............ MET Norway (free).
+  Error tracking ..... Sentry (optional).
+  Payments ........... NONE. The old Paystack code is switched off; no provider is connected.
+
+======================================================================
+2. PAGES (what lives where)
+======================================================================
+  /                 fan app: home feed, map, Discover, Squads, tickets tab, Me
+  /feeds            posts feed            /signin, /create-account   sign in / sign up
+  /organizer        organiser dashboard + Post with Lumi
+  /business         business dashboard (claim, menu, specials, events)
+  /admin            admin panel (events, users, businesses, organiser consents, visitors, likes,
+                    missions, notifications, banners, Drops, poster maker)
+  /leads            leads dashboard + email Inbox (admins only)
+  /privacy, /terms  legal pages (keep true when anything changes)
+  /durban, /johannesburg, /cape-town ...  SEO pages for search engines
+
+======================================================================
+3. HOW A CHANGE GOES LIVE
+======================================================================
+  1. Claude Code edits the code on a branch named claude/... and opens a pull request.
+  2. GitHub Actions builds a PREVIEW on Vercel ("Vercel Deploy" check). The live site is not touched.
+  3. After the preview passes and a review passes, the pull request is merged into main.
+  4. Merging into main deploys to pulsefy.co.za (npx vercel --prod --force).
+  5. A "Live sign-in check" runs after every production deploy and daily at 05:41 SAST: it opens
+     the sign-in pages on phone and desktop and fails (emails the owner) if Google sign-in breaks.
+
+======================================================================
+4. AUTOMATIC JOBS
+======================================================================
+GitHub Actions (.github/workflows):
+  deploy.yml ......... preview on claude/** branches, production on main
+  scrape-leads.yml ... Monday 07:00 SAST Instagram + TikTok lead scan; by hand from /leads Tools:
+                       instagram / tiktok / profiles (pasted TikTok accounts) / businesses
+  organiser-posts.yml  pulls recent posts from organisers who said yes
+  signin-check.yml ... live sign-in check (see above)
+  db-backup.yml ...... database backup
+  lumi-eval.yml ...... tests Lumi's answers
+Vercel crons (daily, UTC): squad reminders 05:00, event cleanup 04:00, hype score 06:00,
+  email queue 07:00, event reminders 08:00.
+
+======================================================================
+5. SETTINGS (names only — values are in Vercel / GitHub, never in files or chat)
+======================================================================
+Vercel environment variables:
+  Database:  SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_KEY (server only)
+  Email out: RESEND_API_KEY, RESEND_FROM, REPLY_TO, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS
+  Email in:  IMAP_HOST, IMAP_PORT, IMAP_USER, IMAP_PASS  (IMAP_PASS = hello@ mailbox password;
+             without it /leads → Inbox shows "not connected")
+  AI:        GROQ_API_KEY, GROQ_VISION_MODEL
+  Maps:      MAPBOX_TOKEN
+  Leads:     GH_ACTIONS_TOKEN (lets /leads start scans), HUBSPOT_TOKEN, INGEST_SECRET
+  Security:  QR_SECRET (ticket QR codes), UNSUB_SECRET (unsubscribe links), CRON_SECRET,
+             ALLOWED_ORIGINS
+  Push:      VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY
+  Other:     APP_URL, PUBLIC_URL, QUICKET_API_KEY, SENTRY_DSN, WHATSAPP_* (not in use),
+             PAYSTACK_* (switched off)
+GitHub repository secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID, APIFY_TOKEN,
+  SUPABASE_URL, SUPABASE_SERVICE_KEY, GOOGLE_PLACES_API_KEY (not set: Google scan is off).
+
+======================================================================
+6. ACCESS CLAUDE DUET NEEDS (and doesn't)
+======================================================================
+  Needs: the leads (CSV export from /leads, see 02-LEADS-AND-CONTACTS.txt), these four files, and
+         replies (the owner forwards them or reads /leads → Inbox).
+  Doesn't need: any key, password, the database, Vercel or GitHub admin. Never paste one into a
+         Duet session. If something needs a key, Claude Code sets it up server-side.
+
+======================================================================
+7. KNOWN GAPS (19 Dec 2026)
+======================================================================
+  - Quicket events frozen since 2 Dec (owner to contact Quicket).
+  - Apify credit nearly used for December (~$1 left).
+  - IMAP_PASS not confirmed in Vercel → check /leads → Inbox for a ⚠️ line.
+  - SECURITY: an old document in this public repo (docs/pulsify_handover.md) showed the Supabase
+    service key until 19 Dec 2026. It has been removed from the file but stays in git history, so the
+    key must be replaced in Supabase (Settings → API keys) and the new one put in Vercel and GitHub.
+  - CIPC registration + business bank account needed before any payment provider (see 01, section 6).
+More: docs/open-items.md (what's waiting), docs/fixes-log.md (history), CLAUDE.md (rules for code).
