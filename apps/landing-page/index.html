@@ -4681,10 +4681,13 @@ function _bizMiniMap(b) {
       near.filter(n => isFinite(n.la) && isFinite(n.lo) && view.contains([n.lo, n.la]) && _haversineKm(lat, lon, n.la, n.lo) > 0.03).slice(0, 14).forEach(n => {
         const pe = _makeMarkerEl(_ms(n.o, n.t), n.t === 'event', '', null);
         pe.querySelector('.mp-label')?.remove();
-        pe.style.setProperty('--mz', '.8'); pe.style.opacity = '.85';
+        pe.style.setProperty('--mz', '1.1'); pe.style.opacity = '.9';
         pinAt(pe, n.la, n.lo);
       });
-      pinAt(_makeMarkerEl(_ms(b, 'biz'), false, b.name || '', null), lat, lon);   // the place itself, with its name
+      const own = _makeMarkerEl(_ms(b, 'biz'), false, b.name || '', null);   // the place itself, big, with its name
+      own.style.setProperty('--mz', '1.5'); own.style.zIndex = '2';
+      const lbl = own.querySelector('.mp-label'); if (lbl) { lbl.style.fontSize = '.8rem'; lbl.style.padding = '5px 10px'; lbl.style.maxWidth = '170px'; }
+      pinAt(own, lat, lon);
       m.once('load', () => el.classList.add('on'));
     });
   }, { rootMargin: '300px' });

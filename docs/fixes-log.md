@@ -870,6 +870,6 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 
 ### 19 Dec 2026 — Business page shows the Pulsefy map; Google only from the map card
 - Owner: the business page should show the Pulsefy map; Google only via a small "Get directions" in the map card.
-- Address card: live mini map (`_bizMiniMap`, `#bzx-mini`, dark-v11, `interactive:false`, `trackResize:false`) with the place's pin + name and nearby event/place pins inside the view (no labels). Loads when scrolled near (IntersectionObserver), on top of the static Mapbox picture, which stays if WebGL/Mapbox fails. Tap → `_bizOnMap()` (full map + place card). One mini map at a time (`_bizMini` removed on the next `openBiz`).
+- Address card (pins: the place 1.5×, nearby 1.1×, 19 Dec): live mini map (`_bizMiniMap`, `#bzx-mini`, dark-v11, `interactive:false`, `trackResize:false`) with the place's pin + name and nearby event/place pins inside the view (no labels). Loads when scrolled near (IntersectionObserver), on top of the static Mapbox picture, which stays if WebGL/Mapbox fails. Tap → `_bizOnMap()` (full map + place card). One mini map at a time (`_bizMini` removed on the next `openBiz`).
 - Top tile "Directions" → "View on map" (`_bizOnMap`) for pinned places; places with no pin keep the Google search link. The page's own "Get directions" Google link is gone (kept only for places with no pin).
 - `_mpDirLink` label is now "Get directions" (map cards: places, events, POIs).
