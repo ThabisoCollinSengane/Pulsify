@@ -886,6 +886,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   checked; websites without an email are read (home + up to 2 contact/about pages, `scripts/site-email.js`).
   New leads source `osm`; known `new` leads only get blank email/website/phone filled. Overpass is blocked in the
   Claude sandbox: it only runs on GitHub Actions.
-- TikTok scan: `tags` input (scan=tiktok, ≤ 14 hashtags) replaces the default creator tags; creators without an
+- Started from /leads → Tools **🏪 Find Durban businesses** / assistant quick button (`business_scan`, page-only,
+  free, dispatches `scan=businesses` on main). Claude's sandbox token can't dispatch workflows (403).
+- TikTok scan: default creator tags switched to food + events tags (durbanfoodies, durbanfoodspots, durbanfoodreview,
+  durbanevents, durbanweekend, …). `tags` input (scan=tiktok, ≤ 14 hashtags) replaces them when given; creators without an
   email in their bio get their link in bio (Linktree/own site) checked for one.
 - /privacy: says where lead contact details come from and that any email to hello@ is kept 12 months.

@@ -366,6 +366,8 @@ const ASSIST_RUNS = {
   tiktok_scan: { file: 'scrape-leads.yml', inputs: { scan: 'tiktok' } },
   // Page-only (the model never names it): the TikTok accounts the admin pasted, checked by tiktokHandles().
   tiktok_profiles: { file: 'scrape-leads.yml', inputs: { scan: 'profiles' }, profiles: true },
+  // Page-only: Durban places from OpenStreetMap + emails from their websites (free, no Apify).
+  business_scan: { file: 'scrape-leads.yml', inputs: { scan: 'businesses' } },
 };
 // Pasted TikTok links / @handles → up to 20 handles ([] if none). Short vm.tiktok.com links have no handle in them.
 function tiktokHandles(v) {

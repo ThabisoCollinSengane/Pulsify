@@ -376,6 +376,7 @@ body.as-on .main-wrap{padding-bottom:96px}
       <button class="tm-item" role="menuitem" id="hs-sync-btn" onclick="syncAllToHubSpot(this)">⇪ Sync all to HubSpot</button>
       <button class="tm-item" role="menuitem" onclick="closeTools();if(!window._leadsAsIntent||!_leadsAsIntent('add_tiktok'))toast('The assistant is still loading. Try again in a moment.',false)">🎵 Add TikTok accounts<span class="tm-sub">Paste links: Pulsefy adds them with followers + views</span></button>
       <button class="tm-item" role="menuitem" onclick="closeTools();if(!window._leadsAsIntent||!_leadsAsIntent('tiktok_scan'))toast('The assistant is still loading. Try again in a moment.',false)">🎵 Find TikTok creators<span class="tm-sub">Durban food + lifestyle, videos over 1k views</span></button>
+      <button class="tm-item" role="menuitem" onclick="closeTools();if(!window._leadsAsIntent||!_leadsAsIntent('business_scan'))toast('The assistant is still loading. Try again in a moment.',false)">🏪 Find Durban businesses<span class="tm-sub">Restaurants, bars, venues, hotels + emails from their websites (free)</span></button>
       <button class="tm-item" role="menuitem" onclick="closeTools();openScrapeModal()">🔍 Scrape map venues (OSM)<span class="tm-sub">May return 0 — the map server often blocks us</span></button>
       <button class="tm-item" role="menuitem" id="tm-email" onclick="emailToolClick()">✉️ Email status<span class="tm-sub" id="tm-email-sub">Checking…</span></button>
       <button class="tm-item" role="menuitem" id="tm-replies" onclick="checkRepliesTool()">↩ Check email replies<span class="tm-sub" id="tm-replies-sub">Replies to our emails in hello@pulsefy.co.za</span></button>
@@ -2313,6 +2314,7 @@ function fmtDate(ts) {
     { label: 'Post an event', type: 'post_event' },
     { label: 'Find new leads', type: 'instagram_scan' },
     { label: 'Find TikTok creators', type: 'tiktok_scan' },
+    { label: 'Find Durban businesses', type: 'business_scan' },
     { label: 'Add TikTok accounts', type: 'add_tiktok' },
     { label: 'Who should I contact first?', type: 'top_leads' },
     { label: 'Mark as contacted', type: 'set_status', params: { status: 'contacted' } },
@@ -2329,6 +2331,7 @@ function fmtDate(ts) {
     organiser_pull: 'This uses about $0.03 per organiser of the Apify credit.',
     tiktok_scan: 'This uses about $0.80 of the Apify credit ($5 a month).',
     tiktok_profiles: 'This uses about $0.02 per account of the Apify credit ($5 a month).',
+    business_scan: 'Free: it uses OpenStreetMap and the places\' own websites, not the Apify credit.',
   };
   // A request (not a question) to run/find new leads or a scan: "Run new leads", "Find more leads", "Start the scan".
   const SCAN_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+)?((run|start|get|load|fetch|pull|find)\b[^?]{0,25}\b(new|more|fresh)\s+(instagram\s+|tiktok\s+)?leads?\b|generate\b[^?]{0,25}\bleads?\b|(run|start)\b[^?]{0,15}\b(scan|scrape)\b|scan\s+(instagram|for (new\s+)?leads)\b|(find|get|scan|search)\b[^?]{0,20}\btik ?tok\b)/i;
@@ -2698,6 +2701,12 @@ function fmtDate(ts) {
     else if (type === 'tiktok_scan') build = turn => {
       say(turn, 'The TikTok scan looks for Durban food and lifestyle creators and food places. It keeps accounts with a video over 1,000 views, however many followers they have, and adds each one\'s views to the lead. New leads show in about 10 minutes.');
       const row = actionRow({ type, label: 'Find TikTok creators' });
+      turn.appendChild(row);
+      row.querySelector('button').click();   // shows the cost + Confirm; nothing runs until Confirm
+    };
+    else if (type === 'business_scan') build = turn => {
+      say(turn, 'The business scan finds Durban restaurants, cafes, takeaways, bars, clubs, venues, hotels and guest houses (Amanzimtoti to Ballito, no chains) and looks for a contact email on each one\'s website. New leads show in about 15 minutes.');
+      const row = actionRow({ type, label: 'Find Durban businesses' });
       turn.appendChild(row);
       row.querySelector('button').click();   // shows the cost + Confirm; nothing runs until Confirm
     };

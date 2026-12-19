@@ -35,8 +35,10 @@ const IG_TAGS_MORE = ['durbanlounge', 'durbanclubs', 'durbanbars', 'durbannights
 const IG_PER_TAG_MORE = 24;
 // SCAN=tiktok (manual run): TikTok only — Durban food + lifestyle creators and food places. ~210 videos, about $0.80.
 // Views matter more than followers: an account is kept only if one of its videos has more than MIN_VIEWS plays.
-const TT_TAGS_CREATORS = ['durbanfoodie', 'durbanfoodblogger', 'durbaneats', 'durbanfood', 'durbanrestaurants', 'durbancafe',
-  'umhlangafood', 'durbanlifestyle', 'durbaninfluencer', 'durbancreator', 'durbanblogger', 'durbanvlog', 'thingstodoindurban', 'durbantiktok'];
+// 19 Dec 2026: food + events tags (the first list, scanned 17 Dec, was durbanfoodie, durbanfoodblogger, durbanfood,
+// durbanrestaurants, durbancafe, durbaninfluencer, durbancreator, durbanblogger, durbanvlog, durbantiktok, …).
+const TT_TAGS_CREATORS = ['durbanfoodies', 'durbanfoodspots', 'durbanfoodreview', 'foodiesofdurban', 'kznfoodie', 'durbanbrunch',
+  'durbaneats', 'durbanevents', 'durbanweekend', 'thingstodoindurban', 'durbanhiddengems', 'durbannights', 'durbanlifestyle', 'umhlangafood'];
 const TT_PER_TAG_CREATORS = 15;
 // TAGS (scan=tiktok, optional): hashtags to use instead of the list above, comma-separated, max 14 (~$0.80).
 const TAGS = String(process.env.TAGS || '').split(/[\s,#]+/).filter(t => /^[A-Za-z0-9_]{2,40}$/.test(t)).slice(0, 14);
