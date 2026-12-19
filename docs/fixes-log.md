@@ -896,3 +896,14 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   re-reads existing threads first (two instances). site-email.js: only public hosts (no IPs/localhost), redirects
   followed by hand and checked; link-in-bio services' own addresses are never picked.
 - /privacy: says where lead contact details come from and that any email to hello@ is kept 12 months.
+
+### 19 Dec 2026 — Supabase keys moved off the leaked legacy ones
+- The legacy service_role key was in docs/pulsify_handover.md (public repo) since at least 27 Nov; an old
+  sb_secret key was in _archive/patches/seed.py. Both removed from the files (still in git history).
+- Owner created a new secret key named `server` and put it in Vercel `SUPABASE_SERVICE_KEY` + GitHub secret
+  `SUPABASE_SERVICE_KEY`; Vercel `SUPABASE_ANON_KEY` = the `default` publishable key.
+- Code: every page/script with the legacy anon JWT now uses `sb_publishable_…` (27 places, literal swap).
+- quicket-proxy (v19): reads `SUPABASE_SECRET_KEYS` (the `server` key, else any; legacy service_role only as a
+  fallback) and sends sb_ keys on the `apikey` header only (a Bearer sb_ key is rejected as "Invalid JWT").
+- After this is live: owner disables the legacy JWT-based API keys in Supabase (Settings → API Keys → Legacy),
+  then deletes the old `pulsefy` secret key (6 May). Never put any key in this public repo.

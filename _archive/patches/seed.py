@@ -14,7 +14,7 @@ for p in ["/workspaces/Pulsify/.env", ".env"]:
         break
 
 URL = env.get("SUPABASE_URL", "https://cjzewfvtdayjgjdpdmln.supabase.co")
-KEY = env.get("SUPABASE_SERVICE_KEY", "sb_secret_ZJa0UCrtdTUfFZT_p3zCfg_1m7F5QRf")
+KEY = env.get("SUPABASE_SERVICE_KEY", "")
 
 def ok(m): print(f"  OK   {m}")
 def err(m): print(f"  ERR  {m}")

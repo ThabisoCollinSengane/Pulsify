@@ -24,7 +24,7 @@
 
 ```
 Supabase URL:       https://cjzewfvtdayjgjdpdmln.supabase.co
-Supabase anon key:  eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk
+Supabase anon key:  sb_publishable_jjvjOAKYjkWCvzMxUcXkzA_GMJLbg93
 Supabase service key: [removed 19 Dec 2026: server-only secret, kept in Vercel/GitHub secrets; must be rotated]
 Mapbox token:       pk.eyJ1IjoidGhhY29sbGluMiIsImEiOiJjbW51Mm95cHEwYm8xMnJyMXEzaXgxMDBmIn0.nF80wBOn-jxhjpAIus9anw
 Paystack public:    pk_test_ef8796acebf766e5dde7cc185b5135551779d78a
