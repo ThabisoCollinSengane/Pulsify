@@ -873,3 +873,19 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - Address card (pins: the place 1.5×, nearby 1.1×, 19 Dec): live mini map (`_bizMiniMap`, `#bzx-mini`, dark-v11, `interactive:false`, `trackResize:false`) with the place's pin + name and nearby event/place pins inside the view (no labels). Loads when scrolled near (IntersectionObserver), on top of the static Mapbox picture, which stays if WebGL/Mapbox fails. Tap → `_bizOnMap()` (full map + place card). One mini map at a time (`_bizMini` removed on the next `openBiz`).
 - Top tile "Directions" → "View on map" (`_bizOnMap`) for pinned places; places with no pin keep the Google search link. The page's own "Get directions" Google link is gone (kept only for places with no pin).
 - `_mpDirLink` label is now "Get directions" (map cards: places, events, POIs).
+
+### 19 Dec 2026 — Every email to hello@ in the /leads Inbox; Durban business leads; TikTok custom hashtags
+- Owner: show every email sent back (investors, creators), even if it isn't pretty, somewhere to read and reply.
+- `checkLeadReplies` now reads **all senders** (not only lead/thread addresses), last 90 days, 50 not-yet-saved
+  messages per check (`known` = stored inbound Message-IDs, so each check reaches older mail). A sender with no
+  thread gets a new open + unread `email_threads` row (lead_id when a lead has that address); the messages are
+  filed by the existing thread logic. Replies use the existing thread reply. The Inbox shows a ⚠️ line when
+  `IMAP_PASS` is missing or the mailbox can't be read (`_mailNote`, set in `checkReplies`).
+- `scripts/scrape-durban-businesses.js` (scan=businesses, free): OpenStreetMap Overpass, Amanzimtoti → Ballito,
+  restaurants/cafes/takeaways/bars/pubs/clubs/venues/hotels/guest houses, chains (brand tag) skipped, SA bounds
+  checked; websites without an email are read (home + up to 2 contact/about pages, `scripts/site-email.js`).
+  New leads source `osm`; known `new` leads only get blank email/website/phone filled. Overpass is blocked in the
+  Claude sandbox: it only runs on GitHub Actions.
+- TikTok scan: `tags` input (scan=tiktok, ≤ 14 hashtags) replaces the default creator tags; creators without an
+  email in their bio get their link in bio (Linktree/own site) checked for one.
+- /privacy: says where lead contact details come from and that any email to hello@ is kept 12 months.

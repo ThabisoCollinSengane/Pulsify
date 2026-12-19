@@ -11,6 +11,7 @@
 // Requires: APIFY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_KEY.
 'use strict';
 const { createClient } = require('@supabase/supabase-js');
+const { emailFromSite } = require('./site-email');
 
 const { APIFY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_KEY } = process.env;
 if (!APIFY_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
@@ -37,6 +38,8 @@ const IG_PER_TAG_MORE = 24;
 const TT_TAGS_CREATORS = ['durbanfoodie', 'durbanfoodblogger', 'durbaneats', 'durbanfood', 'durbanrestaurants', 'durbancafe',
   'umhlangafood', 'durbanlifestyle', 'durbaninfluencer', 'durbancreator', 'durbanblogger', 'durbanvlog', 'thingstodoindurban', 'durbantiktok'];
 const TT_PER_TAG_CREATORS = 15;
+// TAGS (scan=tiktok, optional): hashtags to use instead of the list above, comma-separated, max 14 (~$0.80).
+const TAGS = String(process.env.TAGS || '').split(/[\s,#]+/).filter(t => /^[A-Za-z0-9_]{2,40}$/.test(t)).slice(0, 14);
 const MIN_VIEWS = 1000;
 // SCAN=profiles (manual run): the TikTok accounts the owner pasted on /leads (PROFILES = comma-separated handles,
 // max 20), last 6 videos each, about $0.02 an account. Kept whatever their town or numbers: the owner picked them.
@@ -224,14 +227,14 @@ async function save(leads, refresh) {
   let added = 0, updated = 0, same = 0;
   for (const l of leads) {
     const col = l.instagram ? 'instagram' : 'tiktok', handle = l[col];
-    const { data: old } = await sb.from('scraped_leads').select('id,status,event_date').ilike(col, handle).maybeSingle();
+    const { data: old } = await sb.from('scraped_leads').select('id,status,event_date,email').ilike(col, handle).maybeSingle();
     if (!old) {
       const { error } = await sb.from('scraped_leads').insert(l);
       if (error) { if (error.code === '23505') same++; else console.error('insert', handle, error.message); }
       else added++;
     } else if (refresh && old.status === 'new') {
       // TikTok scans: fresh followers + views on leads nobody has started on yet
-      const { error } = await sb.from('scraped_leads').update({ follower_count: l.follower_count, description: l.description, post_url: l.post_url, score: l.score, updated_at: new Date().toISOString() }).eq('id', old.id);
+      const { error } = await sb.from('scraped_leads').update({ follower_count: l.follower_count, description: l.description, post_url: l.post_url, score: l.score, ...(l.email && !old.email ? { email: l.email } : {}), updated_at: new Date().toISOString() }).eq('id', old.id);
       if (error) console.error('update', handle, error.message); else updated++;
     } else if (old.status === 'new' && l.event_date && (!old.event_date || l.event_date > old.event_date)) {
       const { error } = await sb.from('scraped_leads').update({ event_date: l.event_date, post_url: l.post_url, description: l.description, updated_at: new Date().toISOString() }).eq('id', old.id);
@@ -248,7 +251,7 @@ if (require.main !== module) { module.exports = { eventDate, leadsFrom }; return
   console.log(`scan: ${SCAN}`);
   if (SCAN === 'profiles' && !PROFILES.length) { console.error('No TikTok accounts given (PROFILES)'); process.exit(1); }
   const TT_OPTS = { shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadAvatars: false };
-  const ttInput = SCAN === 'tiktok' ? { hashtags: TT_TAGS_CREATORS, resultsPerPage: TT_PER_TAG_CREATORS, ...TT_OPTS }
+  const ttInput = SCAN === 'tiktok' ? { hashtags: TAGS.length ? TAGS : TT_TAGS_CREATORS, resultsPerPage: TT_PER_TAG_CREATORS, ...TT_OPTS }
     : SCAN === 'profiles' ? { profiles: PROFILES, resultsPerPage: TT_PER_PROFILE, ...TT_OPTS }
     : { hashtags: TT_TAGS, resultsPerPage: TT_PER_TAG, ...TT_OPTS };
   const [ig, tt] = await Promise.all([
@@ -261,6 +264,12 @@ if (require.main !== module) { module.exports = { eventDate, leadsFrom }; return
   const leads = leadsFrom(posts, { creators: SCAN === 'tiktok', manual: SCAN === 'profiles' });
   const kinds = leads.reduce((m, l) => (m[l.category] = (m[l.category] || 0) + 1, m), {});
   console.log(`posts: instagram ${ig.length}, tiktok ${tt.length} -> leads ${leads.length} ${JSON.stringify(kinds)}`);
+  // No email in the bio: try their link in bio (Linktree, own site) for a public contact email.
+  const look = leads.filter(l => !l.email && l.website);
+  for (let i = 0; i < look.length; i += 6) {
+    await Promise.all(look.slice(i, i + 6).map(async l => { const e = await emailFromSite(l.website); if (e) { l.email = e; l.description = `Email from their link in bio.\n${l.description}`.slice(0, 900); } }));
+  }
+  console.log(`link in bio: ${look.length} checked, ${look.filter(l => l.email).length} emails found`);
   const r = await save(leads, ttOnly);
   console.log(`saved: ${r.added} new, ${r.updated} updated with a newer event, ${r.same} already known`);
   if (!ig.length && !tt.length) process.exit(1); // both platforms failed: show the run as failed

@@ -199,7 +199,7 @@ async function threadSendCheck(addr) {
 /* ─── Lead email replies (POST /leads/check-replies, lib/inbox.js) ─── */
 let _lastReplyCheck = null;   // { at, result }: one mailbox read per 2 minutes per instance
 async function checkLeadReplies() {
-  const since = new Date(Date.now() - 30 * 86400000);
+  const since = new Date(Date.now() - 90 * 86400000);
   // Every lead with an address: lower-case address → leads.
   const byAddr = new Map();
   for (let from = 0; from < 20000; from += 1000) {
@@ -227,15 +227,43 @@ async function checkLeadReplies() {
     }
     if (!data || data.length < 1000) break;
   }
-  if (!byAddr.size && !threadsByAddr.size) return { configured: true, new: 0, replies: [], thread_new: 0 };
+  // Mail already in the Inbox is skipped, so each check reaches older mail (50 at a time).
+  const savedIds = new Set();
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await sb().from('email_messages').select('message_id')
+      .eq('direction', 'in').gte('created_at', since.toISOString()).not('message_id', 'is', null).order('id').range(from, from + 999);
+    if (error) return { configured: true, error: "Couldn't check which emails are already saved. Try again." };
+    for (const m of data || []) savedIds.add(m.message_id);
+    if (!data || data.length < 1000) break;
+  }
 
+  // Every sender, not only leads: anyone who emails hello@ gets an Inbox conversation the team can answer.
   let msgs;
-  try { msgs = await fetchLeadReplies({ addresses: new Set([...byAddr.keys(), ...threadsByAddr.keys()]), since, timeoutMs: 20000 }); }
+  try { msgs = await fetchLeadReplies({ addresses: null, known: savedIds, since, timeoutMs: 20000 }); }
   catch (e) {
     console.warn('[inbox] read failed:', e.code || (e.timedOut ? 'timeout' : 'error'));
     return { configured: true, error: `Couldn't read the mailbox: ${safeReason(e)}.` };
   }
   if (!msgs.length) return { configured: true, new: 0, replies: [], thread_new: 0 };
+
+  // A conversation for each new sender (opened by their oldest email here; the messages are filed below).
+  const firstBySender = new Map();
+  for (const m of msgs) {
+    const addr = threadAddr(m.from);
+    if (!addr || threadsByAddr.has(addr)) continue;
+    const cur = firstBySender.get(addr);
+    if (!cur || String(m.date || '') < String(cur.date || '')) firstBySender.set(addr, m);
+  }
+  if (firstBySender.size) {
+    const newThreads = [...firstBySender].map(([addr, m]) => ({
+      contact_email: addr, contact_name: threadLine(m.name || '', 120) || null,
+      subject: threadLine(m.subject, 300) || '(no subject)', lead_id: ((byAddr.get(addr) || [])[0] || {}).id || null,
+      status: 'open', unread: true, last_message_at: m.date || new Date().toISOString(), last_direction: 'in',
+    }));
+    const { data: made, error } = await sb().from('email_threads').insert(newThreads).select('id,contact_email,contact_name,subject,last_message_at,lead_id');
+    if (error) return { configured: true, error: "Couldn't save the new emails. Try again." };
+    for (const t of made || []) { threadById.set(t.id, t); threadsByAddr.set(t.contact_email, [t]); }
+  }
 
   // Already stored replies: every one is inserted after its email arrived, so after `since`.
   const { data: known, error: kErr } = await sb().from('lead_activities').select('lead_id,msg:data->>message_id')

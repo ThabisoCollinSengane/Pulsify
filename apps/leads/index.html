@@ -856,11 +856,15 @@ async function sendTestEmail() {
 // ── Email replies (POST /leads/check-replies: reads hello@pulsefy.co.za, saves replies as email_reply activity) ──
 // → { configured, new, replies:[{lead_id,name,subject,date}], message?, error?, throttled? } or { error } on failure.
 async function checkReplies() {
+  let j;
   try {
     const r = await fetch(`${API}/leads/check-replies`, { method: 'POST', headers: authHeaders() });
-    const j = await safeJson(r);
-    return r.ok ? j : { error: j.error || `Couldn't check replies (${r.status}).` };
-  } catch (e) { return { error: "Couldn't check replies. Check your connection and try again." }; }
+    j = await safeJson(r);
+    if (!r.ok) j = { error: j.error || `Couldn't check replies (${r.status}).` };
+  } catch (e) { j = { error: "Couldn't check replies. Check your connection and try again." }; }
+  // Shown at the top of the Inbox, so a mailbox that can't be read is never mistaken for "no replies".
+  _mailNote = j.configured === false ? (j.message || "Emails to hello@pulsefy.co.za aren't connected yet.") : j.error && !j.throttled ? j.error : '';
+  return j;
 }
 function repliesText(j) {
   if (j.configured === false) return j.message || "Replies aren't set up yet.";
@@ -1798,7 +1802,7 @@ function setView(v) {
 
 // ── Inbox: email threads (GET/POST/PATCH /leads/threads, db/email_threads.sql) ──
 // Thread text (names, subjects, messages) is only ever set with textContent.
-let _ibFilter = 'open', _ibPage = 1, _ibSeq = 0, _thread = null, _thSending = false;
+let _ibFilter = 'open', _ibPage = 1, _ibSeq = 0, _thread = null, _thSending = false, _mailNote = '';
 let _neRaw = null, _neFilled = null, _neTplKey = '';
 function setInboxBadge(n) {
   const b = document.getElementById('inbox-badge');
@@ -1841,11 +1845,12 @@ async function loadInbox(more) {
   }
   setInboxBadge(j.unread_count || 0);
   if (!more) list.textContent = '';
+  if (!more && _mailNote) list.appendChild(ibEl('div', 'list-msg', '⚠️ ' + _mailNote));
   const threads = j.threads || [];
   if (!more && !threads.length) {
     const m = ibEl('div', 'list-msg');
     m.appendChild(ibEl('b', '', _ibFilter === 'open' ? 'No open conversations' : 'No closed conversations'));
-    m.appendChild(document.createTextNode(_ibFilter === 'open' ? 'Tap “✉️ New email” to email anyone. Their replies land here.' : ''));
+    m.appendChild(document.createTextNode(_ibFilter === 'open' ? 'Every email sent to hello@pulsefy.co.za shows here (checked when you open this page), and you can reply. Tap “✉️ New email” to email anyone.' : ''));
     list.appendChild(m);
   }
   threads.forEach(t => list.appendChild(ibRow(t)));

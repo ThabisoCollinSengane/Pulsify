@@ -6,12 +6,16 @@ on:
   workflow_dispatch:        # Manual trigger from GitHub Actions tab
     inputs:
       scan:
-        description: 'weekly = the Monday scan (Instagram + TikTok); instagram = extra venue/event hashtags, Instagram only; tiktok = Durban food + lifestyle creators, TikTok only; profiles = the TikTok accounts below'
+        description: 'weekly = the Monday scan (Instagram + TikTok); instagram = extra venue/event hashtags, Instagram only; tiktok = Durban food + lifestyle creators, TikTok only; profiles = the TikTok accounts below; businesses = Durban places from OpenStreetMap + emails from their websites (free)'
         type: choice
-        options: [weekly, instagram, tiktok, profiles]
+        options: [weekly, instagram, tiktok, profiles, businesses]
         default: weekly
       profiles:
         description: 'scan=profiles only: TikTok @names, comma-separated (max 20)'
+        type: string
+        default: ''
+      tags:
+        description: 'scan=tiktok only (optional): hashtags instead of the usual creator list, comma-separated (max 14)'
         type: string
         default: ''
 
@@ -31,13 +35,21 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - name: Find Durban leads on Instagram + TikTok
+        if: inputs.scan != 'businesses'
         env:
           APIFY_TOKEN:          ${{ secrets.APIFY_TOKEN }}
           SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SCAN:                 ${{ inputs.scan }}
           PROFILES:             ${{ inputs.profiles }}
+          TAGS:                 ${{ inputs.tags }}
         run: node scripts/scrape-durban-social.js
+      - name: Find Durban businesses (OpenStreetMap + their websites)
+        if: inputs.scan == 'businesses'
+        env:
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: node scripts/scrape-durban-businesses.js
 
   # Google Places jobs only run once a GOOGLE_PLACES_API_KEY secret is added.
   google:
