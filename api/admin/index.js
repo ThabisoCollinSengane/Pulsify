@@ -254,6 +254,18 @@ async function checkLeadReplies() {
     const cur = firstBySender.get(addr);
     if (!cur || String(m.date || '') < String(cur.date || '')) firstBySender.set(addr, m);
   }
+  // Another check (another server instance) may have opened some of these meanwhile: use those.
+  if (firstBySender.size) {
+    const { data: now, error: nErr } = await sb().from('email_threads').select('id,contact_email,contact_name,subject,last_message_at,lead_id')
+      .in('contact_email', [...firstBySender.keys()]).order('last_message_at', { ascending: false });
+    if (nErr) return { configured: true, error: "Couldn't save the new emails. Try again." };
+    for (const t of now || []) {
+      threadById.set(t.id, t);
+      if (!threadsByAddr.has(t.contact_email)) threadsByAddr.set(t.contact_email, []);
+      threadsByAddr.get(t.contact_email).push(t);
+      firstBySender.delete(t.contact_email);
+    }
+  }
   if (firstBySender.size) {
     const newThreads = [...firstBySender].map(([addr, m]) => ({
       contact_email: addr, contact_name: threadLine(m.name || '', 120) || null,
@@ -366,7 +378,7 @@ const ASSIST_RUNS = {
   tiktok_scan: { file: 'scrape-leads.yml', inputs: { scan: 'tiktok' } },
   // Page-only (the model never names it): the TikTok accounts the admin pasted, checked by tiktokHandles().
   tiktok_profiles: { file: 'scrape-leads.yml', inputs: { scan: 'profiles' }, profiles: true },
-  // Page-only: Durban places from OpenStreetMap + emails from their websites (free, no Apify).
+  // Durban places from OpenStreetMap + emails from their websites (free, no Apify). Started from /leads Tools.
   business_scan: { file: 'scrape-leads.yml', inputs: { scan: 'businesses' } },
 };
 // Pasted TikTok links / @handles → up to 20 handles ([] if none). Short vm.tiktok.com links have no handle in them.

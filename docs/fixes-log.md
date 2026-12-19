@@ -891,4 +891,8 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - TikTok scan: default creator tags switched to food + events tags (durbanfoodies, durbanfoodspots, durbanfoodreview,
   durbanevents, durbanweekend, …). `tags` input (scan=tiktok, ≤ 14 hashtags) replaces them when given; creators without an
   email in their bio get their link in bio (Linktree/own site) checked for one.
+- Review fixes: senders the Inbox can't store (address shape, mailer-daemon/postmaster) are skipped in lib/inbox.js;
+  mail with no Message-ID gets a stand-in id from the envelope only (so `known` matches it); thread creation
+  re-reads existing threads first (two instances). site-email.js: only public hosts (no IPs/localhost), redirects
+  followed by hand and checked; link-in-bio services' own addresses are never picked.
 - /privacy: says where lead contact details come from and that any email to hello@ is kept 12 months.
