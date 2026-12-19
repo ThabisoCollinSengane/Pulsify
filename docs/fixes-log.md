@@ -905,5 +905,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - Code: every page/script with the legacy anon JWT now uses `sb_publishable_…` (27 places, literal swap).
 - quicket-proxy (v19): reads `SUPABASE_SECRET_KEYS` (the `server` key, else any; legacy service_role only as a
   fallback) and sends sb_ keys on the `apikey` header only (a Bearer sb_ key is rejected as "Invalid JWT").
-- After this is live: owner disables the legacy JWT-based API keys in Supabase (Settings → API Keys → Legacy),
-  then deletes the old `pulsefy` secret key (6 May). Never put any key in this public repo.
+- Live 19 Dec 07:21 UTC (PR #353): logs showed the server on the `server` secret key and browsers on the
+  publishable key; the owner then disabled the legacy JWT-based API keys (07:3x UTC), so the leaked key is dead.
+- quicket-proxy picked the older `pulsefy` secret key (6 May, never in the repo) from SUPABASE_SECRET_KEYS:
+  KEEP that key (deleting it empties the Quicket feed) unless the function is changed to another key name.
+- db-backup.yml sends the key as `apikey` only; import-pois uses SUPABASE_SECRET_KEYS too (v4).
+- Never put any key in this public repo.
