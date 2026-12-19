@@ -1,6 +1,6 @@
 # Open items — read at the start of every session, update at the end
 
-_Last updated: 18 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
+_Last updated: 19 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
 History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 
 ## Waiting on the owner
@@ -11,6 +11,8 @@ History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 - **Creator templates:** owner hasn't said whether to add paid tiers from the Creator Handbook (left out: no-payment rule).
 - **LinkedIn profile kit** (18 Dec): copy-and-paste page at https://claude.ai/artifact/9SqcW1EgqLZP6VBUQHrLb4 (headline, About, Pulsefy/MzansiAcademy/call-centre experience, featured, skills, launch post). Still needs the owner's call-centre company, job title, dates and number of years, plus start dates for Pulsefy and MzansiAcademy. No LinkedIn connector; HubSpot social needs the `social.read` permission. MzansiAcademy facts (from mzansiacademysa.co.za): free forever, CAPS-aligned, Grade 10–12, 21 subjects, 500+ topics, quizzes, certificates, AI learning guide, study groups.
 - **Apify credit:** ~$4 of $5 used this month (17 Dec); TikTok/Instagram scans may run out.
+- **Lead scans need the owner's tap (19 Dec):** Claude's sandbox token can't start workflows (403). On /leads → Tools: **🏪 Find Durban businesses** (free, OpenStreetMap + website emails) and **🎵 Find TikTok creators** (new food + events tags, ~$0.80). Then pull the lists (TikTok creators < 2k and 1k–10k followers with emails, ranked by views; businesses with emails).
+- **Inbox shows every email to hello@ (19 Dec):** needs `IMAP_PASS` in Vercel (unverified: Vercel MCP blocked). If the investor emails were sent from the owner's Gmail, the replies are in Gmail, not hello@.
 
 ## Known follow-ups (not started)
 - "umhlanga food" style searches need every word to match; a place-type word with an area could match places only.
