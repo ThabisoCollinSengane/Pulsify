@@ -528,6 +528,9 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .bzx-copy{width:44px;height:44px;border-radius:50%;border:1px solid var(--border2);background:none;color:var(--tx);font-size:1.1rem;cursor:pointer;flex-shrink:0}
 .bzx-map{position:relative;display:block;width:100%;margin-top:12px;padding:0;border:none;border-radius:14px;overflow:hidden;aspect-ratio:64/30;background:var(--surf2);cursor:pointer}
 .bzx-map img{width:100%;height:100%;object-fit:cover;display:block}
+#bzx-mini{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;transition:opacity .35s}
+#bzx-mini.on{opacity:1}
+#bzx-mini .mapboxgl-ctrl-logo{transform:scale(.8);transform-origin:left bottom}
 .bzx-mapx{position:absolute;right:10px;bottom:10px;width:40px;height:40px;border-radius:50%;background:#fff;color:#160C32;display:flex;align-items:center;justify-content:center;font-size:1rem}
 .bzx-dir{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;margin-top:12px;border-radius:14px;background:linear-gradient(90deg,#8E1A7E,#FF2D88);color:#fff;text-decoration:none;font-family:'Syne',sans-serif;font-size:.86rem;font-weight:800}
 .bzx-nl{padding:4px 12px}
@@ -4530,7 +4533,7 @@ async function openBiz(bizId) {
     const SVG_MENU = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2v8a2 2 0 002 2v10M7 2v6M11 2v6a4 4 0 01-4 4M17 2c-1.7 1.2-3 3.6-3 6.5S15 13 17 13v9"/></svg>';
     const big = s => s.replace(/width="16" height="16"/, 'width="22" height="22"').replace(/stroke="#fff"/, 'stroke="currentColor"').replace(/fill="#fff"/, 'fill="currentColor"');
     const tiles = [
-      tileA(dirUrl, ' main', big(SVG_DIR), 'Directions', 1),
+      inSA ? `<button class="bzx-tile main" onclick="_bizOnMap()">${big(SVG_DIR)}<span>View on map</span></button>` : tileA(dirUrl, ' main', big(SVG_DIR), 'Directions', 1),
       wa.length >= 10 ? tileA('https://wa.me/' + wa, '', big(SVG_WA), 'WhatsApp', 1) : '',
       tel.replace(/\D/g, '').length >= 9 ? tileA('tel:' + tel, '', big(SVG_CALL), 'Call') : '',
       `<button class="bzx-tile" onclick="_bizTab(2)">${SVG_MENU}<span>Menu</span></button>`,
@@ -4599,8 +4602,7 @@ async function openBiz(bizId) {
         </details>
         ${addrLine || inSA ? `<div class="bzx-card">
           <div class="bzx-ah"><span class="bzx-ci">📍</span><span class="bzx-ct"><b>Address</b>${addrMain ? `<small>${x(addrMain)}</small>` : ''}${addrRest ? `<small>${x(addrRest)}</small>` : ''}</span>${addrLine ? `<button class="bzx-copy" onclick="_bizCopy(${jsStr(addrLine)})" aria-label="Copy address">⧉</button>` : ''}</div>
-          ${mapImg ? `<button class="bzx-map" onclick="_bizOnMap()" aria-label="Show on the Pulsefy map"><img src="${x(mapImg)}" alt="" loading="lazy" onerror="this.parentElement.remove()"/><span class="bzx-mapx">⛶</span></button>` : ''}
-          <a class="bzx-dir" href="${x(dirUrl)}" target="_blank" rel="noopener">${SVG_DIR} Get directions</a>
+          ${mapImg ? `<div class="bzx-map" role="button" tabindex="0" onclick="_bizOnMap()" onkeydown="if(event.key==='Enter')_bizOnMap()" aria-label="Show on the Pulsefy map"><img src="${x(mapImg)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"/><div id="bzx-mini"></div><span class="bzx-mapx">⛶</span></div>` : `<a class="bzx-dir" href="${x(dirUrl)}" target="_blank" rel="noopener">${SVG_DIR} Get directions</a>`}
         </div>` : ''}
         <div id="bzx-near"></div>
         <div class="bzx-claim">
@@ -4619,6 +4621,7 @@ async function openBiz(bizId) {
       <div class="bzp" id="bp-reviews"><div id="bzx-revs-all"></div></div>`;
     window._bizCur = b;
     _bizFill(b);
+    _bizMiniMap(b);
     if (!photos.length && window.PulseMascot) PulseMascot.scan(document.getElementById('bp-gallery'));
 
     if (window._pendingBizTab === 'menu') {
@@ -4652,6 +4655,41 @@ function _bizCopy(s) {
   else showToast(s);
 }
 // "See it on the map": the app's own map, flown to this place with its card open
+// Business page: a small live Pulsefy map (the place's pin + nearby events/places). Loads when scrolled to;
+// the static picture under it stays if WebGL/Mapbox isn't available. Tapping opens the full map + card.
+let _bizMini = null;
+function _bizMiniMap(b) {
+  if (_bizMini) { try { _bizMini.remove(); } catch (e) {} _bizMini = null; }
+  const el = document.getElementById('bzx-mini'); if (!el || !window.IntersectionObserver) return;
+  const lat = parseFloat(b.lat), lon = parseFloat(b.lon);
+  const io = new IntersectionObserver(es => {
+    if (!es.some(e => e.isIntersecting)) return;
+    io.disconnect();
+    _loadMapboxLibs(() => {
+      if (!el.isConnected || window._bizCur !== b || !window.mapboxgl || !mapboxgl.supported()) return;
+      mapboxgl.accessToken = MAPBOX_TOKEN;
+      let m;
+      try { m = new mapboxgl.Map({ container: el, style: 'mapbox://styles/mapbox/dark-v11', center: [lon, lat], zoom: 14.5, interactive: false, trackResize: false, attributionControl: false }); }
+      catch (e) { return; }
+      _bizMini = m;
+      m.addControl(new mapboxgl.AttributionControl({ compact: true }), 'top-right');
+      const pinAt = (elm, la, lo) => new mapboxgl.Marker({ element: elm, anchor: 'bottom' }).setLngLat([lo, la]).addTo(m);
+      // nearby, inside the small view: small pins, no labels
+      const view = m.getBounds(), near = [];
+      (bizForMap || []).forEach(o => { if (o.id !== b.id) near.push({ o, t: 'biz', la: parseFloat(o.lat), lo: parseFloat(o.lon) }); });
+      (eventsForMap || []).forEach(o => near.push({ o, t: 'event', la: parseFloat(o.venue_lat), lo: parseFloat(o.venue_lon) }));
+      near.filter(n => isFinite(n.la) && isFinite(n.lo) && view.contains([n.lo, n.la]) && _haversineKm(lat, lon, n.la, n.lo) > 0.03).slice(0, 14).forEach(n => {
+        const pe = _makeMarkerEl(_ms(n.o, n.t), n.t === 'event', '', null);
+        pe.querySelector('.mp-label')?.remove();
+        pe.style.setProperty('--mz', '.8'); pe.style.opacity = '.85';
+        pinAt(pe, n.la, n.lo);
+      });
+      pinAt(_makeMarkerEl(_ms(b, 'biz'), false, b.name || '', null), lat, lon);   // the place itself, with its name
+      m.once('load', () => el.classList.add('on'));
+    });
+  }, { rootMargin: '300px' });
+  io.observe(el);
+}
 function _bizOnMap(b) {
   b = b || window._bizCur; if (!b) return;
   const lat = parseFloat(b.lat), lon = parseFloat(b.lon);
@@ -7037,7 +7075,7 @@ function _mpDist(lat, lon) {
 const _MP_DIR_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 3L3 10.5l7.5 2.9L13.4 21 21 3z"/></svg>';
 function _mpDirLink(lat, lon, cls) {
   if (!(lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33)) return '';
-  return `<a class="${cls}" href="https://www.google.com/maps/dir/?api=1&amp;destination=${lat},${lon}" target="_blank" rel="noopener">${_MP_DIR_SVG} Directions</a>`;
+  return `<a class="${cls}" href="https://www.google.com/maps/dir/?api=1&amp;destination=${lat},${lon}" target="_blank" rel="noopener">${_MP_DIR_SVG} Get directions</a>`;
 }
 // Opens the tap card (white = event/place/venue/outdoor spot; dark = missions). The list sheet folds down under it.
 let _mapSheetReopen = false;

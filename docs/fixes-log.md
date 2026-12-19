@@ -867,3 +867,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 ### 18 Dec 2026 — Map listed one event 7 times ("7 events · The Villa")
 - `loadQuicketDirect` appended its events to `eventsForMap` with no id check (its dedupe is against the feed DOM and `_feedSeenFp`, which reset on every feed reload), so each reload/filter added another copy of every Quicket event. Now merged by id like the other loaders.
 - `placeMapMarkers` also drops repeats (same id, or same `_evFp` + venue name, e.g. a Pulsefy and a Quicket copy), so pins, the venue card and the "in view" list show each event once.
+
+### 19 Dec 2026 — Business page shows the Pulsefy map; Google only from the map card
+- Owner: the business page should show the Pulsefy map; Google only via a small "Get directions" in the map card.
+- Address card: live mini map (`_bizMiniMap`, `#bzx-mini`, dark-v11, `interactive:false`, `trackResize:false`) with the place's pin + name and nearby event/place pins inside the view (no labels). Loads when scrolled near (IntersectionObserver), on top of the static Mapbox picture, which stays if WebGL/Mapbox fails. Tap → `_bizOnMap()` (full map + place card). One mini map at a time (`_bizMini` removed on the next `openBiz`).
+- Top tile "Directions" → "View on map" (`_bizOnMap`) for pinned places; places with no pin keep the Google search link. The page's own "Get directions" Google link is gone (kept only for places with no pin).
+- `_mpDirLink` label is now "Get directions" (map cards: places, events, POIs).
