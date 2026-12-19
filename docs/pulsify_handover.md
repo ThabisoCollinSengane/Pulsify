@@ -25,10 +25,10 @@
 ```
 Supabase URL:       https://cjzewfvtdayjgjdpdmln.supabase.co
 Supabase anon key:  eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTg0MjYsImV4cCI6MjA5MTQzNDQyNn0.KQ80RmaB6cfA0dkcT-pdTe53fwyUrrIBeVJtToWF_Mk
-Supabase service key: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqemV3ZnZ0ZGF5amdqZHBkbWxuIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NTg1ODQyNiwiZXhwIjoyMDkxNDM0NDI2fQ.BosLm4saNaxMRDaWDENDwKZGqZf2vdai05c92foHUjY
+Supabase service key: [removed 19 Dec 2026: server-only secret, kept in Vercel/GitHub secrets; must be rotated]
 Mapbox token:       pk.eyJ1IjoidGhhY29sbGluMiIsImEiOiJjbW51Mm95cHEwYm8xMnJyMXEzaXgxMDBmIn0.nF80wBOn-jxhjpAIus9anw
 Paystack public:    pk_test_ef8796acebf766e5dde7cc185b5135551779d78a
-Paystack secret:    sk_test_961aab3abb864d8a35333c972645472c98fdb561
+Paystack secret:    [removed 19 Dec 2026: never store secrets in this public repo]
 Vercel token:       stored in C:\Users\nonja\Desktop\Pulsify\.env as VERCEL_TOKEN
 ```
 
