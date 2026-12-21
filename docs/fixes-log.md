@@ -911,3 +911,13 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   KEEP that key (deleting it empties the Quicket feed) unless the function is changed to another key name.
 - db-backup.yml sends the key as `apikey` only; import-pois uses SUPABASE_SECRET_KEYS too (v4).
 - Never put any key in this public repo.
+
+### 21 Dec 2026 — Discover tab header: avatar + greeting + city pill
+- Discover only (`html[data-tab="discover"]`, set in `showTab`/`showDetailTab`): wordmark and Community button hidden;
+  `.tbd` shows the 40px pink-ring avatar (→ Me tab), "Sharp, <first name>" / "Sharp", and
+  "What's on in <city|province|SA> tonight?"; right side keeps the bell and adds `#dh-city` pill (opens `openLocSheet()`).
+- `_updDiscHdr()` runs on tab change, session load and `_updLocPill`; user data via textContent only, avatar img
+  only for https URLs. Header height unchanged (58px). Classes are `.tbd*` because `.dh` is the event-detail hero.
+- Changing province/city while on Discover now reloads Discover (`loadDiscover()`).
+- Avatar: profile photo if set, else a red→pink circle with a white person icon (`.tbd-av.ph`).
+  `renderProfile()` calls `_updDiscHdr()` so sign-in/sign-out/profile refresh update the header.
