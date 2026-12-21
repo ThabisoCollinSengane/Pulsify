@@ -946,3 +946,30 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   draft saved by another account (`uid`) is ignored (shared phones). Duplicate never copies contacts for admins. After publish: "Add lineup,
   genres or a deal?" card (edit sheet / Deals tab / Skip).
 - Floating Lumi button hidden on step 2 (`body.ce-form`) and while the keyboard is open (`body.kb`).
+
+### 21 Dec 2026 — Organiser dashboard: 4 bottom tabs (PR 2 of the rebuild)
+- Bottom nav Home / Events / Grow / More (`.bn .bb[data-g]`, `go(paneId)`, `ORG_GROUP` maps every pane to a tab,
+  `_orgNavSync` sets the active tab and the "‹ Events/Grow/More" back row `#sub-back` on sub-screens). The old top
+  tab row is still in the page but hidden: every `switchTab(document.querySelector('.tab[onclick*=…]'))` keeps working,
+  new panes have hidden tabs too. New ids: `pane-home`, `pane-myevents` (not `pane-events`: `onclick*="pane-event"`
+  selectors would match it), `pane-grow`, `pane-more`. First screen = Home (`history.replaceState` pane-home).
+- Big profile header + stats only on More (`#org-name`, `#org-handle`, `#stat-*` ids kept; Events count hidden there).
+  Top bar = logo, bell, ORGANIZER pill (sign-out moved to More + Settings).
+- Home: organiser row (`_orgHeader`, `_orgAv`: https avatar or initial), Create Event, Scan/Promote/Deals tiles, next
+  event card, Needs attention (this phone's draft, events waiting for approval, upcoming events without a pin or
+  location_confidence < 80 → edit sheet pin). Events: Upcoming / Drafts / Past cards (`_evCardHtml`, actions via
+  `data-id` + `evAct`, never inline strings) with likes / going / shares (the real counters; there are no
+  views/saves/ticket-click counts), Edit / Promote / Scan / Duplicate (`ceDuplicate(id)`) / Delete. `_loadOrgEvents`
+  = one events read shared by Home, Events, Grow, Deals (30 s).
+- Grow: Promote / Deals / Pricelist cards, Active now (live promotions), likes/going/shares for upcoming events.
+  More: menu Create Post, My Posts, Community Feed, Discover, Edit Profile (/user-profile), Orders, Analytics,
+  Settings (instead of the mock-up's "Payout and plan": no money wording), Help (FAQ), Sign out.
+- Promote: boost cards first (Featured This Weekend = featured_weekend, In the Feed = feed_inject, Full Boost = both;
+  `PROMO_LABEL`, raw names never shown), form after a pick: event, up to 4 city chips (event's town on), 1/3/7-day
+  chips (server allows 1–90), "Submit for quick check". `loadOrgPromoEvents` / `loadScanEvents` load once (no duplicate
+  options when a card opens them).
+- Deals: templates first (`#org-deal-form` opens on a template or "Start from scratch"), event picker fills venue/town,
+  Mon–Sun chips write `org-sqp-days` ("Fri–Sun", "Thu, Sat", "Every day"; `_syncDealDays` reads template text).
+- Scan: event pill, camera frame (tap = `openOrgQrScanner`), Checked in / Expected / Remaining, every guest listed with
+  "Search guest name" (`renderScanGuests`). **"Add walk-in" from the mock-up is not built** (needs a new booking flow).
+- Lumi's organiser guide (lib/groq.js PARTNER_GUIDE.organizer) describes the bottom tabs.

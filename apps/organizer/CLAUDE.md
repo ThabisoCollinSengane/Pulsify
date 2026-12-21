@@ -3,6 +3,10 @@
 ## Files
 - `index.html` – create events, manage posts, view stats.
 
+## Navigation (21 Dec 2026)
+4 bottom tabs Home / Events / Grow / More (`go(paneId)`, `ORG_GROUP`). The old `.tabs` row is hidden but must stay:
+switchTab callers look up `.tab[onclick*=…]`. Never name a pane so that it contains another pane's id (`pane-myevents`, not `pane-events`).
+
 ## Event creation flow
 0. Since 21 Dec 2026 the 🎟 Event tab is 2 steps (see docs/fixes-log.md "Organiser Create Event in 2 steps"):
    poster/link/words → Lumi → 5 fields (name, date+time, venue+pin, Free entry or From R + link). Never add ticket types,
