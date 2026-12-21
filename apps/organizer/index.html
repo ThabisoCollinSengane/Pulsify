@@ -681,7 +681,7 @@ body.ce-form .sub-back{display:none}
       </div>
       <div class="ce-bar">
         <button class="btn-primary ce-go" id="promo-btn-org" onclick="submitOrgPromo()">Submit for quick check →</button>
-        <div class="ce-bar-l"><span class="ce-note" style="margin:0;padding:12px 0">🕐 We check it first, usually the same day</span><button type="button" class="ce-link" onclick="previewOrgPromo()">Preview</button></div>
+        <div class="ce-bar-l"><span class="ce-note" style="margin:0;padding:12px 0">🕐 We check it before it goes live</span><button type="button" class="ce-link" onclick="previewOrgPromo()">Preview</button></div>
       </div>
     </div>
 
@@ -886,7 +886,7 @@ body.ce-form .sub-back{display:none}
   <div class="pane" id="pane-scan">
     <div class="pg-head"><div style="min-width:0"><div class="pg-t pg-big">Scan</div><div class="pg-s"><span class="dot" style="display:inline-block;width:7px;height:7px;margin-right:6px"></span>Door mode</div></div></div>
     <label class="sc-ev"><span class="sc-ev-l">EVENT</span>
-      <select class="inp" id="scan-event-sel" onchange="loadScanStats()" aria-label="Event">
+      <select class="inp" id="scan-event-sel" onchange="document.getElementById('scan-search').value='';loadScanStats()" aria-label="Event">
         <option value="">All my events</option>
       </select>
     </label>
@@ -2034,7 +2034,7 @@ function _evCardHtml(e) {
   const badge = past ? ['', 'PAST'] : e.approved ? ['live', '● LIVE'] : ['rev', 'IN REVIEW'];
   const img = typeof e.image_url === 'string' && /^https:\/\//.test(e.image_url) ? `<img src="${x(e.image_url)}" alt="" loading="lazy" onerror="this.remove()"/>🎟` : '🎟';
   const price = _num(e.price_min) > 0 ? `From <b>R${Math.round(_num(e.price_min))}</b>` : '<b>Free entry</b>';
-  return `<div class="evc${past ? ' past' : ''}" id="ev-item-${x(e.id)}" data-id="${x(e.id)}">
+  return `<div class="evc${past ? ' past' : ''}" data-id="${x(e.id)}">
     <div class="evc-img">${img}<span class="evc-b ${badge[0]}">${badge[1]}</span></div>
     <div class="evc-body">
       <div class="evc-t">${x(e.name)}</div>
@@ -2055,7 +2055,7 @@ function _draftCardHtml(d) {
     <div class="evc-m">📅 ${x(d.v['ev-date'] ? _evDate(d.v['ev-date']) : 'No date yet')}${d.v['ev-venue'] ? ' · ' + x(d.v['ev-venue']) : ''}</div>
     <div class="evc-p">Saved on this phone</div>
   </div>
-  <div class="evc-foot"><div class="evc-a"><button type="button" class="hot evc-go" onclick="go('pane-event');ceRestoreDraft()">Finish setup →</button><button type="button" onclick="ceDiscardDraft();loadMyEvents('drafts')">Discard</button></div></div></div>`;
+  <div class="evc-foot"><div class="evc-a"><button type="button" class="hot evc-go" onclick="go('pane-event');ceRestoreDraft()">Finish setup →</button><button type="button" onclick="if(confirm('Discard this draft?')){ceDiscardDraft();loadMyEvents('drafts')}">Discard</button></div></div></div>`;
 }
 function evAct(a, btn) {
   const id = btn.closest('[data-id]').dataset.id;
@@ -2087,7 +2087,8 @@ async function loadHome() {
   if (!currentUser) return;
   const nx = document.getElementById('h-next'), at = document.getElementById('h-att'), n = document.getElementById('h-att-n');
   let evs = [];
-  try { evs = await _loadOrgEvents(); } catch (_) {}
+  try { evs = await _loadOrgEvents(); }
+  catch (_) { nx.innerHTML = at.innerHTML = '<div class="h-empty" style="color:var(--pk)">Couldn\'t load your events. Check your connection and try again.</div>'; n.style.display = 'none'; return; }
   const up = evs.filter(e => (e.date_local || '') >= _orgToday()).sort(_byDate);
   nx.innerHTML = up.length ? _evCardHtml(up[0]) : '<div class="h-empty">No upcoming events yet. Tap Create Event to post one.</div>';
   const items = [], d = _ceReadDraft();
@@ -3640,8 +3641,10 @@ async function deleteEvent(evId, btn) {
     headers: { 'Authorization': 'Bearer ' + delSess?.access_token },
   });
   if (!delRes.ok) { toast('Delete failed', 'err'); btn.textContent = 'Delete'; return; }
-  document.getElementById('ev-item-' + evId)?.remove();
+  // the same event can be on Home and on the Events tab
+  document.querySelectorAll('.evc[data-id]').forEach(el => { if (el.dataset.id === evId) el.remove(); });
   delete _evMap[evId];
+  _orgEvP = null;
   const n = parseInt(document.getElementById('stat-events').textContent||0)-1;
   document.getElementById('stat-events').textContent = Math.max(0,n);
   toast('Event deleted', 'ok');
@@ -4207,24 +4210,6 @@ function closeOrgQrScanner() {
 /* ══════════════════════════════════════════════════
    PROMOTIONS — ORGANIZER
 ══════════════════════════════════════════════════ */
-function applyOrgPromoTemplate(type) {
-  const placementEl = document.getElementById('promo-placement');
-  const durationEl  = document.getElementById('promo-duration');
-  if (type === 'event_boost' || type === 'new_event') {
-    if (placementEl) placementEl.value = 'both';
-    if (durationEl)  durationEl.value  = '7';
-  } else if (type === 'weekend_special') {
-    if (placementEl) placementEl.value = 'featured_weekend';
-    if (durationEl)  durationEl.value  = '7';
-  } else {
-    if (placementEl) placementEl.value = 'feed_inject';
-    if (durationEl)  durationEl.value  = '14';
-  }
-  document.getElementById('promo-event-sel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  const msg = document.getElementById('promo-msg-org');
-  if (msg) { msg.style.display = 'block'; msg.style.background = 'rgba(198,255,74,.1)'; msg.style.color = '#c6ff4a'; msg.textContent = '✅ Template applied — select your event and submit.'; setTimeout(() => { msg.style.display = 'none'; }, 3000); }
-}
-
 let _promoEvLoading = null;
 function loadOrgPromoEvents() { return _promoEvLoading || (_promoEvLoading = _loadOrgPromoEvents()); }
 async function _loadOrgPromoEvents() {
@@ -4630,6 +4615,7 @@ async function submitOrgSquadPromo() {
     toast('Deal submitted for admin approval ✅', 'ok');
     ['org-sqp-title','org-sqp-venue','org-sqp-city','org-sqp-price','org-sqp-days','org-sqp-from','org-sqp-to','org-sqp-desc'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     _orgSqpSelectedItems.clear();
+    document.getElementById('org-sqp-event').value = '';
     _syncDealDays();
     _loadOrgSqpMenuItems();
     loadMyOrgSquadPromos();
