@@ -973,3 +973,8 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - Scan: event pill, camera frame (tap = `openOrgQrScanner`), Checked in / Expected / Remaining, every guest listed with
   "Search guest name" (`renderScanGuests`). **"Add walk-in" from the mock-up is not built** (needs a new booking flow).
 - Lumi's organiser guide (lib/groq.js PARTNER_GUIDE.organizer) describes the bottom tabs.
+
+### 21 Dec 2026 — Assistant shortcut buttons: one swipeable row (/leads, /admin)
+- Owner: the shortcut buttons under the assistant chat wrapped into several big rows and hid the chat.
+- `.as-quick` is now `flex-wrap:nowrap; overflow-x:auto` (scrollbar hidden), chips `flex-shrink:0; white-space:nowrap`.
+  On /leads the chips are 40px tall at .72rem. Don't go back to wrapping.
