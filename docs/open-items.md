@@ -4,6 +4,9 @@ _Last updated: 21 Dec 2026. Claude's working memory between sessions (the cloud 
 History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 
 ## Waiting on the owner
+- **(21 Dec) GitHub secret `SUPABASE_SERVICE_KEY` still holds the disabled legacy key** → lead scans, organiser posts and the
+  DB backup can't save. Owner: GitHub → Settings → Secrets → Actions → update it to the new `sb_secret_…` key. Then re-save
+  the 21 Dec TikTok scan (97 leads) for free: Scrape Leads → Run workflow → scan `tiktok`, reuse_run `uzlrEkAwieAfsKFYE` (by ~28 Dec).
 - **Quicket access is broken since 2 Dec 2026.** `GET api.quicket.co.za/api/events` → 404 "No HTTP resource was found" for every key/param; single events need a `usertoken` header (from a Quicket account: My Account → API Keys). Docs: docs.quicket.com (Postman). The stored list (`quicket_cache`, fetched 2 Dec) is still served (~1,175 events to Feb) but nothing new appears. Owner to ask Quicket support for the current list endpoint or get a user token → save it as an environment secret (never in chat), then update `supabase/functions/quicket-proxy` (deploy via Supabase MCP) + `api/index.js` QUICKET_KEY use.
 - **Drop email test:** "TEST – Picnic setup Drop" moved to BRIEFED 17 Dec 11:18 UTC; bell row for GrokDurban exists. Owner to confirm the email arrived (Vercel logs not reachable from the sandbox). Next test: move it to SCHEDULED with a date → GrokDurban + PULSEFY EVENTS get "booked" bell + email.
 - **3 TEST Drops** on All White Picnic (`c8e1c1f6…` Picnic setup BRIEFED, `66887526…` Night Drop IN_PROGRESS, `a56d0ad3…` Highlights POSTED): delete when the owner says so.
