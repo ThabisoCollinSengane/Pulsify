@@ -973,3 +973,15 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - Scan: event pill, camera frame (tap = `openOrgQrScanner`), Checked in / Expected / Remaining, every guest listed with
   "Search guest name" (`renderScanGuests`). **"Add walk-in" from the mock-up is not built** (needs a new booking flow).
 - Lumi's organiser guide (lib/groq.js PARTNER_GUIDE.organizer) describes the bottom tabs.
+
+### 21 Dec 2026 — Assistant shortcut buttons: one swipeable row (/leads, /admin)
+- Owner: the shortcut buttons under the assistant chat wrapped into several big rows and hid the chat.
+- `.as-quick` is now `flex-wrap:nowrap; overflow-x:auto` (scrollbar hidden), chips `flex-shrink:0; white-space:nowrap`.
+  On /leads the chips are 40px tall at .72rem. Don't go back to wrapping.
+
+### 21 Dec 2026 — Lead scans saved 0: GitHub secret still held the disabled legacy key
+- TikTok scan run 50769143913 found 97 leads ($0.78) but every insert failed "Legacy API keys are disabled":
+  GitHub secret `SUPABASE_SERVICE_KEY` still had the old service_role key (disabled in the key rotation).
+  Same secret is used by organiser-posts.yml and db-backup.yml. Fix: owner sets it to the new `sb_secret_…` key.
+- New `reuse_run` input on Scrape Leads (`REUSE_RUN` in scripts/scrape-durban-social.js): re-saves an earlier Apify
+  run's results for free (one-platform scans only; Apify keeps them ~7 days). That run: `uzlrEkAwieAfsKFYE`.

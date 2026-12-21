@@ -47,6 +47,9 @@ const MIN_VIEWS = 1000;
 // max 20), last 6 videos each, about $0.02 an account. Kept whatever their town or numbers: the owner picked them.
 const PROFILES = String(process.env.PROFILES || '').split(/[\s,]+/).map(h => h.replace(/^@/, '')).filter(h => /^[A-Za-z0-9._]{2,24}$/.test(h)).slice(0, 20);
 const TT_PER_PROFILE = 6;
+// REUSE_RUN (manual, one-platform scans only): an Apify run id from an earlier scan's log ("TikTok: run XXXX started").
+// Saves that run's results again without paying for a new scan, e.g. when the save failed. Apify keeps them ~7 days.
+const REUSE_RUN = SCAN !== 'weekly' && /^[A-Za-z0-9]{8,24}$/.test(process.env.REUSE_RUN || '') ? process.env.REUSE_RUN : '';
 const LIFESTYLE = /lifestyle|vlog|day in (my|the) life|things to do|date (night|idea)|staycation|getaway|hidden gem|must ?(try|visit)|weekend|\bspots?\b|foodie|food ?review|taste test|mukbang/i;
 
 const DURBAN = /durban|\bdbn\b|kzn|kwazulu|umhlanga|umlazi|kwamashu|pinetown|ballito|amanzimtoti|westville|chatsworth|phoenix|morningside|florida ?road|berea|glenwood|ushaka|inanda|ntuzuma|clermont|hillcrest|durbs/i;
@@ -117,8 +120,8 @@ async function apify(path, body) {
 // doesn't stop the other.
 async function run(label, actor, input) {
   try {
-    const { data: started } = await apify(`/acts/${actor}/runs`, input);
-    console.log(`${label}: run ${started.id} started`);
+    const { data: started } = REUSE_RUN ? await apify(`/actor-runs/${REUSE_RUN}`) : await apify(`/acts/${actor}/runs`, input);
+    console.log(`${label}: run ${started.id} ${REUSE_RUN ? 'reused (no new cost)' : 'started'}`);
     const end = Date.now() + 20 * 60e3;
     let st = started;
     while (!['SUCCEEDED', 'FAILED', 'ABORTED', 'TIMED-OUT'].includes(st.status) && Date.now() < end) {
