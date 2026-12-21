@@ -922,3 +922,27 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - Avatar: profile photo if set, else a red→pink circle with a white person icon (`.tbd-av.ph`).
   `renderProfile()` calls `_updDiscHdr()` so sign-in/sign-out/profile refresh update the header.
 - Default (KZN, no city) shows "Durban" on the pill/subline: the KZN default feed is the Durban metro (45 km).
+
+### 21 Dec 2026 — Organiser Create Event in 2 steps (PR 1 of the dashboard rebuild)
+- Owner: "the form is too long… Lumi only fills 30%"; no ticket selling ("free events or reshared events"); price =
+  Free entry or "From R…" + required ticket link (owner's choice). `#pane-event` is now `#ce-step1` / `#ce-step2`;
+  every old field id is kept, so Lumi chat (`lumiFromChat`), Share to Pulsefy, the admin handoff and inbox still work.
+- Step 1: dashed poster box (`#lumi-img`), "Paste ticket link" / "Describe it" open `#lumi-url` / `#lumi-text`
+  (`ceOpen`, `_ceReveal` shows filled ones after a pick-up), "Let Lumi fill it", "No poster? Fill it myself"
+  (`ceManual`), "Duplicate last event" (`ceDuplicate`: newest event minus date/time, its banner URL in `_evDupImg`,
+  its pin as confidence 80). My Events list stays under step 1 until the Events tab exists.
+- Step 2: name, date + one native time field (`#ev-time`, replaces the Hr/Min/AM selects), venue + pin box + town as
+  one line (`_syncTown`; picker only when no town), price (`#ev-free`, `#ev-price` → `readEvTiers()`: one tier), link
+  (`#ev-url`, required when not free). "Add more details" `<details>`: genres, lineup, description + Lumi write-up,
+  address, admin organiser name, contact toggle `#ev-contacts-on` (filled once from profile `social_links`,
+  `_prefillEvContacts`, never for admins), banner. Sticky Publish + Save draft + Preview. Ticket types, Qty, intro-deal
+  quick-add and the "Request Map Pin" checkbox are gone from the create form (edit sheet unchanged).
+- Lumi: `/events/draft` returns `unsure` (keys Lumi wasn't sure of; DRAFT_PROMPT + `cleanDraft`, allow-listed) →
+  orange "Check this" (`_ceMarkUnsure`); no price found = price marked. Lumi failure from step 1 → step 2 with the
+  poster as banner (`ceFail`), never a dead end. Poster = banner automatically. No "Groq"/"AI service" wording on the page
+  or in Lumi's organiser guide (privacy page still lists Groq).
+- Draft: one per phone in localStorage `pf_org_ev_draft` (fields + shrunk poster ≤ 1.2 MB), saved 0.8 s after any change
+  on step 2 and after Lumi fills; "Continue your draft" card on step 1; removed on publish and on sign-out, and a
+  draft saved by another account (`uid`) is ignored (shared phones). Duplicate never copies contacts for admins. After publish: "Add lineup,
+  genres or a deal?" card (edit sheet / Deals tab / Skip).
+- Floating Lumi button hidden on step 2 (`body.ce-form`) and while the keyboard is open (`body.kb`).

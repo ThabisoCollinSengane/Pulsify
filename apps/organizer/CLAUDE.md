@@ -4,6 +4,9 @@
 - `index.html` – create events, manage posts, view stats.
 
 ## Event creation flow
+0. Since 21 Dec 2026 the 🎟 Event tab is 2 steps (see docs/fixes-log.md "Organiser Create Event in 2 steps"):
+   poster/link/words → Lumi → 5 fields (name, date+time, venue+pin, Free entry or From R + link). Never add ticket types,
+   Qty or checkout to the create form (Pulsefy doesn't sell tickets). Keep the old field ids: Lumi chat/share/handoff use them.
 1. Organizer fills form.
 2. Data sent to Supabase `events` table directly (via anon client) and to `/api/posts` for feed.
 3. **Subscription check** (to be implemented):
