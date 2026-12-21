@@ -1,6 +1,6 @@
 # Open items — read at the start of every session, update at the end
 
-_Last updated: 19 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
+_Last updated: 21 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
 History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 
 ## Waiting on the owner
@@ -18,6 +18,7 @@ History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 - **Inbox shows every email to hello@ (19 Dec):** needs `IMAP_PASS` in Vercel (unverified: Vercel MCP blocked). If the investor emails were sent from the owner's Gmail, the replies are in Gmail, not hello@.
 
 ## Known follow-ups (not started)
+- **Organiser dashboard rebuild, PR 2 (owner's 8 mock-ups, 21 Dec):** 4 bottom tabs Home / Events / Grow / More replacing the top tab row; compact header (profile stats only on More); Events tab with Upcoming/Drafts/Past cards; Grow = Promote/Deals/Pricelist with templates first (city chips, 1/3/7-day chips, Mon–Sun chips); Scan screen as in the mock-up (owner: keep Scan + Orders as shown); More row "Settings" instead of "Payout and plan" (no money wording). PR 1 (2-step Create Event) shipped 21 Dec. Drafts are on the phone only (localStorage), so a Drafts list can only show this phone's draft.
 - "umhlanga food" style searches need every word to match; a place-type word with an area could match places only.
 - Lumi error replies send `_debug: msg` to the browser (api/siza catch) — consider removing.
 - Drop emails are awaited inline (slower accept tap); re-approving a creator re-sends the approval email (security review LOW items, PR #334).
