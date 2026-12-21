@@ -919,3 +919,5 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - `_updDiscHdr()` runs on tab change, session load and `_updLocPill`; user data via textContent only, avatar img
   only for https URLs. Header height unchanged (58px). Classes are `.tbd*` because `.dh` is the event-detail hero.
 - Changing province/city while on Discover now reloads Discover (`loadDiscover()`).
+- Avatar: profile photo if set, else a red→pink circle with a white person icon (`.tbd-av.ph`).
+  `renderProfile()` calls `_updDiscHdr()` so sign-in/sign-out/profile refresh update the header.

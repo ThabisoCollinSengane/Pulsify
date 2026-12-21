@@ -160,6 +160,8 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
 .tbd{align-items:center;gap:10px;min-width:0;flex:1;margin-right:8px}
 .tbd-av{width:40px;height:40px;flex-shrink:0;border-radius:50%;padding:0;border:2px solid var(--pk);background:var(--surf2);color:var(--tx);font-family:'Syne',sans-serif;font-weight:800;font-size:1rem;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .tbd-av img{width:100%;height:100%;object-fit:cover;display:block}
+.tbd-av.ph{background:linear-gradient(135deg,#FF3B3B,var(--pk))}
+.tbd-av.ph::before{content:'';width:22px;height:22px;background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='8' r='4.2'/%3E%3Cpath d='M3.8 21a8.2 8.2 0 0116.4 0z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='8' r='4.2'/%3E%3Cpath d='M3.8 21a8.2 8.2 0 0116.4 0z'/%3E%3C/svg%3E") center/contain no-repeat}
 .tbd-t{min-width:0;line-height:1.2}
 .tbd-hi{font-family:'Syne',sans-serif;font-weight:800;font-size:1rem;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tbd-sub{font-size:.74rem;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3433,8 +3435,8 @@ function _updDiscHdr() {
   if (av.dataset.src === url && av.dataset.first === first) return;
   av.dataset.src = url; av.dataset.first = first;
   av.textContent = '';
-  if (url) { const img = document.createElement('img'); img.src = url; img.alt = ''; img.onerror = () => { img.remove(); av.textContent = (first[0] || '👤').toUpperCase(); }; av.appendChild(img); }
-  else av.textContent = first ? first[0].toUpperCase() : '👤';
+  av.classList.toggle('ph', !url);
+  if (url) { const img = document.createElement('img'); img.src = url; img.alt = ''; img.onerror = () => { img.remove(); av.classList.add('ph'); }; av.appendChild(img); }
 }
 // Live search as you type: first the events already loaded, then matches from the server
 // (our events + every Quicket event in SA, your area first). Matches name, artist/DJ, venue,
@@ -7369,6 +7371,7 @@ function renderProfile() {
   try { sess = JSON.parse(localStorage.getItem('p_user'));   } catch(e) {}
   try { prof = JSON.parse(localStorage.getItem('p_profile')); } catch(e) {}
   const loggedIn = !!(sess && sess.id);
+  _updDiscHdr();
 
   const outEl = document.getElementById('prof-out');
   const inEl  = document.getElementById('prof-in');
