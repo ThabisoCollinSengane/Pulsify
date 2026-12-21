@@ -1818,7 +1818,7 @@ function switchTab(btn, paneId, _noPush) {
   if (!_noPush) history.pushState({ pane: paneId }, '');
   if (paneId === 'pane-post') loadPostUsage();
   if (paneId === 'pane-myposts') loadMyPosts();
-  if (paneId === 'pane-event') loadMyEvents();
+  if (paneId === 'pane-event') { loadMyEvents(); _ceDraftCard(); }
   if (paneId === 'pane-promote') { loadOrgPromoEvents(); loadMyOrgPromos(); }
   if (paneId === 'pane-sqpromos') loadMyOrgSquadPromos();
   if (paneId === 'pane-pricelist') loadOrgMenu();
@@ -1937,7 +1937,7 @@ function openDiscoverPreview(evId) {
 
 async function doLogout() {
   try { await sb.auth.signOut(); } catch(e) {}
-  ['p_user','p_profile','p_token','p_sev','p_sbiz'].forEach(k => localStorage.removeItem(k));
+  ['p_user','p_profile','p_token','p_sev','p_sbiz','pf_org_ev_draft'].forEach(k => localStorage.removeItem(k));
   window.location.href = '/signin';
 }
 
@@ -2154,7 +2154,7 @@ function readEvTiers() {
 function ceStep(n) {
   document.getElementById('ce-step1').style.display = n === 2 ? 'none' : '';
   document.getElementById('ce-step2').style.display = n === 2 ? '' : 'none';
-  if (n === 2) _prefillEvContacts(); else _ceDraftCard();
+  if (n === 2) _prefillEvContacts(); else { _ceReveal(); _ceDraftCard(); }
   _ceFormClass();
   if (document.getElementById('pane-event').classList.contains('active')) window.scrollTo(0, 0);
 }
@@ -2198,6 +2198,7 @@ function _ceSumImg() {
 function ceManual() {
   _ceFrom = 'manual';
   if (_lumiFile && !document.getElementById('ev-img-file').files.length) _ceSetBanner(_lumiFile);
+  _ceMarkUnsure(['price']);
   ceSummary(); ceStep(2);
   document.getElementById('ev-name').focus();
 }
@@ -2300,9 +2301,11 @@ async function ceDuplicate() {
   document.getElementById('ev-free').checked = !paid; put('ev-price', paid ? Math.round(Number(e.price_min)) : ''); ceFreeChanged();
   put('ev-url', e.external_url);
   if (currentProfile.role === 'admin') put('ev-org-name', e.organiser_name);
-  put('ev-wa', /^27\d{9}$/.test(e.organiser_whatsapp || '') ? '0' + e.organiser_whatsapp.slice(2) : '');
-  put('ev-ig', e.organiser_instagram && '@' + e.organiser_instagram); put('ev-tt', e.organiser_tiktok && '@' + e.organiser_tiktok); put('ev-fb', e.organiser_facebook);
-  _ceContactsFilled = true;
+  if (currentProfile.role !== 'admin') {
+    put('ev-wa', /^27\d{9}$/.test(e.organiser_whatsapp || '') ? '0' + e.organiser_whatsapp.slice(2) : '');
+    put('ev-ig', e.organiser_instagram && '@' + e.organiser_instagram); put('ev-tt', e.organiser_tiktok && '@' + e.organiser_tiktok); put('ev-fb', e.organiser_facebook);
+    _ceContactsFilled = true;
+  }
   if (typeof e.image_url === 'string' && /^https:\/\//.test(e.image_url)) {
     _evDupImg = e.image_url;
     document.getElementById('ev-img-thumb').src = e.image_url;
@@ -2340,7 +2343,7 @@ function ceSaveDraft(say) {
   CE_FIELDS.forEach(id => { v[id] = document.getElementById(id).value; });
   if (!v['ev-name'].trim() && !v['ev-venue'].trim() && !v['ev-date']) { if (say) toast('Add a name, date or venue first', 'err'); return; }
   const rec = { v, free: document.getElementById('ev-free').checked, contacts: document.getElementById('ev-contacts-on').checked,
-    genres: [..._evGenres], pin: _evPinSource, dupImg: _evDupImg, poster: _cePoster, at: Date.now() };
+    genres: [..._evGenres], pin: _evPinSource, dupImg: _evDupImg, poster: _cePoster, at: Date.now(), uid: currentUser && currentUser.id };
   try { localStorage.setItem(CE_DRAFT, JSON.stringify(rec)); }
   catch (_) { try { rec.poster = null; localStorage.setItem(CE_DRAFT, JSON.stringify(rec)); } catch (_) { if (say) toast("Couldn't save the draft on this phone", 'err'); return; } }
   if (say) toast('Draft saved on this phone', 'ok');
@@ -2349,7 +2352,7 @@ function _ceAutoSave() { clearTimeout(_ceSaveT); _ceSaveT = setTimeout(() => ceS
 function _ceReadDraft() {
   try {
     const d = JSON.parse(localStorage.getItem(CE_DRAFT) || 'null');
-    return d && d.v && Date.now() - (d.at || 0) < 30 * 86400e3 ? d : null;
+    return d && d.v && currentUser && d.uid === currentUser.id && Date.now() - (d.at || 0) < 30 * 86400e3 ? d : null; // never another account's draft
   } catch (_) { return null; }
 }
 function _ceDraftCard() {
@@ -2373,11 +2376,16 @@ function ceRestoreDraft() {
   document.getElementById('ev-free').checked = d.free !== false; ceFreeChanged();
   document.getElementById('ev-contacts-on').checked = d.contacts !== false; ceContactsChanged();
   _ceContactsFilled = true;
+  let poster = null;
   if (typeof d.poster === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(d.poster)) {
-    const [head, b64] = d.poster.split(','), bin = atob(b64), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    _ceSetBanner(new File([bytes], 'poster.jpg', { type: head.slice(5, head.indexOf(';')) }));
-  } else if (typeof d.dupImg === 'string' && /^https:\/\//.test(d.dupImg)) {
+    try {
+      const [head, b64] = d.poster.split(','), bin = atob(b64), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      poster = new File([bytes], 'poster.jpg', { type: head.slice(5, head.indexOf(';')) });
+    } catch (_) {}
+  }
+  if (poster) _ceSetBanner(poster);
+  else if (typeof d.dupImg === 'string' && /^https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/[^"'<>\s]+$/.test(d.dupImg)) {
     _evDupImg = d.dupImg;
     document.getElementById('ev-img-thumb').src = d.dupImg;
     document.getElementById('ev-img-preview').style.display = 'block';
@@ -2391,7 +2399,7 @@ function ceRestoreDraft() {
 ['input', 'change', 'click'].forEach(t => document.getElementById('ce-step2').addEventListener(t, _ceAutoSave));
 // The floating Lumi button hides while a field has the keyboard open (body.kb) and on step 2 (body.ce-form).
 document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('input:not([type=checkbox]):not([type=file]),textarea,select')) document.body.classList.add('kb'); });
-document.addEventListener('focusout', () => document.body.classList.remove('kb'));
+document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!(a && a.matches && a.matches('input:not([type=checkbox]):not([type=file]),textarea,select'))) document.body.classList.remove('kb'); }, 50));
 
 // ── Post with Lumi: poster / link / text → draft → fills this form (never publishes) ──
 let _lumiFile = null;
@@ -2602,7 +2610,7 @@ async function pickUpShare() {
   const tab = document.querySelector('.tab[onclick*="pane-event"]');
   if (tab) switchTab(tab, 'pane-event');
   // Never start Lumi by itself: any website can post to the share address, so the organiser decides.
-  _ceReveal(); ceStep(1);
+  ceStep(1);
   setLumiStatus('Shared to Pulsefy. Check it above, then tap "Let Lumi fill it".');
   document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
 }
@@ -2617,6 +2625,7 @@ async function lumiFromChat(a) {
   if (tab) switchTab(tab, 'pane-event');
   if (!a) {
     await new Promise(r => setTimeout(r, 320)); // let the chat sheet finish closing before scrolling
+    ceStep(1);
     document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
     return { ok: true };
   }
@@ -2708,6 +2717,7 @@ async function pickUpInbox() {
     if (org.organiser_tiktok) set('ev-tt', '@' + org.organiser_tiktok);
     set('ev-fb', org.organiser_facebook);
     history.replaceState(history.state, '', '/organizer');
+    ceStep(1);
     setLumiStatus(`Loaded ${org.organiser_name || 'the organiser'}'s post. Check it, then tap the Lumi button to fill the form.`);
     document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
     fetch('/api/admin/organiser-posts/' + encodeURIComponent(id), {
@@ -2751,8 +2761,7 @@ async function pickUpHandoff() {
   if (h.file) { _lumiFile = h.file; document.getElementById('lumi-img-name').textContent = h.file.name; }
   document.getElementById('lumi-text').value = h.text;
   document.getElementById('lumi-url').value = h.url;
-  _ceReveal(); ceStep(1);
-  _ceReveal(); ceStep(1);
+  ceStep(1);
   setLumiStatus('Loaded. Tap "Let Lumi fill it".');
   document.getElementById('lumi-post')?.scrollIntoView({ block: 'start' });
 }

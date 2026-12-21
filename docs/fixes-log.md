@@ -942,6 +942,7 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   poster as banner (`ceFail`), never a dead end. Poster = banner automatically. No "Groq"/"AI service" wording on the page
   or in Lumi's organiser guide (privacy page still lists Groq).
 - Draft: one per phone in localStorage `pf_org_ev_draft` (fields + shrunk poster ≤ 1.2 MB), saved 0.8 s after any change
-  on step 2 and after Lumi fills; "Continue your draft" card on step 1; removed on publish. After publish: "Add lineup,
+  on step 2 and after Lumi fills; "Continue your draft" card on step 1; removed on publish and on sign-out, and a
+  draft saved by another account (`uid`) is ignored (shared phones). Duplicate never copies contacts for admins. After publish: "Add lineup,
   genres or a deal?" card (edit sheet / Deals tab / Skip).
 - Floating Lumi button hidden on step 2 (`body.ce-form`) and while the keyboard is open (`body.kb`).
