@@ -921,3 +921,4 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - Changing province/city while on Discover now reloads Discover (`loadDiscover()`).
 - Avatar: profile photo if set, else a red→pink circle with a white person icon (`.tbd-av.ph`).
   `renderProfile()` calls `_updDiscHdr()` so sign-in/sign-out/profile refresh update the header.
+- Default (KZN, no city) shows "Durban" on the pill/subline: the KZN default feed is the Durban metro (45 km).
