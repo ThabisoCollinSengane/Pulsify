@@ -916,6 +916,29 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
 .mp-pin.sel .mp-steam{display:none}
 #mc.mk-sel .mp-pin:not(.sel){filter:opacity(.32) saturate(.5)!important}
 #mc.mk-sel .mp-pin:not(.sel) :is(.mp-ring,.mp-glow,.mp-chip){display:none}
+/* Creator Drop crate: smoke behind, box in front, parachute only while it lands. Only children move, never the marker */
+.pf-crate{position:absolute;top:0;left:0;width:46px;height:44px;cursor:pointer;z-index:5}
+.pf-crate.sel{z-index:41}
+.cr-box,.cr-box>svg{position:absolute;left:0;bottom:0;width:46px;height:44px}
+.cr-box{filter:drop-shadow(0 3px 5px rgba(0,0,0,.6))}
+.cr-lid{transition:transform .3s ease-out}
+.pf-crate.sel .cr-lid{transform:translate(5px,-11px) rotate(12deg)}
+.cr-box>.cr-chute{width:60px;height:56px;left:-7px;bottom:36px;opacity:0}
+.cr-smoke{position:absolute;left:50%;bottom:26px;width:0;height:0;pointer-events:none}
+.cr-smoke i{position:absolute;left:-15px;bottom:0;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle,rgba(255,96,40,.85) 0%,rgba(255,60,90,.45) 45%,rgba(200,60,255,0) 72%);opacity:0}
+.cr-smoke i:nth-child(1){transform:translate(-2px,-4px) scale(.8);opacity:.8}.cr-smoke i:nth-child(2){transform:translate(5px,-24px) scale(1.2);opacity:.55}.cr-smoke i:nth-child(3){transform:translate(-3px,-48px) scale(1.6);opacity:.3}
+.mv .cr-smoke i{animation:crSmoke 4.2s linear infinite}
+.mv .cr-smoke i:nth-child(2){animation-delay:-.7s}.mv .cr-smoke i:nth-child(3){animation-delay:-1.4s}.mv .cr-smoke i:nth-child(4){animation-delay:-2.1s}.mv .cr-smoke i:nth-child(5){animation-delay:-2.8s}.mv .cr-smoke i:nth-child(6){animation-delay:-3.5s}
+@keyframes crSmoke{0%{transform:translate(0,6px) scale(.45);opacity:0}12%{opacity:.9}35%{transform:translate(6px,-22px) scale(1.05)}65%{transform:translate(-4px,-50px) scale(1.6);opacity:.45}100%{transform:translate(9px,-84px) scale(2.2);opacity:0}}
+.land .cr-box{animation:crLand 1.9s .5s ease-in both}
+.land .cr-chute{animation:crChute 2.3s .5s ease-in both}
+@keyframes crLand{0%{transform:translateY(-190px) rotate(-7deg);opacity:0}15%{opacity:1}45%{transform:translateY(-95px) rotate(6deg)}85%{transform:translateY(0) rotate(0)}92%{transform:translateY(-5px)}100%{transform:none}}
+@keyframes crChute{0%,78%{opacity:1;transform:none}100%{opacity:0;transform:translate(16px,22px) scale(.7,.3)}}
+#mc.mk-sel .pf-crate:not(.sel){filter:opacity(.32) saturate(.5)}
+.mpc-drop{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:14px;background:#FFF1E6;border:1px solid #FFD3B0;font-size:.8rem;color:#160C32}
+.mpc-drop+.mpc-drop{margin-top:8px}
+.mpc-drop b,.mpc-drop small{display:block;overflow-wrap:anywhere}.mpc-drop small{color:#8A3A08;margin-top:2px}
+.mpc-drop a{flex-shrink:0;display:flex;align-items:center;min-height:44px;padding:0 16px;border-radius:50px;background:#C2410C;color:#fff;font-weight:700;text-decoration:none}
 /* What the night is doing (_mapMood), under the filter chips and left of the round tools */
 #map-mood{position:absolute;top:calc(var(--th) + var(--tk) + 136px);left:12px;right:68px;z-index:47;display:flex;justify-content:center;pointer-events:none}
 #map-mood[hidden]{display:none}
@@ -929,7 +952,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
 .mpc-count.live{background:#FFE9F2;border-color:#FFC2DA;color:#B00055}
 .mpc-count.over{background:#F1EFF5;border-color:#E0DCE8;color:#5E5870}
 .mpc-count:empty{display:none}
-@media (prefers-reduced-motion:reduce){.mp-ring{animation:none!important;opacity:.45;transform:scale(1.4)}.mp-ring.r2,.mp-ring.r3{display:none}.mv .mp-eq i,.mv .mp-steam path,.mv .mp-glow.stay{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.mp-ring{animation:none!important;opacity:.45;transform:scale(1.4)}.mp-ring.r2,.mp-ring.r3{display:none}.mv .mp-eq i,.mv .mp-steam path,.mv .mp-glow.stay,.mv .cr-smoke i,.land .cr-box,.land .cr-chute{animation:none!important}}
 @keyframes locPulse{
   0%{transform:scale(.85);opacity:.85}
   100%{transform:scale(2.4);opacity:0}
@@ -5414,7 +5437,7 @@ const _DROP_NEXT = {
   CONTENT_SUBMITTED: 'Next: Pulsefy checks your video, usually within a day. You get a notification.',
   IN_REVIEW: 'Next: Pulsefy checks your video, usually within a day. You get a notification.',
   APPROVED: "Approved ✓ Make sure it's posted with your visit code. Next: Pulsefy puts it on the map.",
-  POSTED: "Live ✓ It's on the Pulsefy map with a gold star. Keep the video up.",
+  POSTED: "Live ✓ It's on the Pulsefy map as a Drop box. Keep the video up.",
   COMPLETED: 'Done ✓ Thanks! It counts on your creator record. Reliable creators get first pick of new Drops.',
 };
 function _dropBar(st) {
@@ -5697,9 +5720,6 @@ function initMap() {
         if (biz) showMapPanel(biz, 'biz', _ms(biz, 'biz'));
       }
     });
-    mapObj.on('click', 'drops-star', e => { const id = e.features?.[0]?.properties?.id; if (id) _openDrop(id, 'pin'); });
-    mapObj.on('mouseenter', 'drops-star', () => { mapObj.getCanvas().style.cursor = 'pointer'; });
-    mapObj.on('mouseleave', 'drops-star', () => { mapObj.getCanvas().style.cursor = ''; });
     _loadDropPins();
     mapObj.on('mouseenter', 'unclustered-dot', () => { mapObj.getCanvas().style.cursor = 'pointer'; });
     mapObj.on('mouseleave', 'unclustered-dot', () => { mapObj.getCanvas().style.cursor = ''; });
@@ -5913,30 +5933,8 @@ function _addMapSourcesAndLayers() {
         'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 11.5, 1, 13, 0],
       },
     });
-    // Gold ⭐ Drop pins (live creator Drops, /api/drops/live), floating just above the place's own pin
-    if (!mapObj.hasImage('pf-drop-star')) { const im = _dropStarImage(); if (im) mapObj.addImage('pf-drop-star', im, { pixelRatio: 2 }); }
-    mapObj.addSource('pf-drops', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    mapObj.addLayer({ id: 'drops-star', type: 'symbol', source: 'pf-drops', minzoom: 5,
-      layout: { 'icon-image': 'pf-drop-star', 'icon-anchor': 'bottom', 'icon-offset': [0, -30], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.7, 12, 1],
-        'icon-allow-overlap': true, 'icon-ignore-placement': true } });
-    _setDropPins();
     _applyHeat();   // ⋯ switch label + clock state
     _applySel();
-}
-// Gold star badge for Drop pins: 40×40 CSS px at 2x, gold gradient, white edge, warm glow
-function _dropStarImage() {
-  const k = 2, W = 40, c = document.createElement('canvas'); c.width = c.height = W * k;
-  const g = c.getContext('2d'); if (!g) return null;
-  g.scale(k, k);
-  const cx = W / 2, cy = W / 2, R = 15, r = 6.5;
-  g.beginPath();
-  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r : R; g.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
-  g.closePath();
-  const gr = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
-  gr.addColorStop(0, '#FFE58A'); gr.addColorStop(0.5, '#FFC21A'); gr.addColorStop(1, '#FF9500');
-  g.fillStyle = gr; g.shadowColor = 'rgba(255,180,0,.9)'; g.shadowBlur = 8; g.fill();
-  g.shadowBlur = 0; g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
-  return g.getImageData(0, 0, c.width, c.height);
 }
 // Cluster pin image (drawn once per style): teardrop, purple gradient, white edge, pink glow. 78×89 CSS px at 2x;
 // the head's centre is 38 px above the tip (clusters layer text-offset).
@@ -5954,8 +5952,8 @@ function _clusterPinImage() {
   g.shadowBlur = 0; g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,255,255,.92)'; path(); g.stroke();
   return g.getImageData(0, 0, c.width, c.height);
 }
-// ── Creator Drops for fans (db/drops.sql): gold ⭐ pins + ?drop=<id> links from the creator's video ──
-// A visit or tap that came through a Drop counts for its results (pfTrack 'drop', random device id only).
+// ── Creator Drops for fans (db/drops.sql): crates on the map + ?drop=<id> links from the creator's video ──
+// Counted with pfTrack 'drop' (random device id only).
 let _dropPins = null, _activeDrop = null;
 try { _activeDrop = JSON.parse(sessionStorage.getItem('p_drop') || 'null'); } catch (_) {}
 async function _loadDropPins() {
@@ -5963,21 +5961,78 @@ async function _loadDropPins() {
   try { const r = await fetch('/api/drops/live'); const j = await r.json(); _dropPins = Array.isArray(j.drops) ? j.drops : []; } catch (_) { _dropPins = []; }
   _setDropPins();
 }
+// Drop crates: one supply box per place, left of its pin, with smoke. They parachute in the first time they're in view.
+let _crates = [];
+const _CRATE_SVG = '<svg viewBox="0 0 48 46" aria-hidden="true"><path d="M4 17l20 9v19L4 35z" fill="#E8590C"/><path d="M44 17l-20 9v19l20-10z" fill="#B93C05"/><path d="M4 26l20 9.5L44 26" fill="none" stroke="#FFC21A" stroke-width="2.6"/><path d="M14 21.5v18.5M34 21.5v18.5" stroke="#FFC21A" stroke-width="2.6"/>'
+  + '<g class="cr-lid"><path d="M2 14L24 4l22 10-22 10z" fill="#A855F7"/><path d="M2 14l22 10v6L2 19.5z" fill="#7C2FE0"/><path d="M46 14L24 24v6l22-10.500z" fill="#5F1FB8"/><path d="M24 8.500l2.300 3 4.700.6-3.500 2.300.9 3.100-4.400-1.500-4.400 1.500.9-3.100-3.500-2.300 4.700-.6z" fill="#FFD75E"/></g></svg>';
+const _CHUTE_SVG = '<svg class="cr-chute" viewBox="0 0 60 56" aria-hidden="true"><path d="M3 26C3 8 17 2 30 2s27 6 27 24c-5-4-9-4-13.500 0-4.500-4-9-4-13.500 0-4.500-4-9-4-13.500 0C12 22 8 22 3 26z" fill="#FF6B00" stroke="#fff" stroke-width="1.500"/><path d="M3 26l27 29L57 26M16.500 26L30 55l13.500-29" fill="none" stroke="#fff" stroke-width="1.200" opacity=".85"/></svg>';
 function _setDropPins() {
-  const src = mapObj && mapObj.getSource && mapObj.getSource('pf-drops');
-  if (!src || !_dropPins) return;
-  src.setData({ type: 'FeatureCollection', features: _dropPins.filter(d => d.lat >= -35 && d.lat <= -22 && d.lon >= 16 && d.lon <= 33)
-    .map(d => ({ type: 'Feature', properties: { id: d.id }, geometry: { type: 'Point', coordinates: [d.lon, d.lat] } })) });
+  if (!mapObj || !_dropPins) return;
+  _crates.forEach(m => m.remove());
+  const byPlace = new Map();
+  _dropPins.forEach(d => {
+    if (!(d.lat >= -35 && d.lat <= -22 && d.lon >= 16 && d.lon <= 33)) return;
+    if (!byPlace.has(d.place_id)) byPlace.set(d.place_id, []);
+    byPlace.get(d.place_id).push(d);
+  });
+  _crates = [...byPlace.values()].map(ds => {
+    const el = document.createElement('div');
+    el.className = 'pf-crate';
+    el.style.cssText = 'position:absolute;top:0;left:0;';   // inline, like every marker (Mapbox positions it)
+    el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-label', 'Creator Drop: ' + (ds[0].name || ''));
+    el.innerHTML = `<div class="cr-smoke">${'<i></i>'.repeat(6)}</div><div class="cr-box">${_CHUTE_SVG}${_CRATE_SVG}</div>`;
+    const open = e => { e.stopPropagation(); if (window._mapMarkerTapped) window._mapMarkerTapped(); showDropPanel(ds, el); };
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); } });
+    return new mapboxgl.Marker({ element: el, anchor: 'bottom', offset: [-40, 4] }).setLngLat([ds[0].lon, ds[0].lat]).addTo(mapObj);
+  });
+  _animPins();
 }
-async function _openDrop(id, via) {
+// A visit or tap that came through a Drop counts for its results
+function _useDrop(d, via) {
+  _activeDrop = { id: d.id, place_id: d.place_id, kind: d.kind, lat: d.lat, lon: d.lon, at: Date.now() };
+  try { sessionStorage.setItem('p_drop', JSON.stringify(_activeDrop)); } catch (_) {}
+  pfTrack('drop', d.id + ':' + via);
+}
+// Tapped crate: what was dropped, where and when, and the creator's video once it's posted
+function showDropPanel(ds, el) {
+  const mp = document.getElementById('mp-content'), d = ds[0], isEv = d.kind === 'event';
+  if (!mp) return;
+  _useDrop(d, 'pin');
+  const pl = (isEv ? eventsForMap : bizForMap).find(p => String(p.id) === String(d.place_id)) || { id: d.place_id, category: d.category };
+  const img = pl.image_url || pl.cover_image_url || d.image_url, s = _ms(pl, isEv ? 'event' : 'biz'), dist = _mpDist(d.lat, d.lon);
+  const meta = [d.date_local ? `<span>📅 ${x(fdate(d.date_local))}${d.time_local ? ' • ' + x(String(d.time_local).slice(0, 5)) : ''}</span>` : '', dist ? `<span id="mp-dist">📍 ${dist}</span>` : ''].join('');
+  mp.innerHTML = `
+    <div class="mpc">
+      <button class="mp-close" onclick="closeMapPanel()" aria-label="Close">✕</button>
+      <div class="mpc-row">
+        <div class="mpc-photo" style="background:${s.grad || s.bg}">
+          ${s.ico}${img ? `<img src="${x(iU(img, 400))}" alt="" loading="lazy" onerror="this.remove()">` : isEv ? '' : _placeArt(pl.category)}
+        </div>
+        <div class="mpc-info">
+          <div class="mpc-eye"><span>📦 Creator Drop</span></div>
+          <div class="mpc-title">${x(d.name || '')}</div>
+          ${meta ? `<div class="mpc-meta">${meta}</div>` : ''}
+        </div>
+      </div>
+      <div class="mpc-list">${ds.map(p => { const v = _httpUrl(p.video_url); return `<div class="mpc-drop"><span><b>${x(p.title || 'Creator Drop')}</b><small>${v ? 'A Pulsefy creator filmed here' : 'Filmed by a Pulsefy creator, video coming soon'}</small></span>${v ? `<a href="${x(v)}" target="_blank" rel="noopener noreferrer">▶ Watch</a>` : ''}</div>`; }).join('')}</div>
+      <div class="mpc-btns">
+        <button class="mpc-go" onclick="${isEv ? 'openEv' : 'openBiz'}(${jsStr(d.place_id)});closeMapPanel()">${isEv ? 'View event' : 'View place'} →</button>
+        ${_mpDirLink(d.lat, d.lon, 'mpc-dir')}
+      </div>
+    </div>`;
+  _openMapCard(true);
+  _selectPin(isEv ? { ev: pl } : { item: pl }, d.lat, d.lon);
+  document.getElementById('mc')?.classList.add('mk-sel');
+  el.classList.add('sel');
+}
+async function _openDrop(id) {   // ?drop=<id> link from the creator's video
   id = String(id || '').toLowerCase();
   if (!/^[0-9a-f-]{36}$/.test(id)) return;
   if (!_dropPins) { await _loadDropPins(); }
   const d = (_dropPins || []).find(p => p.id === id);
   if (!d) return;   // not live (any more): the link just opens the app
-  _activeDrop = { id: d.id, place_id: d.place_id, kind: d.kind, lat: d.lat, lon: d.lon, at: Date.now() };
-  try { sessionStorage.setItem('p_drop', JSON.stringify(_activeDrop)); } catch (_) {}
-  pfTrack('drop', d.id + ':' + (via === 'pin' ? 'pin' : 'view'));
+  _useDrop(d, 'view');
   if (d.kind === 'event') openEv(d.place_id); else openBiz(d.place_id);
 }
 // Ticket and Directions taps within 30 min of opening a Drop's place count for that Drop
@@ -5994,7 +6049,7 @@ document.addEventListener('click', e => {
 }, true);
 window.addEventListener('load', () => {
   const m = /[?&]drop=([0-9a-f-]{36})/i.exec(location.search);
-  if (m) setTimeout(() => _openDrop(m[1], 'view'), 900);
+  if (m) setTimeout(() => _openDrop(m[1]), 900);
   if (/[?&]drops=mine\b/.test(location.search)) setTimeout(openMyDrops, 900);
 });
 // Deep indigo look on the dark map (dark-v11 layer ids). The satellite view is left as it is.
@@ -6342,6 +6397,11 @@ function _animPins() {
   if (!mapObj) return;
   const b = mapObj.getBounds(), on = mapObj.getZoom() > 12; let n = 0;
   mapMarkers.forEach(m => m.getElement().classList.toggle('mv', on && n < 24 && b.contains(m.getLngLat()) && !!++n));
+  let c = 0;   // Drop crates smoke at any zoom, 8 at most
+  _crates.forEach(m => {
+    const l = m.getElement().classList;
+    if (l.toggle('mv', c < 8 && b.contains(m.getLngLat()) && !!++c)) l.add('land');   // stays on: it lands once
+  });
 }
 // The night on the map, from the clock and the listed events only (never made-up crowds): pill, ground colours, live glow
 const _NO_GEO = { type: 'FeatureCollection', features: [] };
@@ -6389,6 +6449,7 @@ function _selectPin(sel, lat, lon) {   // sel: { ev } or { item }
 function _clearSel() {
   _sel = null; _routeGeo = null; cancelAnimationFrame(_routeRaf);
   if (!mapObj) return;
+  _crates.forEach(m => m.getElement().classList.remove('sel'));
   _applySel();
   _toggleMapMarkersForZoom();
   _mapMood();
@@ -6416,7 +6477,8 @@ async function _drawRoute(sel, lat, lon) {
   const b = rt.geometry.coordinates.reduce((bb, c) => bb.extend(c), new mapboxgl.LngLatBounds([userLon, userLat], [userLon, userLat])).extend([lon, lat]);
   const chips = document.querySelector('.map-top')?.getBoundingClientRect().bottom || 200;
   const bottom = innerHeight - (document.getElementById('mp-card')?.getBoundingClientRect().top || innerHeight * 0.6) + 24, room = innerHeight - chips - bottom;   // room for the pill and the big pin, if there is any
-  mapObj.fitBounds(b, { padding: room > 150 ? { top: chips + 100, bottom, left: 50, right: 80 } : room > 60 ? { top: chips + 10, bottom, left: 50, right: 80 } : 50, maxZoom: 15, duration: still ? 0 : 900, essential: true });
+  const left = document.querySelector('.pf-crate.sel') ? 80 : 50;   // a Drop's box stands left of its pin
+  mapObj.fitBounds(b, { padding: room > 150 ? { top: chips + 100, bottom, left, right: 80 } : room > 60 ? { top: chips + 10, bottom, left, right: 80 } : 50, maxZoom: 15, duration: still ? 0 : 900, essential: true });
   if (still) return;
   const t0 = performance.now();
   const step = t => { const p = Math.min(1, Math.max(0, (t - t0 - 250) / 1100)); trim(1 - Math.pow(1 - p, 3)); if (p < 1 && _sel === sel) _routeRaf = requestAnimationFrame(step); };
