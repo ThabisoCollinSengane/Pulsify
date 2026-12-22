@@ -4768,7 +4768,7 @@ function _bizMiniMap(b) {
       // nearby, inside the small view: small pins, no labels
       const view = m.getBounds(), near = [];
       (bizForMap || []).forEach(o => { if (o.id !== b.id) near.push({ o, t: 'biz', la: parseFloat(o.lat), lo: parseFloat(o.lon) }); });
-      (eventsForMap || []).forEach(o => near.push({ o, t: 'event', la: parseFloat(o.venue_lat), lo: parseFloat(o.venue_lon) }));
+      (eventsForMap || []).filter(_evOnMap).forEach(o => near.push({ o, t: 'event', la: parseFloat(o.venue_lat), lo: parseFloat(o.venue_lon) }));
       near.filter(n => isFinite(n.la) && isFinite(n.lo) && view.contains([n.lo, n.la]) && _haversineKm(lat, lon, n.la, n.lo) > 0.03).slice(0, 14).forEach(n => {
         const pe = _makeMarkerEl(_ms(n.o, n.t), n.t === 'event', '', null);
         pe.querySelector('.mp-label')?.remove();
@@ -5682,7 +5682,7 @@ function initMap() {
       if (props.type === 'event') {
         const evs = eventsForMap.filter(ev => {
           const la = parseFloat(ev.venue_lat), lo = parseFloat(ev.venue_lon);
-          return !isNaN(la) && la.toFixed(4) + ',' + lo.toFixed(4) === key;
+          return !isNaN(la) && la.toFixed(4) + ',' + lo.toFixed(4) === key && _evOnMap(ev);
         });
         if (evs.length === 1) showMapPanel(evs[0], 'event', _ms(evs[0], 'event'));
         else if (evs.length > 1) showVenueEventsPanel(evs, _ms(evs[0], 'event'));
@@ -6006,7 +6006,8 @@ function _tintMapStyle() {
   const T = _TINT[_curPhase];
   if (!mapObj || !_mapStyleDark) return;
   const set = (id, prop, val) => { try { mapObj.setPaintProperty(id, prop, val); } catch (_) {} };
-  (mapObj.getStyle().layers || []).forEach(l => {
+  let st; try { st = mapObj.getStyle(); } catch (_) { return; }   // still loading: _addMapSourcesAndLayers tints it
+  (st?.layers || []).forEach(l => {
     const id = l.id;
     if (l.type === 'background') set(id, 'background-color', T.bg);
     else if (l.type === 'fill') {
@@ -6289,7 +6290,7 @@ function _evSpan(ev) {
   let end = /^\d{2}:\d{2}$/.test(et) ? Date.parse(ed + 'T' + et + ':00+02:00')
     : ed > d ? Date.parse(ed + 'T23:59:00+02:00') : start + 4 * 3600e3;
   if (!isFinite(end)) end = start + 4 * 3600e3;
-  if (!et && !(ed > d) && t >= '17' && (d.endsWith('-12-31') || TAX.genres(ev.genre).some(g => VIBE_MAP.party.includes(g)))) end = Math.max(end, Date.parse(d + 'T02:00:00+02:00') + 864e5);
+  if (!et && !(ed > d) && t >= '17' && (d.endsWith('-12-31') || TAX.genres(ev.genre).some(g => (VIBE_MAP.party || []).includes(g)))) end = Math.max(end, Date.parse(d + 'T02:00:00+02:00') + 864e5);
   if (end <= start) end += 864e5;   // ends after midnight
   return { start, end, hasEnd: /^\d{2}:\d{2}$/.test(et) || ed > d };
 }
@@ -6304,12 +6305,19 @@ function _evState(ev) {
   if (now >= s.start) return 'live';
   return s.start - now < 3 * 3600e3 ? 'soon' : today ? 'later' : '';
 }
+// Last night's events leave the map 3 h after they end
+function _evOnMap(e) {
+  const today = _sastDate(0), sp = _evSpan(e);
+  if (!e.date_local || e.date_local.slice(0, 10) >= today) return true;
+  if (!sp) return (e.end_date_local || '').slice(0, 10) >= today;
+  return Date.now() < (sp.hasEnd ? sp.end + 3 * 3600e3 : sp.start + 8 * 3600e3);
+}
 function _durTxt(ms) { const m = Math.max(1, Math.ceil(ms / 60e3)); return m < 60 ? m + ' min' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : ''); }
 // A pin with several events shows the one that matters most now
 const _ST_ORDER = ['live', 'soon', 'later', 'today', '', 'over'];
 function _leadEv(events) {
   const at = e => (_evSpan(e) || { start: Infinity }).start;
-  return events.map(e => ({ e, r: _ST_ORDER.indexOf(_evState(e)) })).sort((a, b) => a.r - b.r || (a.r < 2 ? at(a.e) - at(b.e) : 0))[0].e;
+  return events.map(e => ({ e, r: _ST_ORDER.indexOf(_evState(e)) })).sort((a, b) => a.r - b.r || (a.r < 3 ? at(a.e) - at(b.e) : 0))[0].e;
 }
 function _setChip(el, ev, st) {
   const c = el.querySelector('.mp-chip'); if (!c) return;
@@ -6321,7 +6329,7 @@ function _mapTick() {
   if (curTab !== 'map' || document.hidden || !mapObj) return;
   _applyHeat();
   const evMk = mapMarkers.filter(m => m.getElement()._pf?.events);
-  if (evMk.some(m => { const p = m.getElement()._pf; return _evState(_leadEv(p.events)) !== p.st; })) placeMapMarkers();
+  if (evMk.some(m => { const p = m.getElement()._pf; return _evState(_leadEv(p.events)) !== p.st || !p.events.every(_evOnMap); })) placeMapMarkers();
   else { evMk.forEach(m => { const el = m.getElement(); _setChip(el, _leadEv(el._pf.events), el._pf.st); }); _mapMood(); }
   const c = document.getElementById('mp-count');
   if (c && _sel && _sel.ev) c.outerHTML = _countHtml(_sel.ev);
@@ -6453,12 +6461,7 @@ function placeMapMarkers() {
   let bzs = bizForMap.filter(b => b.lat && b.lon);
 
   const today = _sastDate(0);
-  // Last night's events leave the map 3 h after they end
-  evs = evs.filter(e => {
-    if (!e.date_local || e.date_local.slice(0, 10) >= today) return true;
-    const st = _evState(e), sp = _evSpan(e);
-    return st === 'live' || (!!sp && Date.now() < (sp.hasEnd ? sp.end + 3 * 3600e3 : sp.start + 8 * 3600e3));
-  });
+  evs = evs.filter(_evOnMap);
   if (catF === 'tonight')        { bzs = []; evs = evs.filter(e => (e.date_local || '').slice(0, 10) === today || _evLiveNow(e)); }
   else if (catF === 'weekend')   { bzs = []; const wk = _weekendDates(); evs = evs.filter(e => wk.includes((e.date_local || '').slice(0, 10))); }
   else if (catF === 'free')      { bzs = []; evs = evs.filter(e => e.is_free === true || (e.price_min != null && Number(e.price_min) === 0)); }
@@ -6733,6 +6736,7 @@ function placePoisOnMap() {
     el._pf = { item: poi };
     poiMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lon, lat]));
   });
+  _applySel();   // these are new markers: grow the tapped one again
   _poiMarkersVisible = null;
   _togglePoiMarkersForZoom();
   _renderMapSheet();
