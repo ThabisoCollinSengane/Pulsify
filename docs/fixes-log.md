@@ -1058,3 +1058,8 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   Only children move (smoke, lid, parachute), never the marker. `.land` = parachutes in once; `.mv` = smoke, 8 in view at most (`_animPins`). Reduced motion: still smoke, no landing.
 - A tap opens `showDropPanel` (light card: place, date, distance, each Drop with "▶ Watch", View event/place, Directions); it used to jump to the event page. `?drop=` links still open the place directly.
 - GET /drops/live now returns `video_url` (only when POSTED), date, time, picture and category, and no longer `offer_text` (what the creator gets isn't for fans).
+
+### Drops on Discover: small boxes + card (22 Dec 2026)
+- `loadDiscoverDrops` fills one row of small boxes (`.dt`; your Drops that need you first, then your others, open ones, finished). A tap opens `openDropCard` (`#drop-ov`, in the Back-button list), which holds everything
+  the long list had: step bar, next step, brief, night plan, visit code, copy link and the Accept / Check in / Send link button. After an action the open card refreshes itself.
+- Still only for approved creators; fans see Drops on the map.

@@ -939,6 +939,27 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
 .mpc-drop+.mpc-drop{margin-top:8px}
 .mpc-drop b,.mpc-drop small{display:block;overflow-wrap:anywhere}.mpc-drop small{color:#8A3A08;margin-top:2px}
 .mpc-drop a{flex-shrink:0;display:flex;align-items:center;min-height:44px;padding:0 16px;border-radius:50px;background:#C2410C;color:#fff;font-weight:700;text-decoration:none}
+/* Discover: Drops as small boxes (.dt) and the card a tap opens (#drop-ov) */
+.dt{flex:0 0 104px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:34px 8px 10px;border-radius:16px;border:1px solid var(--border);background:var(--surf);color:var(--tx);cursor:pointer;font:inherit;text-align:center;overflow:hidden}
+.dt b{font:700 .68rem/1.25 'DM Sans',sans-serif;height:2.5em;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.dt small{font:700 .6rem/1 'DM Sans',sans-serif;padding:5px 9px;border-radius:50px;background:rgba(255,255,255,.08);color:var(--mu2);white-space:nowrap}
+.dt.go{border-color:rgba(255,122,47,.7)}.dt.go small{background:#C2410C;color:#fff}
+.dt.open small{background:rgba(22,163,74,.22);color:#7CF0A5}
+.dt-box{position:relative;display:block;width:46px;height:44px}
+.dt-box>svg{position:relative;width:46px;height:44px;display:block}
+.dt .cr-smoke{transform:scale(.5)}
+.dt .cr-smoke i:nth-child(2){animation-delay:-1.4s}.dt .cr-smoke i:nth-child(3){animation-delay:-2.8s}
+#drop-ov{display:none;position:fixed;inset:0;z-index:2550;background:rgba(0,0,0,.6);align-items:flex-end;justify-content:center}
+#drop-card{position:relative;width:100%;max-width:560px;max-height:86vh;overflow-y:auto;box-sizing:border-box;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;clip-path:inset(0 round 24px 24px 0 0);background:#fff;color:#160C32;animation:mpIn .25s ease;--tx:#160C32;--mu:#6B5F8F}
+#drop-card .mp-close{background:#F1ECFA;border:none;color:#4B3F72}
+#drop-card .dc-pic{min-height:112px;flex-basis:32%;background:linear-gradient(160deg,#2A1457,#160C32)}
+#drop-card .dc-pic .dt-box{top:22px;transform:scale(1.25)}
+#drop-card .dc-pic svg{opacity:1}
+#drop-card .mpc-title{display:block}
+.dc-when{font-size:.76rem;line-height:1.5;color:#4B3F72}
+.dc-note{margin-top:10px;padding:10px 13px;border-radius:14px;background:#F6F2FD;border:1px solid #E5DBF8;font-size:.78rem;line-height:1.5;overflow-wrap:anywhere}
+.dc-note.next{background:#FFF1E6;border-color:#FFD3B0}
+.dc-copy{min-height:44px;padding:0 16px;border-radius:50px;border:1.5px solid #D9CCF5;background:#fff;color:#160C32;font:700 .76rem 'DM Sans',sans-serif;cursor:pointer}
 /* What the night is doing (_mapMood), under the filter chips and left of the round tools */
 #map-mood{position:absolute;top:calc(var(--th) + var(--tk) + 136px);left:12px;right:68px;z-index:47;display:flex;justify-content:center;pointer-events:none}
 #map-mood[hidden]{display:none}
@@ -1365,10 +1386,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
   </div>
   <!-- Drops: approved creators only (loadDiscoverDrops); everyone else sees nothing -->
   <div id="disc-drops-wrap" style="display:none">
-    <div class="sl"><span>🎬 Drops</span></div>
-    <div style="font-size:.66rem;color:var(--mu2);padding:0 16px 10px;line-height:1.5">How it works: accept an open Drop → Pulsefy sends the brief and books the date → you check in, film and send the link → it goes live on the map.</div>
-    <div id="disc-drops-mine" style="padding:0 16px"></div>
-    <div style="font-size:.68rem;font-weight:700;color:var(--mu2);padding:4px 16px 6px">Open Drops · tap Accept to make one yours</div>
+    <div class="sl"><span>📦 Drops</span></div>
     <div class="hs" id="disc-drops-row"></div>
   </div>
   <div class="sl"><span><i class="ic ic-ticket"></i>Events</span><a onclick="openFAQ()" style="cursor:pointer"><i class="ic ic-help"></i>Help & FAQ</a></div>
@@ -1627,6 +1645,9 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
 
   </div>
 </div>
+
+<!-- One Drop, opened from a small box on Discover (openDropCard) -->
+<div id="drop-ov" onclick="if(event.target===this)closeDropCard()"><div id="drop-card" class="mpc" role="dialog" aria-label="Drop"></div></div>
 
 <!-- ══ SOCIAL SHEET (Friends + Squads overlay) ══ -->
 <div id="social-sheet-ov" style="display:none;position:fixed;inset:0;z-index:2600;background:rgba(0,0,0,.75);backdrop-filter:blur(10px);align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeSocialSheet()">
@@ -2633,6 +2654,7 @@ window.addEventListener('popstate', e => {
     ['friends-list-overlay', () => { document.getElementById('friends-list-overlay').style.display = 'none'; }], // z:3000
     ['squad-invite-overlay', closeSquadInvite],                                                                    // z:2700
     ['social-sheet-ov',      () => { document.getElementById('social-sheet-ov').style.display = 'none'; }],      // z:2600
+    ['drop-ov',              closeDropCard],      // z:2550
     ['loc-sheet',            closeLocSheet],                                                                       // z:2100 home location sheet
     ['notif-overlay',        closeNotifPanel],                                                                     // z:2000
   ];
@@ -5431,7 +5453,7 @@ const _DROP_STEP = { ACCEPTED: 'Accepted. Pulsefy will send you the brief.', BRI
 const _DROP_BAR = [['ACCEPTED', 'Yours'], ['BRIEFED', 'Brief'], ['SCHEDULED', 'Booked'], ['IN_PROGRESS', 'At venue'], ['CONTENT_SUBMITTED', 'Video sent'], ['APPROVED', 'Approved'], ['POSTED', 'Live']];
 const _DROP_NEXT = {
   ACCEPTED: "This Drop is yours ✓ Next: Pulsefy sends you the brief (what to film). You'll get a notification.",
-  BRIEFED: 'Next: read the brief above. Pulsefy is setting the date with the place and will notify you.',
+  BRIEFED: 'Next: read the brief below. Pulsefy is setting the date with the place and will notify you.',
   SCHEDULED: 'Next: go at the booked time. When you arrive, tap Check in (you need to be within 150 m of the place).',
   IN_PROGRESS: "Next: film one real video (about 30 seconds: walk-in, food or room, vibe). Say your visit code, post it, tag Pulsefy, then send the link here.",
   CONTENT_SUBMITTED: 'Next: Pulsefy checks your video, usually within a day. You get a notification.',
@@ -5443,10 +5465,10 @@ const _DROP_NEXT = {
 function _dropBar(st) {
   const idx = st === 'IN_REVIEW' ? 4 : st === 'COMPLETED' ? _DROP_BAR.length : _DROP_BAR.findIndex(b => b[0] === st);
   return `<div style="display:flex;gap:3px;margin-top:8px" aria-label="Drop progress">${_DROP_BAR.map((b, i) => `<div style="flex:1;min-width:0;text-align:center">
-    <div style="height:4px;border-radius:2px;background:${i <= idx ? 'linear-gradient(90deg,#FF2D9A,#FF7A2F)' : 'rgba(255,255,255,.12)'}"></div>
-    <div style="font-size:.5rem;margin-top:3px;color:${i === idx ? 'var(--tx)' : 'var(--mu)'};font-weight:${i === idx ? 700 : 400};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${b[1]}</div></div>`).join('')}</div>`;
+    <div style="height:4px;border-radius:2px;background:${i <= idx ? 'linear-gradient(90deg,#FF2D9A,#FF7A2F)' : '#E5DFF2'}"></div>
+    <div style="font-size:.55rem;margin-top:3px;color:${i === idx ? 'var(--tx)' : 'var(--mu)'};font-weight:${i === idx ? 700 : 400};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${b[1]}</div></div>`).join('')}</div>`;
 }
-// Me tab → "My Drops" (and creator notifications): Discover, scrolled to the Drops section.
+// Me tab → "My Drops" (and creator notifications): Discover, scrolled to the Drops boxes.
 function openMyDrops() {
   showTab('discover');
   if (typeof loadDiscoverDrops === 'function') loadDiscoverDrops();
@@ -5478,8 +5500,40 @@ function _dropWhen(d) {
   const where = [p.name, p.venue, p.city].filter(Boolean).map(x).join(' · ') + (evDay ? ' · event ' + x(evDay) : '');
   return where + (when ? `<br>🗓 Your visit: <b style="color:var(--tx)">${x(when)}</b>${d.night ? ' · 🌙 Night' : ''}` : d.night ? ' · 🌙 Night' : '');
 }
+let _discDrops = [], _dropCardId = null;
+const _dropStep = st => st === 'IN_REVIEW' ? 'Video sent' : st === 'COMPLETED' ? 'Done ✓' : (_DROP_BAR.find(b => b[0] === st) || ['', ''])[1];
+// A tapped box on Discover: everything about that Drop and its next step
+function openDropCard(id) {
+  const d = _discDrops.find(p => p.id === id), ov = document.getElementById('drop-ov'); if (!d || !ov) return;
+  _dropCardId = id;
+  const open = d.status === 'OPEN', note = (h, c) => `<div class="dc-note${c ? ' ' + c : ''}">${h}</div>`;
+  const act = open ? ['dropAccept', 'Accept this Drop'] : d.status === 'SCHEDULED' ? ['dropCheckIn', '📍 Check in at the venue'] : d.status === 'IN_PROGRESS' ? ['dropSendLink', '🎥 Send your video link'] : null;
+  const btn = act ? `<div class="mpc-btns"><button class="mpc-go" onclick="${act[0]}(${jsStr(d.id)},this)">${act[1]}</button></div>` : '';
+  document.getElementById('drop-card').innerHTML = `
+    <button class="mp-close" onclick="closeDropCard()" aria-label="Close">✕</button>
+    <div class="mpc-row">
+      <div class="mpc-photo dc-pic"><span class="dt-box mv"><span class="cr-smoke">${'<i></i>'.repeat(6)}</span>${_CRATE_SVG}</span></div>
+      <div class="mpc-info">
+        <div class="mpc-eye"><span>${open ? 'Open Drop' : 'Your Drop'}</span></div>
+        <div class="mpc-title">${x(d.title)}</div>
+        <div class="dc-when">${_dropWhen(d)}</div>
+      </div>
+    </div>
+    ${open ? '' : _dropBar(d.status)}
+    ${_DROP_NEXT[d.status] ? note(x(_DROP_NEXT[d.status]), 'next') : ''}
+    ${open ? '' : btn}
+    ${d.offer_text ? note('🎁 <b>What you get</b><br>' + x(d.offer_text)) : ''}
+    ${d.brief && d.status !== 'ACCEPTED' ? note('📝 <b>Brief</b><br><span style="white-space:pre-wrap">' + x(d.brief) + '</span>') : ''}
+    ${d.night && d.safety_plan ? note(`🌙 <b>Night plan</b><br>Buddy: ${x(d.safety_plan.buddy || '–')}<br>Ride home: ${x(d.safety_plan.ride_home || '–')}<br>Check in with Pulsefy by: ${x(d.safety_plan.check_in_by || '–')}${d.safety_plan.notes ? '<br>' + x(d.safety_plan.notes) : ''}`) : ''}
+    ${/^[A-Z2-9]{5}$/.test(d.visit_code || '') ? note(`🔑 <b>Visit code: PULSE-${x(d.visit_code)}</b><br>Say it in your video and caption: “Say PULSE-${x(d.visit_code)} at the till.” The place counts everyone who says it.`) : ''}
+    ${['IN_PROGRESS', 'CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED'].includes(d.status) ? note(`🔗 Put your Pulsefy link in the caption or bio, so the venue sees who came from your video. <button class="dc-copy" onclick="dropCopyLink(${jsStr(d.id)})">Copy link</button>`) : ''}
+    ${open ? note('<b>How it works</b><br>Accept → Pulsefy sends the brief and books the date → you check in, film and send the link → it goes live on the map.') : ''}
+    ${open ? btn : ''}`;
+  ov.style.display = 'flex';
+}
+function closeDropCard() { _dropCardId = null; document.getElementById('drop-ov').style.display = 'none'; }
 async function loadDiscoverDrops() {
-  const wrap = document.getElementById('disc-drops-wrap'), row = document.getElementById('disc-drops-row'), mine = document.getElementById('disc-drops-mine');
+  const wrap = document.getElementById('disc-drops-wrap'), row = document.getElementById('disc-drops-row');
   if (!wrap) return;
   try {
     if (!currentUser) { wrap.style.display = 'none'; return; }
@@ -5489,34 +5543,17 @@ async function loadDiscoverDrops() {
     }
     if (!_dropCreator.ok) { wrap.style.display = 'none'; return; }
     const [av, my] = await Promise.all([Api.get('/drops/available', { auth: true }), Api.get('/drops/mine', { auth: true })]);
-    const card = 'background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:11px 12px';
-    const btn = 'margin-top:8px;padding:7px 14px;border:0;border-radius:50px;background:linear-gradient(135deg,#B026FF,#CC4400);color:#fff;font-family:Syne,sans-serif;font-size:.72rem;font-weight:700;cursor:pointer';
-    const mineList = (my.drops || []).filter(d => d.status === 'SCHEDULED' || d.status === 'IN_PROGRESS' || _DROP_STEP[d.status]);
-    mine.innerHTML = (mineList.length ? `<div style="font-size:.68rem;font-weight:700;color:var(--mu2);margin:0 0 6px">Your Drops</div>` : '')
-      + mineList.map(d => `<div style="${card};margin-bottom:8px">
-        <div style="font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700">${x(d.title)}</div>
-        <div style="font-size:.62rem;color:var(--mu);margin-top:3px">${_dropWhen(d)}</div>
-        ${_dropBar(d.status)}
-        ${d.offer_text ? `<div style="font-size:.66rem;margin-top:6px">🎁 ${x(d.offer_text)}</div>` : ''}
-        ${d.brief && d.status !== 'ACCEPTED' ? `<div style="font-size:.66rem;margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--border);line-height:1.5;white-space:pre-wrap">📝 <b>Brief</b><br>${x(d.brief)}</div>` : ''}
-        ${_DROP_NEXT[d.status] ? `<div style="font-size:.66rem;margin-top:6px;line-height:1.5;color:var(--tx)">${x(_DROP_NEXT[d.status])}</div>` : ''}
-        ${d.night && d.safety_plan ? `<div style="font-size:.66rem;margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(0,229,255,.07);border:1px solid rgba(0,229,255,.25);line-height:1.5">🌙 <b>Night plan</b><br>Buddy: ${x(d.safety_plan.buddy || '–')}<br>Ride home: ${x(d.safety_plan.ride_home || '–')}<br>Check in with Pulsefy by: ${x(d.safety_plan.check_in_by || '–')}${d.safety_plan.notes ? '<br>' + x(d.safety_plan.notes) : ''}</div>` : ''}
-        ${/^[A-Z2-9]{5}$/.test(d.visit_code || '') ? `<div style="font-size:.66rem;margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(255,122,47,.08);border:1px dashed rgba(255,122,47,.45);line-height:1.5">🔑 <b>Visit code: PULSE-${x(d.visit_code)}</b><br>Say it in your video and caption: “Say PULSE-${x(d.visit_code)} at the till.” The place counts everyone who says it.</div>` : ''}
-        ${['IN_PROGRESS', 'CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED'].includes(d.status) ? `<div style="font-size:.64rem;color:var(--mu2);margin-top:6px">🔗 Put your Pulsefy link in the caption or bio, so the venue sees who came from your video:
-          <button style="margin-left:4px;padding:3px 10px;min-height:32px;border-radius:50px;border:1px solid var(--border);background:none;color:var(--tx);font-size:.64rem;cursor:pointer" onclick="dropCopyLink(${jsStr(d.id)})">Copy link</button></div>` : ''}
-        ${d.status === 'SCHEDULED' ? `<button style="${btn}" onclick="dropCheckIn(${jsStr(d.id)},this)">📍 Check in at the venue</button>`
-          : d.status === 'IN_PROGRESS' ? `<button style="${btn}" onclick="dropSendLink(${jsStr(d.id)},this)">🎥 Send your video link</button>`
-          : ''}
-      </div>`).join('');
-    row.innerHTML = (av.drops || []).map(d => `<div style="${card};width:230px;flex-shrink:0">
-        <div style="font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x(d.title)}</div>
-        <div style="font-size:.62rem;color:var(--mu);margin-top:3px">${_dropWhen(d)}</div>
-        ${d.offer_text ? `<div style="font-size:.66rem;margin-top:4px">🎁 ${x(d.offer_text)}</div>` : ''}
-        ${d.brief ? `<div style="font-size:.62rem;color:var(--mu2);margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${x(d.brief)}</div>` : ''}
-        <button style="${btn}" onclick="dropAccept(${jsStr(d.id)},this)">Accept</button>
-      </div>`).join('') || `<div style="font-size:.7rem;color:var(--mu);padding:0 16px">No open Drops right now. Check back soon.</div>`;
+    // Small boxes: yours first (the ones waiting for you in front), then open ones. A tap opens the card.
+    const now = d => ['SCHEDULED', 'IN_PROGRESS'].includes(d.status) ? 0 : d.status === 'COMPLETED' ? 3 : 1;
+    _discDrops = [...(my.drops || []).filter(d => now(d) === 0 || _DROP_STEP[d.status]), ...(av.drops || []).map(d => ({ ...d, status: 'OPEN' }))]
+      .sort((a, b) => (a.status === 'OPEN' ? 2 : now(a)) - (b.status === 'OPEN' ? 2 : now(b)));
+    row.innerHTML = _discDrops.map(d => `<button class="dt${now(d) === 0 ? ' go' : d.status === 'OPEN' ? ' open' : ''}" onclick="openDropCard(${jsStr(d.id)})">
+        <span class="dt-box mv"><span class="cr-smoke"><i></i><i></i><i></i></span>${_CRATE_SVG}</span>
+        <b>${x(d.title)}</b><small>${d.status === 'OPEN' ? 'Open' : x(_dropStep(d.status))}</small></button>`).join('')
+      || `<div style="font-size:.7rem;color:var(--mu)">No open Drops right now. Check back soon.</div>`;
+    if (_dropCardId) _discDrops.some(d => d.id === _dropCardId) ? openDropCard(_dropCardId) : closeDropCard();   // refresh the card after an action
     wrap.style.display = 'block';
-  } catch (e) { wrap.style.display = 'none'; }
+  } catch (e) { wrap.style.display = 'none'; closeDropCard(); }
 }
 function dropCopyLink(id) {
   const link = location.origin + '/?drop=' + encodeURIComponent(id);
