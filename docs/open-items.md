@@ -10,7 +10,8 @@ Build order from the PDF "Pulsefy Classification, Map Changes & Animated Visuals
 4a. Business labels: **DONE and live 22 Dec** (PR #361, `db/business_labels.sql` + the adopt_listing line applied live).
    To do: owner opens Admin → Labels → Places → "Check places" (5 per tap, ~34 listings) and says yes/no. No pickup label: it depends on orders, which are off.
    Supabase now asks the owner to confirm changes to the live database: tell them to keep the app open before applying one.
-4b. NEXT: lead labels (hot/warm/cold, how often they run events, ticketing used, next step). Admin only, never shown to businesses. Lists are in the taxonomy.
+4b. Lead labels: **BUILT 22 Dec** (PR #362, no database change). Left out: "likely to pay" (no paid plans). ~29 hot / 294 warm / 101 cold.
+**NEXT: 5b.**
 5b. Ranking: starting soon, busy tonight, matches the fan's vibe/genre history, complete profile (rank_score in `events_ranked`).
 6. Living map: quiet → warming up → peak → late → winding down, heat glow, food/music/stays/pickup pins, selected pin + route. Screenshots of each state first.
    Read the map marker rules in CLAUDE.md. Real counts only: there is no live crowd data.

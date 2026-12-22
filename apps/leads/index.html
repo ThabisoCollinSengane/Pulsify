@@ -7,6 +7,7 @@
 <title>Lead CRM — Pulsefy</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/apps/shared/taxonomy.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#05080F;--bg2:#090D1A;--surf:#0D1424;--surf2:#121B30;--border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.14);--or:#FF5C00;--li:#C6FF4A;--pk:#FF2D78;--cy:#00E5FF;--pu:#B026FF;--te:#00D4AA;--tx:#F0EEF8;--mu:#5A5870;--mu2:#9997B0}
@@ -132,6 +133,10 @@ body.th-open .as-fab{display:none!important}
 .lc-score.hi{color:var(--li);background:rgba(198,255,74,.08)}
 .lc-score.mid{color:var(--or);background:rgba(255,92,0,.08)}
 .lc-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.tag.hot{color:#FF6B4A;border-color:rgba(255,92,0,.5);background:rgba(255,92,0,.12)}
+.tag.warm{color:#FFB020;border-color:rgba(255,176,32,.4)}
+.tag.cold{color:#8FB8FF;border-color:rgba(143,184,255,.35)}
+.lc-next{font-size:.76rem;color:var(--tx);margin-top:6px}
 .tag{font-family:'Syne',sans-serif;font-size:.6rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:50px;background:var(--surf2);color:var(--mu2);border:1px solid var(--border)}
 .kb-src{font-size:.6rem;font-weight:700;padding:3px 8px;border-radius:50px;font-family:'Syne',sans-serif;letter-spacing:.04em}
 .src-fb{background:#1877F2;color:#fff}.src-ig{background:#E4405F;color:#fff}
@@ -396,6 +401,7 @@ body.as-on .main-wrap{padding-bottom:96px}
   <section id="view-leads">
     <div class="st-tabs" id="st-tabs"></div>
     <div class="chips" id="type-chips"></div>
+    <div class="chips" id="heat-chips" role="group" aria-label="Hot, warm or cold"></div>
     <div class="filters">
       <input type="search" id="srch" class="search-inp" placeholder="🔍 Search name, city, email…" oninput="schedSearch()" autocomplete="off"/>
       <select id="flt-source" class="filter-select" onchange="onFilter()" aria-label="Source">
@@ -723,6 +729,9 @@ const TYPES = [
   { key:'venue',   label:'Venues',      cats:['venue','business','club','bar','bnb','hotel','shisanyama'] },
 ];
 const CAT_LABEL = { event_organizer:'Organiser', organizer:'Organiser', event:'Event post', food:'Food place', creator:'Creator', venue:'Venue', business:'Business', club:'Club', bar:'Bar', bnb:'B&B', hotel:'Hotel', shisanyama:'Shisanyama' };
+// Lead labels come with GET /leads (lib/lead-labels.js); their names are in apps/shared/taxonomy.js
+const TAX = window.PulsefyTaxonomy || { nameOf: (l, id) => id || '' };
+const HEATS = [['all', 'Any'], ['hot', '🔥 Hot'], ['warm', 'Warm'], ['cold', 'Cold']];
 const PAGE_LIMIT = 30;
 const UI_KEY = 'pf_leads_ui';
 // Remembered view / tab / filters (search is not remembered).
@@ -730,6 +739,7 @@ let _ui = { view:'leads', status:'new', type:'all', source:'all', sort:'best', c
 try { Object.assign(_ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch {}
 if (!ST_KEYS.includes(_ui.status)) _ui.status = 'new';
 if (!TYPES.some(t => t.key === _ui.type)) _ui.type = 'all';
+if (!HEATS.some(h => h[0] === _ui.heat)) _ui.heat = 'all';
 if (!['pending','approved','rejected'].includes(_ui.drafts)) _ui.drafts = 'pending';
 function saveUi() { try { localStorage.setItem(UI_KEY, JSON.stringify(_ui)); } catch {} }
 
@@ -740,7 +750,7 @@ let _activeLead = null;
 let _templates = [];
 let _searchTimer = null;
 let _total = 0, _reqSeq = 0;
-let _byStatus = null, _byCat = null;
+let _byStatus = null, _byCat = null, _byHeat = null;
 let _selectMode = false;
 
 function getToken() { return localStorage.getItem('p_token') || sessionStorage.getItem('p_token') || ''; }
@@ -986,8 +996,9 @@ function toggleContactFilter() {
 }
 function setStatusTab(s) { if (!ST_KEYS.includes(s)) return; _ui.status = s; saveUi(); renderStatusTabs(); reloadList(); }
 function setType(t) { if (!TYPES.some(x => x.key === t)) return; _ui.type = t; saveUi(); renderTypeChips(); reloadList(); }
+function setHeat(h) { if (!HEATS.some(x => x[0] === h)) return; _ui.heat = h; saveUi(); renderTypeChips(); reloadList(); }
 function clearFilters() {
-  Object.assign(_ui, { type:'all', source:'all', sort:'best', contact:false }); saveUi();
+  Object.assign(_ui, { heat:'all', type:'all', source:'all', sort:'best', contact:false }); saveUi();
   document.getElementById('srch').value = '';
   syncControls(); renderTypeChips(); reloadList();
 }
@@ -1004,6 +1015,7 @@ function leadParams(page, limit) {
   const q = document.getElementById('srch').value.trim();
   if (q) p.set('search', q);
   if (_ui.contact) p.set('has_contact', '1');
+  if (_ui.heat !== 'all') p.set('heat', _ui.heat);
   return p;
 }
 
@@ -1043,6 +1055,7 @@ async function loadPage(replace) {
   _total = j.total || 0;
   if (j.by_status || j.stats) _byStatus = Object.assign({}, j.by_status || j.stats);
   if (j.by_category) _byCat = Object.assign({}, j.by_category);
+  if (j.by_heat) _byHeat = Object.assign({}, j.by_heat);
   if (replace) {
     list.innerHTML = leads.map(cardHtml).join('') || emptyHtml();
     renderScanLine(j);
@@ -1075,10 +1088,17 @@ function renderTypeChips() {
     const c = typeCount(t);
     return `<button class="chip${_ui.type === t.key ? ' active' : ''}" data-type="${t.key}">${t.label}${c === null ? '' : `<span class="c">${c}</span>`}</button>`;
   }).join('');
+  document.getElementById('heat-chips').innerHTML = HEATS.map(([k, label]) =>
+    `<button class="chip${_ui.heat === k ? ' active' : ''}" data-heat="${k}" aria-pressed="${_ui.heat === k}">${label}${k === 'all' || !_byHeat ? '' : `<span class="c">${_byHeat[k] || 0}</span>`}</button>`).join('');
+}
+// The label names of one lead: { heat, frequency, ticketing, next }, empty when unknown
+function leadNames(l) {
+  const g = l.labels || {}, name = (list, id) => id && id !== 'unknown' ? TAX.nameOf(TAX[list], id) || '' : '';
+  return { heat: name('LEAD_HEAT', g.heat), frequency: name('LEAD_FREQUENCY', g.frequency), ticketing: name('LEAD_TICKETING', g.ticketing), next: name('LEAD_NEXT', g.next) };
 }
 
 function emptyHtml() {
-  const filtered = _ui.type !== 'all' || _ui.source !== 'all' || _ui.contact || _ui.sort === 'upcoming' || document.getElementById('srch').value.trim();
+  const filtered = _ui.type !== 'all' || _ui.heat !== 'all' || _ui.source !== 'all' || _ui.contact || _ui.sort === 'upcoming' || document.getElementById('srch').value.trim();
   if (filtered) {
     const why = _ui.sort === 'upcoming' ? '“Upcoming events” only shows leads with an event date from today on.' : 'Try another type or source.';
     return `<div class="list-msg"><b>No leads match these filters</b>${why}<br><button class="btn-sm" data-act="clear-filters">Clear filters</button></div>`;
@@ -1152,7 +1172,7 @@ function cardHtml(l) {
     meta.push(`<span${past ? ' class="past" title="This event date has passed"' : ''}>📅 ${ev}</span>`);
   }
   if (l.city || l.province) meta.push(`<span>📍 ${escH(l.city || l.province)}</span>`);
-  const snip = postText(l.description);
+  const snip = postText(l.description), lb = leadNames(l);
   const acts = [];
   if (post) acts.push(`<a class="la" href="${escH(post)}" target="_blank" rel="noopener">↗ Open post</a>`);
   if (prof) acts.push(`<a class="la" href="${escH(prof)}" target="_blank" rel="noopener" title="Open their profile to send a DM">👤 Profile</a>`);
@@ -1171,9 +1191,10 @@ function cardHtml(l) {
           <div class="lc-name" title="${escH(l.name)}">${escH(l.name || 'Unnamed')}</div>
           ${score === null ? '' : `<span class="lc-score${score >= 70 ? ' hi' : score >= 40 ? ' mid' : ''}" title="Match score out of 100">${score}<small>/100</small></span>`}
         </div>
-        <div class="lc-tags">${l.category ? `<span class="tag">${escH(CAT_LABEL[l.category] || l.category)}</span>` : ''}<span class="kb-src ${srcClass(l.source)}">${srcLabel(l.source)}</span></div>
+        <div class="lc-tags">${lb.heat ? `<span class="tag ${escH(l.labels.heat)}" title="${escH(l.labels.why)}">${escH(lb.heat)}</span>` : ''}${l.category ? `<span class="tag">${escH(CAT_LABEL[l.category] || l.category)}</span>` : ''}<span class="kb-src ${srcClass(l.source)}">${srcLabel(l.source)}</span>${[lb.frequency, lb.ticketing].filter(Boolean).map(t => `<span class="tag">${escH(t)}</span>`).join('')}</div>
         ${meta.length ? `<div class="lc-meta">${meta.join('')}</div>` : ''}
         ${snip ? `<p class="lc-snip">${escH(snip)}</p>` : ''}
+        ${lb.next ? `<div class="lc-next">Next: <b>${escH(lb.next)}</b></div>` : ''}
       </div>
     </div>
     ${acts.length ? `<div class="lc-acts">${acts.join('')}</div>` : ''}
@@ -1205,6 +1226,7 @@ document.getElementById('lead-list').addEventListener('change', e => {
 });
 document.getElementById('st-tabs').addEventListener('click', e => { const b = e.target.closest('.st-tab'); if (b) setStatusTab(b.dataset.st); });
 document.getElementById('type-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) setType(b.dataset.type); });
+document.getElementById('heat-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) setHeat(b.dataset.heat); });
 
 // ── Status changes ───────────────────────────────────────────────────────────
 async function setLeadStatus(id, to, btn, opts = {}) {
@@ -1220,7 +1242,7 @@ async function setLeadStatus(id, to, btn, opts = {}) {
     toast('Could not update: ' + (j.error || 'network error'), false);
     return false;
   }
-  l.status = to;
+  l.status = to; l.labels = null;   // worked out again on the next load
   if (_activeLead && _activeLead.id === id) _activeLead.status = to;
   applyMove(l, from, to);
   if (!opts.silent) toast(`${l.name ? l.name.slice(0, 28) + ' → ' : 'Moved to '}${ST_LABEL[to]}`, true,
@@ -1298,12 +1320,17 @@ function showTab(name) {
 
 function renderDetails() {
   const l = _activeLead; if (!l) return;
+  const lb = leadNames(l);
   document.getElementById('tab-details').innerHTML = `
     <div class="dl"><div class="dl-label">Status</div><div class="dl-val">
       <select class="status-sel" onchange="changeStatusFromModal(this.value)">
         ${ST_KEYS.map(s=>`<option value="${s}"${l.status===s?' selected':''}>${ST_LABEL[s]}</option>`).join('')}
       </select>
     </div></div>
+    ${lb.next ? `<div class="dl"><div class="dl-label">Next step</div><div class="dl-val">${escH(lb.next)}</div></div>` : ''}
+    ${lb.heat ? `<div class="dl"><div class="dl-label">Lead</div><div class="dl-val"><b>${escH(lb.heat)}</b><br>${escH(l.labels.why)}</div></div>` : ''}
+    ${lb.frequency ? `<div class="dl"><div class="dl-label">Runs events</div><div class="dl-val">${escH(lb.frequency)}</div></div>` : ''}
+    ${lb.ticketing ? `<div class="dl"><div class="dl-label">Tickets</div><div class="dl-val">${escH(lb.ticketing)}</div></div>` : ''}
     <div class="dl"><div class="dl-label">Category</div><div class="dl-val">${escH(CAT_LABEL[l.category]||l.category||'—')}</div></div>
     <div class="dl"><div class="dl-label">Location</div><div class="dl-val">${escH([l.city,l.province].filter(Boolean).join(', ')||'—')}</div></div>
     <div class="dl"><div class="dl-label">Source</div><div class="dl-val"><span class="kb-src ${srcClass(l.source)}">${srcLabel(l.source)}</span></div></div>
@@ -1444,7 +1471,7 @@ async function sendEmail() {
     const pr = await fetch(`${API}/leads/${ids[0]}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ email: to }) });
     const pj = await safeJson(pr);
     if (!pr.ok) { toast(pj.error || "Couldn't save that address", false); return; }
-    if (_cache[ids[0]]) _cache[ids[0]].email = (pj.lead && pj.lead.email) || to.toLowerCase();
+    if (_cache[ids[0]]) _cache[ids[0]].email = (pj.lead && pj.lead.email) || to.toLowerCase(), _cache[ids[0]].labels = null;
   }
   const r = await fetch(`${API}/leads/bulk-email`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ lead_ids:ids, subject, body }) });
   const j = await safeJson(r);
@@ -1456,7 +1483,7 @@ async function sendEmail() {
     const sentIds = new Set((j.sent_ids || []).map(String));
     await Promise.all(ids.filter(id => sentIds.has(String(id)) && _cache[id]?.status === 'new').map(id =>
       fetch(`${API}/leads/${id}`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify({ status:'contacted' }) })
-        .then(() => { if (_cache[id]) _cache[id].status = 'contacted'; })
+        .then(() => { if (_cache[id]) { _cache[id].status = 'contacted'; _cache[id].labels = null; } })
         .catch(() => {})
     ));
     closeModal('email-modal'); clearSelection(); reloadList();
