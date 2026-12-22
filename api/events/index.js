@@ -3,7 +3,7 @@ const { groqVision, groqJson } = require('../../lib/groq');
 const { WX_DAYS, metSeries, pickForecast } = require('../../lib/weather');
 const { understand, fold, CITIES } = require('../../lib/query');
 const T = require('../../apps/shared/taxonomy');
-const { classifyEvent, cleanLabels, toColumns } = require('../../lib/classify');
+const { classifyEvent, cleanLabels, toColumns, classifyBusiness } = require('../../lib/classify');
 
 /* ─── Post with Lumi: draft cleaning (also used by POST /events) ─── */
 const SAFE_URL = /^https?:\/\/[^"'<>\s]+$/;
@@ -801,7 +801,7 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
 
-      const { data: existing } = await sb().from('businesses').select('owner_id,gallery_urls').eq('id', bizId).single();
+      const { data: existing } = await sb().from('businesses').select('owner_id,gallery_urls,name,tagline,description').eq('id', bizId).single();
       if (!existing) return res.status(404).json({ error: 'Business not found' });
       if (existing.owner_id !== auth.user.id) return res.status(403).json({ error: 'Not your business' });
 
@@ -850,6 +850,15 @@ module.exports = async (req, res) => {
         if (v && !['R', 'RR', 'RRR', 'RRRR'].includes(v)) return bad('price_range must be R, RR, RRR or RRRR');
         update.price_range = v || null;
       }
+      if (has('category')) {
+        const v = T.toId(T.BUSINESS_TYPES, body.category);
+        if (!v) return bad('Pick a type from the list');
+        update.category = v;
+      }
+      if (has('tags')) {
+        if (!Array.isArray(body.tags)) return bad('tags must be an array');
+        update.tags = T.businessTags(body.tags.slice(0, 20));
+      }
       if (has('cover_image_url')) {
         const v = body.cover_image_url || null;
         if (v !== null && !isImg(v)) return bad('cover_image_url must be an uploaded Pulsify image');
@@ -866,6 +875,19 @@ module.exports = async (req, res) => {
 
       const { data: updated, error } = await sb().from('businesses').update(update).eq('id', bizId).select().single();
       if (error) return res.status(400).json({ error: error.message });
+      // The owner chose their own labels: an older suggestion must not overwrite them later
+      if ('category' in update || 'tags' in update) {
+        const { error: oErr } = await sb().from('business_label_checks').update({ status: 'done' }).eq('business_id', bizId);
+        if (oErr) console.error('[labels] business:', oErr.message);
+      }
+      // New words about the place → Lumi looks again; what it finds waits in Admin → Labels (lib/classify.js)
+      if (['name', 'tagline', 'description'].some(k => k in update && (update[k] || '') !== (existing[k] || ''))) {
+        const c = await classifyBusiness(updated);
+        if (c) {
+          const { error: cErr } = await sb().from('business_label_checks').upsert({ business_id: bizId, labels: c.labels, confidence: c.confidence, why: c.why, status: c.status });
+          if (cErr) console.error('[labels] business:', cErr.message);
+        }
+      }
       return res.status(200).json({ success: true, business: updated });
     }
 

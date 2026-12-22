@@ -7,8 +7,9 @@ History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 Build order from the PDF "Pulsefy Classification, Map Changes & Animated Visuals" (7 prompts):
 1. Taxonomy, 2. poster → labels, 3. admin Labels queue, 5a. filters use labels: **DONE 22 Dec (PR #360, `db/event_labels.sql` applied live)**.
    To do: owner opens Admin → Labels → "Check unlabelled events" and posts one real poster (real Lumi answers weren't testable from the sandbox).
-4. NEXT: label businesses (type, date night, groups, loud/quiet, pickup) and leads (hot/warm/cold, frequency, ticketing, next step; never shown
-   to businesses). Lists are already in the taxonomy. 30 of 36 listings are unclaimed: public facts only.
+4a. Business labels: **BUILT 22 Dec** (`db/business_labels.sql`; needs applying to the live database BEFORE the merge). After it: owner opens
+   Admin → Labels → Places → "Check places" (5 per tap, ~34 listings) and says yes/no. No pickup label: it depends on orders, which are off.
+4b. NEXT: lead labels (hot/warm/cold, how often they run events, ticketing used, next step). Admin only, never shown to businesses. Lists are in the taxonomy.
 5b. Ranking: starting soon, busy tonight, matches the fan's vibe/genre history, complete profile (rank_score in `events_ranked`).
 6. Living map: quiet → warming up → peak → late → winding down, heat glow, food/music/stays/pickup pins, selected pin + route. Screenshots of each state first.
    Read the map marker rules in CLAUDE.md. Real counts only: there is no live crowd data.

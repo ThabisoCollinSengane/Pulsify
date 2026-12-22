@@ -722,7 +722,7 @@ ${text.slice(0, 4000)}`;
         let bizContext = '';
         if (isFoodQuery || !(typed.length || events.length)) {
           let bq = sb().from('businesses')
-            .select('name,category,suburb,city,tagline,price_range,rating')
+            .select('name,category,tags,suburb,city,tagline,price_range,rating')
             .eq('is_active', true)
             .order('is_frontline', { ascending: false })
             .order('rating', { ascending: false, nullsFirst: false })
@@ -732,7 +732,7 @@ ${text.slice(0, 4000)}`;
           if (bErr) console.error('[lumi] spots query:', bErr.message);
           if (spots?.length) {
             bizContext = '\n\nSPOTS ON PULSIFY (places, not events — they have no dates or showtimes):\n' + spots.map(b =>
-              `- ${b.name} (${b.category || 'spot'}, ${[b.suburb, b.city].filter(Boolean).join(', ') || 'SA'})${b.price_range ? ' ' + b.price_range : ''}${b.rating ? ' ★' + b.rating : ''}${b.tagline ? ' — ' + clip(b.tagline, 80) : ''}`
+              `- ${b.name} (${[TAX.nameOf(TAX.BUSINESS_TYPES, b.category) || 'spot', ...(b.tags || []).map(t => TAX.nameOf(TAX.BUSINESS_TAGS, t))].filter(Boolean).join(', ')}; ${[b.suburb, b.city].filter(Boolean).join(', ') || 'SA'})${b.price_range ? ' ' + b.price_range : ''}${b.rating ? ' ★' + b.rating : ''}${b.tagline ? ' — ' + clip(b.tagline, 80) : ''}`
             ).join('\n') + '\nMore spots: https://pulsefy.co.za ("Spots near you" on the home feed)';
           }
         }

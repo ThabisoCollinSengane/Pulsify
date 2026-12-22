@@ -446,16 +446,7 @@ body.as-open .as-sheet{display:flex}
       </div>
       <div>
         <label class="field-lbl">Category *</label>
-        <select class="inp" id="ab-category" style="width:100%;-webkit-appearance:none">
-          <option value="shisanyama">🔥 Shisanyama</option>
-          <option value="restaurant">🍴 Restaurant</option>
-          <option value="bar">🍹 Bar / Lounge</option>
-          <option value="club">🌙 Club</option>
-          <option value="hotel">🏨 Hotel</option>
-          <option value="bnb">🛏 B&amp;B</option>
-          <option value="venue">🎪 Venue</option>
-          <option value="other">✦ Other</option>
-        </select>
+        <select class="inp" id="ab-category" style="width:100%;-webkit-appearance:none"><option value="other">Other</option></select>
       </div>
       <div>
         <label class="field-lbl">City *</label>
@@ -622,6 +613,10 @@ body.as-open .as-sheet{display:flex}
     </div>
     <div id="msg-labels" class="msg"></div>
     <div id="labels-list"></div>
+    <div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;letter-spacing:.03em;margin:28px 0 4px">Places</div>
+    <div style="font-size:.82rem;color:var(--mu2);line-height:1.5;margin-bottom:14px">What Lumi thinks a place is like. Nothing shows on the listing until you say yes.</div>
+    <div class="search-row"><button class="btn btn-or" onclick="runPlaceLabels(this)">Check places</button></div>
+    <div id="place-labels-list"></div>
   </div>
 
   <div id="tab-leads" class="tab-content">
@@ -1562,7 +1557,7 @@ function renderTable() {
     return `<tr>
       <td class="name-cell" title="${esc(b.name)}">${esc(b.name)}<div class="show-mobile" style="font-family:'DM Sans',sans-serif;font-weight:400;font-size:.68rem;color:var(--mu)">${esc(b.city || b.suburb || '')}</div></td>
       <td class="hide-mobile">${esc(b.city || b.suburb || '—')}</td>
-      <td class="hide-mobile">${esc(b.category || '—')}</td>
+      <td class="hide-mobile">${esc(TAX.nameOf(TAX.BUSINESS_TYPES, b.category) || b.category || '—')}${(b.tags || []).length ? `<div class="lb-sub">${esc(b.tags.map(t => TAX.nameOf(TAX.BUSINESS_TAGS, t) || t).join(', '))}</div>` : ''}</td>
       <td class="coord-cell ${coordClass} hide-mobile">${isNaN(lat) ? '—' : lat.toFixed(4)}</td>
       <td class="coord-cell ${coordClass} hide-mobile">${isNaN(lon) ? '—' : lon.toFixed(4)}</td>
       <td>${badge}</td>
@@ -2112,8 +2107,10 @@ async function reviewEvent(eventId, approve, btn) {
 
 /* ── Labels tab (GET/PATCH /admin/labels, lib/classify.js). Label names come from apps/shared/taxonomy.js ── */
 // Stand-in if taxonomy.js didn't load, so the dashboard still opens
-const TAX = window.PulsefyTaxonomy || new Proxy({ genres: v => String(v || '').split(',').filter(Boolean), toIds: (l, v) => [].concat(v || []), toId: () => null, nameOf: (l, id) => id || '', genreNames: v => v || '', priceLevel: () => null }, { get: (o, k) => o[k] || [] });
+const TAX = window.PulsefyTaxonomy || new Proxy({ genres: v => String(v || '').split(',').filter(Boolean), toIds: (l, v) => [].concat(v || []), toId: () => null, nameOf: (l, id) => id || '', genreNames: v => v || '', businessTags: v => v || [], priceLevel: () => null }, { get: (o, k) => o[k] || [] });
 document.getElementById('ae-genre').innerHTML = '<option value="">Pick a genre</option>' + TAX.GENRES.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+if (TAX.BUSINESS_TYPES.length) document.getElementById('ab-category').innerHTML = TAX.BUSINESS_TYPES.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+let PLACE_ITEMS = [];   // listings with a label suggestion
 let LABEL_ITEMS = [], _lbEdit = null;   // _lbEdit = { id, genres:Set, vibes:Set }
 async function labelsApi(path, method, body) {
   const r = await fetch('/api/admin/labels' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken }, body: body && JSON.stringify(body) });
@@ -2126,10 +2123,12 @@ async function loadLabels(quiet) {
   const list = document.getElementById('labels-list');
   if (!quiet) list.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
   try {
-    LABEL_ITEMS = (await labelsApi('', 'GET')).items;
+    const r = await labelsApi('', 'GET');
+    LABEL_ITEMS = r.items; PLACE_ITEMS = r.places || [];
     const b = document.getElementById('labels-badge');
-    b.textContent = LABEL_ITEMS.length; b.style.display = LABEL_ITEMS.length ? 'inline' : 'none';
-    renderLabels();
+    const n = LABEL_ITEMS.length + PLACE_ITEMS.length;
+    b.textContent = n; b.style.display = n ? 'inline' : 'none';
+    renderLabels(); renderPlaceLabels();
   } catch (e) { if (!quiet) { list.innerHTML = ''; showLabelsMsg(e.message, 'err'); } }
 }
 function renderLabels() {
@@ -2163,6 +2162,57 @@ function renderLabels() {
     </div>`;
   }).join('');
 }
+// Places: Lumi's ideas for a listing. Nothing changes on the listing until you approve or edit.
+function renderPlaceLabels() {
+  const chips = (type, tags) => [TAX.nameOf(TAX.BUSINESS_TYPES, type), ...tags.map(t => TAX.nameOf(TAX.BUSINESS_TAGS, t))].map(t => `<span class="lb-tag">${esc(t)}</span>`).join('');
+  document.getElementById('place-labels-list').innerHTML = PLACE_ITEMS.map((it, i) => {
+    const b = it.businesses, ed = _lbEdit && _lbEdit.place === b.id ? _lbEdit : null;
+    return `<div class="lb-card">
+      <div style="display:flex;gap:12px">
+        ${/^https:\/\//.test(b.cover_image_url || '') ? `<img src="${esc(b.cover_image_url)}" alt="" loading="lazy" class="lb-img"/>` : ''}
+        <div style="flex:1;min-width:0">
+          <div style="font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800">${esc(b.name)}</div>
+          <div class="lb-sub">${esc([b.suburb, b.city].filter(Boolean).join(' · '))}</div>
+          <div class="lb-sub">${b.claimed ? 'Run by its owner' : 'Not claimed'}</div>
+        </div>
+        <span class="status-badge s-warn" style="align-self:flex-start;white-space:nowrap">${Math.round(it.confidence * 100)}% sure</span>
+      </div>
+      <div class="lb-why">${esc(it.why || '')}</div>
+      ${ed ? `<div class="lb-sel"><select class="inp" onchange="_lbEdit.type=this.value" aria-label="Type of place">${TAX.BUSINESS_TYPES.map(t => `<option value="${t.id}"${ed.type === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
+        <div class="lb-h">What it's like (up to 5)</div><div class="lb-tags">${TAX.BUSINESS_TAGS.map(t => `<button type="button" class="lb-tag lb-pick${ed.tags.has(t.id) ? ' on' : ''}" aria-pressed="${ed.tags.has(t.id)}" title="${esc(t.desc)}" onclick="toggleLb('tags','${t.id}',this)">${esc(t.name)}</button>`).join('')}</div>`
+      : `<div class="lb-h">On the listing</div><div class="lb-tags">${chips(b.category, TAX.businessTags(b.tags))}</div>
+        <div class="lb-h">Suggested</div><div class="lb-tags">${chips(it.labels.type, it.labels.tags || [])}</div>`}
+      <div style="display:flex;gap:8px;margin-top:12px">
+        ${ed ? `<button class="btn btn-li lb-btn" onclick="decidePlace(${i},'edit',this)">Save labels</button><button class="btn btn-surf lb-btn" onclick="_lbEdit=null;renderPlaceLabels()">Cancel</button>`
+          : `<button class="btn btn-li lb-btn" onclick="decidePlace(${i},'approve',this)">Use these</button><button class="btn btn-surf lb-btn" onclick="editPlace(${i})">Edit</button><button class="btn btn-surf lb-btn" onclick="decidePlace(${i},'reject',this)">Keep as is</button>`}
+      </div>
+    </div>`;
+  }).join('') || '<div style="padding:24px;text-align:center;color:var(--mu2)">No suggestions waiting.</div>';
+}
+function editPlace(i) {
+  const it = PLACE_ITEMS[i];
+  _lbEdit = { place: it.businesses.id, type: it.labels.type, tags: new Set(it.labels.tags || []) };
+  renderLabels(); renderPlaceLabels();
+}
+async function decidePlace(i, action, btn) {
+  const it = PLACE_ITEMS[i]; if (!it) return;
+  btn.disabled = true;
+  try {
+    await labelsApi('/place/' + encodeURIComponent(it.business_id), 'PATCH', { action, labels: action === 'edit' ? { type: _lbEdit.type, tags: [..._lbEdit.tags] } : undefined });
+    _lbEdit = null;
+    showLabelsMsg(action === 'reject' ? 'Kept as it is.' : 'Saved. The listing is updated.', 'ok');
+    loadLabels(true);
+  } catch (e) { btn.disabled = false; showLabelsMsg(e.message, 'err'); }
+}
+async function runPlaceLabels(btn) {
+  btn.disabled = true; btn.textContent = 'Checking…';
+  try {
+    const r = await labelsApi('/run-places', 'POST');
+    showLabelsMsg(!r.checked && !r.failed ? 'Every place is already checked.' : `Checked ${r.checked}.${r.failed ? ` ${r.failed} failed, try again.` : ''}${r.more ? ' There are more: tap again.' : ''}`, r.failed ? 'err' : 'ok');
+    loadLabels(true);
+  } catch (e) { showLabelsMsg(e.message, 'err'); }
+  btn.disabled = false; btn.textContent = 'Check places';
+}
 function labelEditor(ev) {
   const row = (key, L) => `<div class="lb-tags">${TAX[L].map(l => `<button type="button" class="lb-tag lb-pick${_lbEdit[key].has(l.id) ? ' on' : ''}" aria-pressed="${_lbEdit[key].has(l.id)}" title="${esc(l.desc)}" onclick="toggleLb('${key}','${l.id}',this)">${esc(l.name)}</button>`).join('')}</div>`;
   const sel = (key, L, none) => `<select class="inp" onchange="_lbEdit.${key}=this.value" aria-label="${none}"><option value="">${none}: none</option>${TAX[L].map(l => `<option value="${l.id}"${_lbEdit[key] === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
@@ -2176,7 +2226,9 @@ function editLabels(i) {
   renderLabels();
 }
 function toggleLb(key, id, btn) {
-  const s = _lbEdit[key], max = key === 'genres' ? 5 : 3;
+  const s = _lbEdit[key], max = key === 'vibes' ? 3 : 5;
+  const other = key === 'tags' && { loud: 'quiet', quiet: 'loud' }[id];
+  if (other && s.has(other)) return showLabelsMsg('A place is either loud or quiet. Take the other one off first.', 'err');
   if (s.has(id)) s.delete(id); else if (s.size < max) s.add(id); else return showLabelsMsg('Up to ' + max + ' here. Take one off first.', 'err');
   btn.classList.toggle('on', s.has(id)); btn.setAttribute('aria-pressed', s.has(id));
 }

@@ -137,14 +137,31 @@
     ['venue', 'Venue', 'Hosts events, stadiums, malls', 'Moses Mabhida', 'Restaurants', 'events venue|dance_venue|stadium|mall'],
     ['other', 'Other', 'Nothing above fits', '', '', ''],
   ]);
-  const BUSINESS_TRAITS = L([
-    ['date_night', 'Date night', 'Good for two', '', 'Loud clubs', ''],
-    ['group_friendly', 'Good for groups', 'Tables for 8 or more', '', 'Small cafés', ''],
-    ['loud', 'Loud', 'Hard to talk over the music', '', 'With quiet', ''],
-    ['quiet', 'Quiet', 'Easy to talk', '', 'With loud', ''],
-    ['pickup', 'Pickup', 'Takes pickup orders in Pulsefy', '', 'Phone orders only', ''],
+  const BUSINESS_TAGS = L([ // businesses.tags: picked by the owner, or approved by an admin. Never put on by Lumi alone.
+    ['date_night', 'Date night', 'Good for two', 'Quiet table, sea view', 'Loud clubs', 'romantic|date'],
+    ['group_friendly', 'Good for groups', 'Tables for 8 or more', 'Birthday tables', 'Small cafés', 'groups|group friendly'],
+    ['family', 'Family friendly', 'Children welcome and catered for', 'Kids menu, play area', 'Clubs', 'kids|family'],
+    ['live_music', 'Live music', 'DJs or bands most weeks', 'Sunday DJ', 'Background music', 'dj|live dj|live band'],
+    ['party', 'Party', 'Dancing, late night', 'Weekend DJ till late', 'Restaurants that close early', 'nightlife'],
+    ['chill', 'Chill', 'Relaxed, easy pace', 'Sunday lounging', 'Dance clubs', 'relaxed|laid back'],
+    ['luxury', 'Upmarket', 'Smart and special', 'Fine dining', 'High prices alone', 'upmarket|upscale|fine dining'],
+    ['loud', 'Loud', 'Hard to talk over the music', '', 'Together with Quiet', ''],
+    ['quiet', 'Quiet', 'Easy to talk', '', 'Together with Loud', ''],
   ]);
-
+  // Pickup isn't a label: it depends on whether orders are switched on and the place has a menu.
+  // Place chips that cover more than one type.
+  const PLACE_CHIPS = { restaurant: ['restaurant', 'cafe'], bar: ['bar', 'lounge'], food: ['restaurant', 'shisanyama', 'cafe'],
+    drinks: ['bar', 'lounge', 'club'], nightlife: ['club', 'bar', 'lounge'], outdoor: ['venue', 'bar', 'shisanyama', 'activity'] };
+  // Any spelling → known tags, at most 5; loud and quiet together cancel out.
+  function businessTags(v) {
+    const ids = toIds(BUSINESS_TAGS, v || [], 9);
+    return (ids.includes('loud') && ids.includes('quiet') ? ids.filter(t => t !== 'loud' && t !== 'quiet') : ids).slice(0, 5);
+  }
+  // Words in a place's NAME that say what it is
+  const TYPE_WORDS = [['shisanyama', /\b(shisa|chisa)[\s-]?nyama\b|\bbraai\b/i], ['cafe', /\bcoffee\b/i], ['bnb', /\b(guest\s?house|b&b|bnb|lodge)\b/i],
+    ['hotel', /\bhotel\b/i], ['club', /\bnight\s?club\b/i], ['activity', /\b(casino|marine world|aquarium|theme park|go[\s-]?karts?)\b/i],
+    ['venue', /\b(stadium|arena|mall|shopping cent(re|er))\b/i], ['restaurant', /\b(restaurant|osteria|pizzeria)\b/i], ['lounge', /\blounge\b/i], ['cafe', /\bcaf[eé](?!\w)/i]];
+  const detectType = name => (TYPE_WORDS.find(([, re]) => re.test(String(name || ''))) || [null])[0];
   /* ── Creators (Drops) ── */
   const CREATOR_NICHES = L([
     ['nightlife', 'Nightlife', 'Clubs and events', '', '', ''], ['food', 'Food', 'Food reviews', '', '', ''],
@@ -270,7 +287,7 @@
     return !Number.isFinite(p) ? null : p <= 0 ? 'free' : p < 100 ? 'budget' : p < 300 ? 'standard' : 'premium';
   }
 
-  return { GENRES, VIBES, VIBE_GENRES, CHIP_GENRES, SETTINGS, DRESS_CODES, AGE_LIMITS, PRICE_LEVELS, BUSINESS_TYPES, BUSINESS_TRAITS,
+  return { GENRES, VIBES, VIBE_GENRES, CHIP_GENRES, SETTINGS, DRESS_CODES, AGE_LIMITS, PRICE_LEVELS, BUSINESS_TYPES, BUSINESS_TAGS, PLACE_CHIPS, businessTags, detectType,
     CREATOR_NICHES, CREATOR_STYLES, CREATOR_RELIABILITY, LEAD_HEAT, LEAD_FREQUENCY, LEAD_TICKETING, CONTENT_CHECKS, ORDER_PREP, ORDER_RISK,
     DURBAN_AREAS, LANES, lane, SPORT_NAME, detectGenres, detectAge, detectDress, key, toId, toIds, genres, genreNames, nameOf, priceLevel };
 });

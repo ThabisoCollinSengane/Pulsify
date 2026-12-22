@@ -6,7 +6,7 @@ Each label has an id, a name, what it means, examples, when not to use it, and o
 | For | Labels | Used today |
 | --- | --- | --- |
 | Events | 41 genres, 10 vibes, setting, dress code, age limit, price level | Yes |
-| Businesses | 11 types, 5 traits | List only |
+| Businesses | 11 types, 9 tags (`businesses.category`, `businesses.tags`) | Owner picks in Profile; Lumi only suggests (Admin → Labels → Places) |
 | Creators | niche, style, reliability | List only |
 | Leads (admin only) | hot/warm/cold, how often, ticketing | List only |
 | Posts and events | genuine, spam, unsafe, duplicate, wrong location, finished | Spam and unsafe |
