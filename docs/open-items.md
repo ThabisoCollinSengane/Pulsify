@@ -5,8 +5,8 @@ History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 
 ## Classification + map + visuals plan (owner's PDF, 22 Dec 2026)
 Build order from the PDF "Pulsefy Classification, Map Changes & Animated Visuals" (7 prompts):
-1. Taxonomy, 2. poster → labels, 3. admin Labels queue, 5a. filters use labels: **built on `claude/relaxed-keller-ntzhpr`, waiting for the owner's OK**
-   (prompt 2 says show the flow first). **Order: apply `db/event_labels.sql` BEFORE merging** (the new code needs its columns), then Admin → Labels → "Check unlabelled events".
+1. Taxonomy, 2. poster → labels, 3. admin Labels queue, 5a. filters use labels: **DONE 22 Dec (PR #360, `db/event_labels.sql` applied live)**.
+   To do: owner opens Admin → Labels → "Check unlabelled events" and posts one real poster (real Lumi answers weren't testable from the sandbox).
 4. NEXT: label businesses (type, date night, groups, loud/quiet, pickup) and leads (hot/warm/cold, frequency, ticketing, next step; never shown
    to businesses). Lists are already in the taxonomy. 30 of 36 listings are unclaimed: public facts only.
 5b. Ranking: starting soon, busy tonight, matches the fan's vibe/genre history, complete profile (rank_score in `events_ranked`).
