@@ -1992,7 +1992,7 @@ let _exitConfirmed = false;
 let feedPage = 1;
 let feedTotalPages = 1;
 // The stand-in keeps the app working if taxonomy.js didn't load (bad connection): chips then match by their own name.
-const TAX = window.PulsefyTaxonomy || { CHIP_GENRES: {}, VIBE_GENRES: {}, SPORT_NAME: /\bsport/i, genres: v => String(v || '').split(','), genreNames: v => v || '' };
+const TAX = window.PulsefyTaxonomy || { CHIP_GENRES: {}, VIBE_GENRES: {}, SPORT_NAME: /\bsport/i, genres: v => String(v || '').split(','), genreNames: v => v || '', nameOf: (l, id) => id || '', PLACE_CHIPS: {}, businessTags: v => v || [] };
 let feedGenre      = 'all';
 let feedVibe       = '';   // vibe chip that set feedGenre
 function _vibeParam() { return feedVibe && feedGenre === (TAX.VIBE_GENRES[feedVibe] || []).join(',') ? feedVibe : ''; }
@@ -2300,7 +2300,7 @@ function ge(g) {
   if (s.includes('house'))   return '🏠';
   return '🎶';
 }
-function ce(c) { return { restaurant:'🍽️', bar:'🍸', club:'💃', shisanyama:'🥩', hotel:'🏨', bnb:'🏡', venue:'🎪' }[c] ?? '📍'; }
+function ce(c) { return { restaurant:'🍽️', bar:'🍸', lounge:'🛋️', cafe:'☕', activity:'🎡', club:'💃', shisanyama:'🥩', hotel:'🏨', bnb:'🏡', venue:'🎪' }[c] ?? '📍'; }
 function cg(c) { return { shisanyama:'linear-gradient(135deg,#1a0800,#4d1a00)', bar:'linear-gradient(135deg,#0d001a,#2a0050)', club:'linear-gradient(135deg,#1a000d,#4a0025)', restaurant:'linear-gradient(135deg,#1a0800,#4d1a00)', hotel:'linear-gradient(135deg,#1a0a2a,#380060)', bnb:'linear-gradient(135deg,#0a1a2a,#00284d)' }[c] ?? 'linear-gradient(135deg,#0D1424,#121B30)'; }
 function showToast(msg, type = '') { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast ' + type + ' show'; setTimeout(() => t.classList.remove('show'), 3000); }
 async function safeJson(res) { try { const t = await res.text(); return t ? JSON.parse(t) : {}; } catch(e) { return {}; } }
@@ -3518,7 +3518,7 @@ function _searchDrop(inp, q, evs, places, done, allId) {
     `<span class="sd-t"><b>${x(title)}</b><small>${x(sub)}</small></span></button>`;
   const evDate = ev => { const d = (ev.date_local || '').slice(0, 10); try { return d ? new Date(d + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }) : ''; } catch (_) { return d; } };
   let html = box._hits.evs.map((ev, i) => row('ev', i, ev.image_url, '🎟', ev.name, [evDate(ev), ev.venue_name, ev.venue_city].filter(Boolean).join(' · '))).join('');
-  html += box._hits.places.map((b, i) => row('pl', i, b.cover_image_url, '📍', b.name, [b.category, b.suburb || b.city].filter(Boolean).join(' · '))).join('');
+  html += box._hits.places.map((b, i) => row('pl', i, b.cover_image_url, '📍', b.name, [_bizCat(b), b.suburb || b.city].filter(Boolean).join(' · '))).join('');
   const n = evs.length + places.length;
   if (!n) html += `<div class="sd-m">${done ? 'No results for "' + x(q) + '"' : 'Searching…'}</div>`;
   else html += `<button type="button" class="sd-all" onclick="_sdAll(this)">See all ${n} result${n === 1 ? '' : 's'} ↓</button>`;
@@ -4534,7 +4534,7 @@ async function openBiz(bizId) {
 
     const emo   = ce(b.category);
     const hours = _bizArr(b.hours).filter(h => h && typeof h === 'object');
-    const chips = [...new Set([..._bizArr(b.tags), ..._bizArr(b.amenities)].filter(t => typeof t === 'string' && t.trim()))];
+    const chips = [...new Set([..._bizArr(b.tags).map(t => TAX.nameOf(TAX.BUSINESS_TAGS, t) || t), ..._bizArr(b.amenities)].filter(t => typeof t === 'string' && t.trim()))];
     // Photos: cover, then gallery, then menu dishes (captioned). http(s) only, no duplicates.
     const photos = [], seen = new Set();
     const addPhoto = (u, cap) => { u = _httpUrl(u); if (u && !seen.has(u)) { seen.add(u); photos.push({ u, cap: cap || '' }); } };
@@ -5007,7 +5007,7 @@ function _rankBusinesses(bizs) {
 // and the business has valid coordinates.
 // Hide placeholder values: a lone "R" price and the catch-all "other" category
 function _bizPrice(b) { const p = String(b.price_range || '').trim(); return /^r?$/i.test(p) ? '' : p; }
-function _bizCat(b) { const c = String(b.category || '').trim(); return /^other$/i.test(c) ? '' : c; }
+function _bizCat(b) { const c = String(b.category || '').trim(); return /^other$/i.test(c) ? '' : (TAX.nameOf(TAX.BUSINESS_TYPES, c) || c); }
 
 function _bizDist(b) {
   if (userLat == null || userLon == null) return '';
@@ -5122,7 +5122,7 @@ async function loadDiscover(cat, append) {
       if (gen !== _discGen) return;
       if (r) {
         const near = (lat, lon) => !nearMeActive || !(userLat && userLon) || (lat && lon && _haversineKm(userLat, userLon, lat, lon) <= nearMeRadius);
-        const bizList = (r.places || []).filter(b => (!cat || cat === 'all' || b.category === cat) && near(b.lat, b.lon));
+        const bizList = (r.places || []).filter(b => (!cat || cat === 'all' || (TAX.PLACE_CHIPS[cat] || [cat]).includes(b.category)) && near(b.lat, b.lon));
         const evList = (r.results || []).filter(ev => near(ev.venue_lat, ev.venue_lon));
         const hdr = document.getElementById('disc-biz-hdr');
         if (hdr) hdr.innerHTML = `<i class="ic ic-search"></i>Results for "${x(q)}"${x(_searchUnderstood(r.understood))}`;
@@ -5140,7 +5140,7 @@ async function loadDiscover(cat, append) {
       .eq('is_active', true)
       .order('is_frontline', { ascending: false })
       .order('rating', { ascending: false, nullsFirst: false }).limit(nearMeActive || (userLat != null && !q) ? 200 : 20);
-    if (cat && cat !== 'all') bq = bq.eq('category', cat);
+    if (cat && cat !== 'all') bq = bq.in('category', TAX.PLACE_CHIPS[cat] || [cat]);
     if (!nearMeActive && feedCity && feedCity !== 'all') bq = bq.ilike('city', `%${feedCity}%`);
     // Commas, brackets and wildcards would break the or() filter (e.g. "Mzala (The Prophecy EP)")
     const qf = q.replace(/[,()%*"\\]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -6027,7 +6027,7 @@ function _ms(item, type) {
   if (c === 'bar' || c === 'lounge')                      return pick('music', _I.wine);
   if (c === 'club' || c === 'nightclub')                  return pick('music', _I.disc);
   if (c === 'hotel' || c === 'bnb')                       return pick('stay', _I.bed);
-  if (c === 'venue')                                      return pick('music', _I.pin);
+  if (c === 'venue' || c === 'activity')                  return pick('music', _I.pin);
   return pick('other', _I.pin);
 }
 
@@ -6904,7 +6904,7 @@ function _renderMapSearch(q, evs, places, state) {
   const evPinned = ev => { const p = eventsForMap.find(e => e.id === ev.id) || ev; return pinned(p.venue_lat, p.venue_lon); };
   const noPin = ok => ok ? '' : 'Not in the map';
   let html = _mapSearchHits.evs.map((ev, i) => row('ev', i, ev.image_url, '🎟', ev.name, [evDate(ev), ev.venue_name, ev.venue_city, noPin(evPinned(ev))].filter(Boolean).join(' · '))).join('');
-  html += places.map((b, i) => row('pl', i, b.cover_image_url, '📍', b.name, [b.category, b.suburb || b.city, noPin(pinned(b.lat, b.lon))].filter(Boolean).join(' · '))).join('');
+  html += places.map((b, i) => row('pl', i, b.cover_image_url, '📍', b.name, [_bizCat(b), b.suburb || b.city, noPin(pinned(b.lat, b.lon))].filter(Boolean).join(' · '))).join('');
   if (state === 'loading') html += `<div style="padding:9px 12px;font-size:.68rem;color:var(--mu2)">Searching all events…</div>`;
   else if (state === 'done' && !evs.length && !places.length) html += `<div style="padding:9px 12px;font-size:.7rem;color:var(--mu2)">No events or places called "${x(q)}"</div>`;
   html += `<button type="button" onclick="doMapSearch(document.getElementById('map-search-input').value)" style="display:block;width:100%;padding:11px 12px;background:none;border:none;color:var(--cy);font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;text-align:left;cursor:pointer">🗺 Go to the area "${x(q)}"</button>`;
@@ -7671,7 +7671,7 @@ async function renderSaved() {
               </div>
               <div style="flex:1;min-width:0">
                 <div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x(b.name)}</div>
-                <div style="font-size:.7rem;color:var(--mu);margin-top:2px">${x(b.category||'')}${b.city ? ' · ' + x(b.city) : ''}</div>
+                <div style="font-size:.7rem;color:var(--mu);margin-top:2px">${x(_bizCat(b))}${b.city ? ' · ' + x(b.city) : ''}</div>
                 ${b.rating ? `<div style="font-size:.7rem;color:#FFB800;margin-top:2px">★ ${b.rating} <span style="color:var(--mu)">(${b.review_count||0})</span></div>` : ''}
               </div>
               <button style="background:none;border:none;font-size:1rem;cursor:pointer;color:var(--or);padding:4px" onclick="event.stopPropagation();toggleSave('biz','${x(b.id)}',this)"><span class="ai">🔖</span></button>
@@ -9643,8 +9643,8 @@ function _urlB64ToUint8(b64) {
 let _bizPageData = [];
 let _bizPageCat  = 'all';
 const _BIZ_CATS  = {
-  all:[], food:['restaurant','shisanyama'], drinks:['bar','club'],
-  shisanyama:['shisanyama'], outdoor:['venue','bar','shisanyama'],
+  all:[], food: TAX.PLACE_CHIPS.food || ['restaurant'], drinks: TAX.PLACE_CHIPS.drinks || ['bar'],
+  shisanyama:['shisanyama'], outdoor: TAX.PLACE_CHIPS.outdoor || ['venue'],
   hotel:['hotel'], bnb:['bnb'], club:['club']
 };
 
@@ -9660,6 +9660,11 @@ async function openBizPage() {
   try {
     const { businesses: bizAll } = await Api.get('/businesses?show_all=true&limit=50');
     _bizPageData = bizAll || [];
+    // "Date night", "Good for groups"… only the ones at least one place has
+    const row = document.querySelector('.bp-chips');
+    row.querySelectorAll('[data-tag]').forEach(c => c.remove());
+    const tagsOn = new Set(_bizPageData.flatMap(b => TAX.businessTags(_bizArr(b.tags))));
+    (TAX.BUSINESS_TAGS || []).filter(t => tagsOn.has(t.id)).forEach(t => row.insertAdjacentHTML('beforeend', `<div class="bp-chip" data-tag="${t.id}" onclick="setBizCat(this,'tag:${t.id}')">${x(t.name)}</div>`));
     _renderBizPage();
   } catch(e) {
     if (grid) grid.innerHTML = '<div style="grid-column:1/-1;padding:30px;text-align:center;color:var(--mu)">Could not load. Check connection.</div>';
@@ -9681,7 +9686,8 @@ function _renderBizPage() {
   const grid = document.getElementById('bp-grid');
   if (!grid) return;
   const cats = _BIZ_CATS[_bizPageCat] || [];
-  const list = cats.length ? _bizPageData.filter(b => cats.includes(b.category)) : _bizPageData;
+  const list = _bizPageCat.startsWith('tag:') ? _bizPageData.filter(b => _bizArr(b.tags).includes(_bizPageCat.slice(4)))
+    : cats.length ? _bizPageData.filter(b => cats.includes(b.category)) : _bizPageData;
   if (!list.length) {
     grid.innerHTML = '<div style="grid-column:1/-1;padding:40px;text-align:center"><div style="font-size:2.5rem;margin-bottom:12px">📭</div><div style="font-family:\'Syne\',sans-serif;font-weight:700;font-size:.9rem;margin-bottom:8px">No places in this category</div><div style="font-size:.8rem;color:var(--mu)">More being added soon.</div></div>';
     return;

@@ -7,7 +7,7 @@ const cleanImg = u => {
   return /^https?:\/\/[^"'<>\s]+$/.test(u) ? u : null;
 };
 const T = require('../../apps/shared/taxonomy');
-const { classifyEvent, cleanLabels, toColumns, inputOf } = require('../../lib/classify');
+const { classifyEvent, cleanLabels, toColumns, inputOf, classifyBusiness, cleanBusinessLabels } = require('../../lib/classify');
 const { upsertContact, pushLead, hubspotStatus } = require('../../lib/hubspot');
 const { sendLeadEmail, sendThreadEmail, sendMarketingEmail, sendEventApprovedEmail, sendEventRejectedEmail, sendClaimLinkEmail, EMAIL_CONFIGURED } = require('../../lib/email');
 const { queueEmail } = require('../../lib/email-queue');
@@ -1313,7 +1313,11 @@ module.exports = async (req, res) => {
         .in('status', ['review', 'held']).eq('events.is_active', true).gte('events.date_local', saToday())
         .order('confidence', { ascending: true }).order('created_at', { ascending: true }).limit(100);
       if (error) return res.status(400).json({ error: error.message });
-      return res.status(200).json({ items: data || [] });
+      const { data: places, error: pErr } = await sb().from('business_label_checks')
+        .select('business_id,labels,confidence,why,status,created_at,businesses!inner(id,name,category,tags,description,tagline,suburb,city,owner_id,is_active,cover_image_url)')
+        .eq('status', 'review').eq('businesses.is_active', true).order('confidence', { ascending: true }).order('created_at', { ascending: true }).limit(100);
+      if (pErr) return res.status(400).json({ error: pErr.message });
+      return res.status(200).json({ items: data || [], places: (places || []).map(p => ({ ...p, businesses: { ...p.businesses, owner_id: undefined, claimed: !!p.businesses.owner_id } })) });
     }
 
     /* ─── POST /admin/labels/run ── label upcoming events that never went through the check
@@ -1347,6 +1351,57 @@ module.exports = async (req, res) => {
       const ok = done.filter(Boolean).length;
       await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'labels_run', null, null, { checked: ok });
       return res.status(200).json({ checked: ok, failed: batch.length - ok, more: (evs || []).length > batch.length });
+    }
+
+    /* ─── POST /admin/labels/run-places ── Lumi suggests labels for listings not checked yet, 5 per tap ── */
+    if (url === '/admin/labels/run-places' && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const { data: rows, error } = await sb().from('businesses')
+        .select('id,name,category,tags,description,tagline,suburb,city,business_label_checks(business_id)')
+        .eq('is_active', true).is('merged_into', null).is('business_label_checks', null).order('name').limit(6);
+      if (error) return res.status(400).json({ error: error.message });
+      const batch = (rows || []).slice(0, 5);
+      // Read apart: menu_items has no foreign key to businesses, so it can't be embedded
+      const { data: menu, error: mErr } = batch.length ? await sb().from('menu_items').select('business_id,name').in('business_id', batch.map(b => b.id)).limit(200) : { data: [] };
+      if (mErr) console.error('[labels] menu:', mErr.message);
+      const done = await Promise.all(batch.map(async b => {
+        const c = await classifyBusiness({ ...b, menu: (menu || []).filter(m => m.business_id === b.id).map(m => m.name) });
+        if (!c) return false;   // Lumi didn't answer: leave it for the next tap
+        const { error: e } = await sb().from('business_label_checks').insert({ business_id: b.id, labels: c.labels, confidence: c.confidence, why: c.why, status: c.status });
+        if (e) console.error('[labels] place:', e.message);
+        return !e;
+      }));
+      const ok = done.filter(Boolean).length;
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'labels_run_places', null, null, { checked: ok });
+      return res.status(200).json({ checked: ok, failed: batch.length - ok, more: (rows || []).length > batch.length });
+    }
+
+    /* ─── PATCH /admin/labels/place/:id ── { action: approve (use the suggestion) | edit | reject (keep as it is), labels? } ── */
+    const placeLabelMatch = url.match(/^\/admin\/labels\/place\/([A-Za-z0-9_.:-]{1,120})$/);
+    if (placeLabelMatch && req.method === 'PATCH') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const bizId = placeLabelMatch[1], { action } = req.body || {};
+      if (!['approve', 'edit', 'reject'].includes(action)) return res.status(400).json({ error: 'Unknown action' });
+      const [{ data: chk, error: cErr }, { data: biz, error: bErr }] = await Promise.all([
+        sb().from('business_label_checks').select('labels,confidence').eq('business_id', bizId).eq('status', 'review').maybeSingle(),
+        sb().from('businesses').select('id,name,description,category,tags').eq('id', bizId).maybeSingle(),
+      ]);
+      if (cErr || bErr) return res.status(400).json({ error: (cErr || bErr).message });
+      if (!chk || !biz) return res.status(404).json({ error: 'Not in the list any more' });
+      const labels = action === 'reject' ? { type: biz.category, tags: biz.tags || [] } : cleanBusinessLabels(action === 'edit' ? (req.body.labels || {}) : chk.labels);
+      const { error: corErr } = await sb().from('classification_corrections').insert({
+        kind: 'business', entity_id: bizId, action, input: inputOf(biz), ai_labels: chk.labels, corrected_labels: labels, confidence: chk.confidence, admin_id: auth.user.id });
+      if (corErr) return res.status(400).json({ error: corErr.message });
+      if (action !== 'reject') {
+        const { error } = await sb().from('businesses').update({ category: labels.type, tags: labels.tags }).eq('id', bizId);
+        if (error) return res.status(400).json({ error: error.message });
+      }
+      const { error: dErr } = await sb().from('business_label_checks').update({ status: 'done' }).eq('business_id', bizId);
+      if (dErr) return res.status(400).json({ error: dErr.message });
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'place_labels_' + action, bizId, biz.name || bizId, { labels });
+      return res.status(200).json({ success: true });
     }
 
     /* ─── PATCH /admin/labels/:eventId ── { action: approve | edit | reject, labels? }

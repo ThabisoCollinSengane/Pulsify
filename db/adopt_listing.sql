@@ -44,7 +44,7 @@ begin
       facebook    = coalesce(nullif(b.facebook, ''), l.facebook),
       instagram   = coalesce(nullif(b.instagram, ''), l.instagram),
       hours       = coalesce(b.hours, l.hours),
-      tags        = coalesce(b.tags, l.tags),
+      tags        = case when coalesce(b.tags, '[]'::jsonb) = '[]'::jsonb then l.tags else b.tags end,
       amenities   = coalesce(b.amenities, l.amenities),
       price_range = coalesce(nullif(b.price_range, ''), l.price_range),
       like_count  = coalesce(b.like_count, 0) + coalesce(l.like_count, 0),

@@ -92,6 +92,9 @@ html,body{height:100%;overflow:hidden;max-width:100%;background:var(--bg);color:
 /* ── FORM FIELDS ── */
 .ff{width:100%;background:rgba(168,108,255,.08);border:1px solid var(--border);border-radius:12px;padding:12px 14px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.88rem;outline:none;margin-bottom:10px;transition:border-color .2s;min-width:0}
 .ff:focus{border-color:var(--or)}.ff::placeholder{color:var(--mu)}
+.pf-tags{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.pf-tag{min-height:40px;padding:6px 14px;border-radius:50px;border:1px solid var(--border);background:transparent;color:var(--tx);font-family:inherit;font-size:.8rem;cursor:pointer}
+.pf-tag.on{border-color:var(--or);background:rgba(255,92,0,.15);color:var(--or);font-weight:700}
 select.ff{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238575AE' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:34px}
 select.ff option{background:#1C1140}
 .ff-label{font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mu2);margin-bottom:5px;display:block}
@@ -626,6 +629,10 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
         <div><label class="ff-label">Phone</label><input class="ff" type="tel" id="pf-phone" maxlength="20" placeholder="+27 xx xxx xxxx"/></div>
         <div><label class="ff-label">City</label><input class="ff" type="text" id="pf-city" maxlength="60" placeholder="e.g. Durban"/></div>
       </div>
+      <label class="ff-label" for="pf-type">Type of place</label>
+      <select class="ff" id="pf-type"></select>
+      <label class="ff-label">What it's like (up to 5)</label>
+      <div class="pf-tags" id="pf-tags"></div>
       <label class="ff-label">Price range</label>
       <select class="ff" id="pf-price"><option value="">Not set</option><option value="R">R — budget</option><option value="RR">RR — moderate</option><option value="RRR">RRR — pricey</option><option value="RRRR">RRRR — luxury</option></select>
       <label class="ff-label">Website</label>
@@ -1002,7 +1009,7 @@ let orderFilter = 'all';
 let ORDERS = [];
 let lastOrderCount = 0;
 // Stand-in if taxonomy.js didn't load, so the dashboard still opens
-const TAX = window.PulsefyTaxonomy || new Proxy({ genres: v => String(v || '').split(',').filter(Boolean), toIds: (l, v) => [].concat(v || []), toId: () => null, nameOf: (l, id) => id || '', genreNames: v => v || '', priceLevel: () => null }, { get: (o, k) => o[k] || [] });
+const TAX = window.PulsefyTaxonomy || new Proxy({ genres: v => String(v || '').split(',').filter(Boolean), toIds: (l, v) => [].concat(v || []), toId: () => null, nameOf: (l, id) => id || '', businessTags: v => v || [], genreNames: v => v || '', priceLevel: () => null }, { get: (o, k) => o[k] || [] });
 document.getElementById('ev-genre').innerHTML = '<option value="">Pick a genre</option>' + TAX.GENRES.map(g => `<option value="${g.id}">${g.name.replace('&', '&amp;')}</option>`).join('');
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const GENRE_EMOJI = {gqom:'🔊',amapiano:'🎶',nightlife:'🌙',sport:'⚽',march:'✊',food:'🍔',jazz:'🎷',comedy:'😂',house:'🎵',kwaito:'🎤',shisanyama:'🥩',braai:'🔥'};
@@ -2842,9 +2849,28 @@ async function renderProfile() {
   const priceSel = document.getElementById('pf-price'); // keep an old non-R value selectable so saving doesn't wipe it
   if (row.price_range && ![...priceSel.options].some(o => o.value === row.price_range)) priceSel.add(new Option(row.price_range, row.price_range));
   Object.entries(PF_FIELDS).forEach(([f, col]) => { const el = document.getElementById('pf-' + f); if (el) el.value = row[col] || ''; });
+  document.getElementById('pf-type').innerHTML = TAX.BUSINESS_TYPES.map(t => `<option value="${t.id}">${xe(t.name)}</option>`).join('');
+  document.getElementById('pf-type').value = row.category || 'other';
+  _pfTags = TAX.businessTags(row.tags); pfRenderTags();
   _pfCover   = row.cover_image_url || '';
   _pfGallery = Array.isArray(row.gallery_urls) ? row.gallery_urls.slice() : [];
   pfRenderCover(); pfRenderGallery();
+}
+
+// Labels fans can filter and search by (apps/shared/taxonomy.js)
+let _pfTags = [];
+function pfRenderTags() {
+  document.getElementById('pf-tags').innerHTML = TAX.BUSINESS_TAGS.map(t => `<button type="button" class="pf-tag${_pfTags.includes(t.id) ? ' on' : ''}" aria-pressed="${_pfTags.includes(t.id)}" title="${xe(t.desc)}" onclick="pfToggleTag('${t.id}')">${xe(t.name)}</button>`).join('');
+}
+function pfToggleTag(id) {
+  if (_pfTags.includes(id)) _pfTags = _pfTags.filter(t => t !== id);
+  else {
+    const other = { loud: 'quiet', quiet: 'loud' }[id];
+    const next = [..._pfTags.filter(t => t !== other), id];
+    if (next.length > 5) return toast('Pick up to 5. Take one off first.', 'err');
+    _pfTags = next;
+  }
+  pfRenderTags();
 }
 
 function pfRenderCover() {
@@ -2913,12 +2939,14 @@ async function saveProfile() {
   Object.entries(PF_FIELDS).forEach(([f, col]) => { all[col] = val(f); });
   all.website = pfLink(all.website); all.instagram = pfLink(all.instagram, true);
   all.cover_image_url = _pfCover; all.gallery_urls = _pfGallery;
+  // The labels go too, unless the list didn't load
+  if (TAX.BUSINESS_TYPES.length) { all.category = document.getElementById('pf-type').value; all.tags = _pfTags; }
   // Send only what changed, so an old value saved before the API rules (e.g. an
   // external cover URL) can't block saving the fields the owner did edit.
   const body = {};
   Object.entries(all).forEach(([col, v]) => {
-    const was = col === 'gallery_urls' ? JSON.stringify(_pfBiz[col] || []) : (_pfBiz[col] || '');
-    if ((col === 'gallery_urls' ? JSON.stringify(v) : v) !== was) body[col] = v;
+    const isList = Array.isArray(v), was = isList ? JSON.stringify(_pfBiz[col] || []) : (_pfBiz[col] || '');
+    if ((isList ? JSON.stringify(v) : v) !== was) body[col] = v;
   });
   if (!Object.keys(body).length) return toast('No changes to save');
   const btn = document.getElementById('pf-save-btn');

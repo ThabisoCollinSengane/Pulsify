@@ -999,3 +999,15 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   do is flagged (0.85), drafts keep their orange flags. Known gap: a direct Supabase update from a client skips the re-check.
 - Admin → Labels tab: Approve / Edit / Reject; "Check unlabelled events" does 5 per tap (never takes a live event down).
 - Quicket events still use the proxy's own tags (supabase/functions/quicket-proxy has its own copy of the sport regex).
+
+### Business labels (22 Dec 2026)
+- `businesses.category` (11 types) and `businesses.tags` (max 5, loud/quiet exclude each other) come from `apps/shared/taxonomy.js`; the trigger
+  `clean_business_labels` (`db/business_labels.sql`) turns any other spelling into a known one, unknown type → `other`. Fixed on the way: signing up as
+  "Food & Takeout" sent `food`, the old CHECK refused it and the listing wasn't created.
+- **Lumi only suggests.** `classifyBusiness` writes to `business_label_checks` (server only); a listing changes when its owner picks labels
+  (PATCH /businesses/:id `category`, `tags`) or an admin says yes (Admin → Labels → Places, PATCH `/admin/labels/place/:id`). An owner's own pick closes
+  the open suggestion. New name/tagline/description → Lumi looks again.
+- Place chips that cover several types (Food = restaurant, shisanyama, café…) are `PLACE_CHIPS`. "Date night", "Quiet"… chips on All Places only show when a place has the tag.
+- There is no pickup label: orders are off in beta, so it would promise something places can't do.
+- `menu_items` has no foreign key to `businesses` in the live database: never embed it in a PostgREST select, read it separately.
+- `adopt_listing` (claims) keeps the listing's approved tags when the owner's row has none (`[]`, not null).

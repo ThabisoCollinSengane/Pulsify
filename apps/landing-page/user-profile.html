@@ -23,6 +23,7 @@
 <title>User Profile — Pulsefy</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/apps/shared/taxonomy.js"></script>
 <script src="/mascot.js" defer></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -744,7 +745,7 @@ async function renderBizCard(ownerId) {
     if (!b) return;
     const gal = Array.isArray(b.gallery_urls) ? b.gallery_urls : [];
     const photos = [b.cover_image_url, ...gal].map(u => _safeHref(u)).filter(Boolean).filter((u, i, a) => a.indexOf(u) === i).slice(0, 3);
-    const where = [b.category && b.category !== 'other' ? b.category.replace(/^./, c => c.toUpperCase()) : '', b.suburb || b.city || ''].filter(Boolean).join(' · ');
+    const where = [b.category && b.category !== 'other' ? (window.PulsefyTaxonomy?.nameOf(PulsefyTaxonomy.BUSINESS_TYPES, b.category) || b.category) : '', b.suburb || b.city || ''].filter(Boolean).join(' · ');
     el.innerHTML = `
       ${photos.length ? `<div style="display:grid;grid-template-columns:repeat(${photos.length},1fr);gap:4px;border-radius:12px;overflow:hidden;margin-top:12px">${photos.map(u => `<img src="${u}" alt="" loading="lazy" onerror="this.style.visibility='hidden'" style="width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--surf2)">`).join('')}</div>` : ''}
       <a href="/?bid=${encodeURIComponent(b.id)}" style="display:flex;align-items:center;gap:10px;margin-top:10px;padding:11px 14px;border-radius:12px;background:var(--surf);border:1px solid var(--border2);color:var(--tx);text-decoration:none">
