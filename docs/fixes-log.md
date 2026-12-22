@@ -1039,3 +1039,7 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - Route: Mapbox Directions, only after a tap, only with a shared location, only within 100 km (`_ROUTE_KM`). /privacy says so.
 - `_mapMood`: pill counts events in view; ground colours (`_TINT`) and `live-glow` follow the clock + events that are on. No crowd data is used or implied.
 - Steam, bars and the stay glow move only with `.mv` (24 pins in view at most, `_animPins`).
+
+### Drawings for places without a photo (22 Dec 2026)
+- `_placeArt(category)` in the home page adds `/place/<type>.svg` (apps/landing-page/place/, 1.5-4 KB each, no animation) over the emoji: home and Discover cards, All places, place page top, Nearby, saved places, map card.
+  Lounge uses the bar drawing, guest houses the hotel one, "Other" keeps its icon. A real photo always wins. They're drawings by type, never made to look like the real place.
