@@ -1035,7 +1035,7 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   just loses its chip ('today'); it only says "Finished" 8 h after the start (markets run all day).
 - The state is in the pin's signature, the countdown text isn't (`_setChip` changes it in place), so pins never blink each minute. `_mapTick` runs every 30 s, only with the map on screen.
 - Tapped pin: `_sel` (data) and `_selMk` (marker). `_applySel` runs again after every redraw and style swap. `_openMapCard` clears it, then each card calls `_selectPin`. Others fade with `filter` because Mapbox writes `opacity` on markers.
-  Below zoom 12 pins are normally off the map; while one is tapped they stay down to zoom 9 and the bubbles hide.
+  Below zoom 12 pins are normally off the map; while one is tapped they stay down to zoom 7 and the bubbles hide.
 - Route: Mapbox Directions, only after a tap, only with a shared location, only within 100 km (`_ROUTE_KM`). /privacy says so.
 - `_mapMood`: pill counts events in view; ground colours (`_TINT`) and `live-glow` follow the clock + events that are on. No crowd data is used or implied.
 - Steam, bars and the stay glow move only with `.mv` (24 pins in view at most, `_animPins`).
