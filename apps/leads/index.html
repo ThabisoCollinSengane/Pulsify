@@ -1255,6 +1255,7 @@ function applyMove(l, from, to) {
     if (ST_KEYS.includes(from)) _byStatus[from] = Math.max(0, (_byStatus[from] || 0) - 1);
     _byStatus[to] = (_byStatus[to] || 0) + 1;
   }
+  if (_ui.heat !== 'all') { reloadList(); return; }   // the hot/warm/cold counts change too
   if (to === _ui.status && from !== _ui.status) { reloadList(); return; }   // e.g. Undo: bring it back in place
   if (from === _ui.status) {
     const card = document.querySelector(`#lead-list .lc[data-id="${CSS.escape(String(l.id))}"]`);
@@ -1395,7 +1396,7 @@ async function scheduleFollowup(leadId) {
   const note = document.getElementById('fu-note').value.trim();
   if (!due) { toast('Pick a date', false); return; }
   const r = await fetch(`${API}/leads/follow-up`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ lead_id:leadId, due_date:due, note:note||null }) });
-  if (r.ok) { toast('Follow-up scheduled ✓'); loadFollowups(); }
+  if (r.ok) { toast('Follow-up scheduled ✓'); if (_cache[leadId]) _cache[leadId].labels = null; loadFollowups(); }
   else { const e=await r.text(); toast('Error: '+e, false); }
 }
 
@@ -1540,6 +1541,7 @@ async function logWa(leadId) {
   // Keep the exact words in the lead's Activity: our record of what we asked and when (POPIA)
   const l = _cache[leadId], text = fillTpl(document.getElementById('wa-msg').value.trim(), l);
   fetch(`${API}/leads/${encodeURIComponent(leadId)}/activity`, { method:'POST', headers:authHeaders(), body:JSON.stringify({ type:'whatsapp_sent', summary:'WhatsApp opened with message: ' + text.slice(0, 80), data: { text: text.slice(0, 3000) } }) }).catch(()=>{});
+  if (l) l.labels = null;
   if (_cache[leadId]?.status === 'new') setLeadStatus(leadId, 'contacted');
 }
 
@@ -1618,6 +1620,7 @@ async function sendClaimLink() {
   btn.textContent = '🔗 Claim Link'; btn.disabled = false;
   if (r.ok) {
     toast(`Claim link sent to ${j.to} ✓`);
+    l.labels = null;
     if (l.status === 'new') { l.status = 'contacted'; applyMove(l, 'new', 'contacted'); }
   } else {
     toast('Error: ' + (j.error || 'send failed'), false);
@@ -2958,6 +2961,7 @@ function fmtDate(ts) {
       used = true;
       a.href = 'https://wa.me/' + p + '?text=' + encodeURIComponent(text);   // phone read again at tap time
       fetch(`${API}/leads/${encodeURIComponent(id)}/activity`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ type: 'whatsapp_sent', summary: 'WhatsApp opened with message: ' + text.slice(0, 80), data: { text: text.slice(0, 3000) } }) }).catch(() => {});
+      cur.labels = null;
       if (cur.status === 'new') Promise.resolve(setLeadStatus(id, 'contacted')).then(() => { if (_activeLead && _activeLead.id === id) renderDetails(); }, () => {});
       setTimeout(() => {
         a.classList.add('as-off'); a.setAttribute('aria-disabled', 'true');

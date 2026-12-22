@@ -857,19 +857,21 @@ module.exports = async (req, res) => {
         }
         return { data: all };
       };
-      let [{ data, error, count }, { data: rows, error: fErr }, { data: acts, error: aErr }, { data: fus, error: uErr }] = await Promise.all([
+      let [{ data, error, count }, { data: rows, error: fErr }, { data: acts, error: aErr }, { data: fus, error: uErr }, { data: sup, error: sErr }] = await Promise.all([
         heat ? { data: [], count: 0 } : query,
         allRows(() => sbAs(token).from('scraped_leads').select(facetCols).order('created_at', { ascending: false }).order('id')),
-        allRows(() => sb().from('lead_activities').select('lead_id,type,created_at')
+        allRows(() => sb().from('lead_activities').select('lead_id,type,created_at,summary')
           .in('type', ['email_sent', 'whatsapp_sent', 'email_reply', 'unsubscribed', 'status_changed']).order('id')),
         allRows(() => sb().from('lead_followups').select('lead_id,due_date').eq('completed', false).order('id')),
+        allRows(() => sb().from('email_suppressions').select('email_lower').order('email_lower')),
       ]);
-      if (error || fErr || aErr || uErr) return res.status(400).json({ error: (error || fErr || aErr || uErr).message });
+      const anyErr = error || fErr || aErr || uErr || sErr;
+      if (anyErr) return res.status(400).json({ error: anyErr.message });
 
       // Labels for every lead (lib/lead-labels.js), for the hot/warm/cold counts and filter
       const byLead = list => (list || []).reduce((m, r) => m.set(r.lead_id, [...(m.get(r.lead_id) || []), r]), new Map());
-      const actsOf = byLead(acts), fusOf = byLead(fus);
-      const labels = new Map((rows || []).map(r => [r.id, leadLabels(r, { acts: actsOf.get(r.id), followups: fusOf.get(r.id), today })]));
+      const actsOf = byLead(acts), fusOf = byLead(fus), stopped = new Set((sup || []).map(s => s.email_lower));
+      const labels = new Map((rows || []).map(r => [r.id, leadLabels(r, { acts: actsOf.get(r.id), followups: fusOf.get(r.id), stopped: stopped.has(String(r.email || '').trim().toLowerCase()), today })]));
 
       // Same filters as the list, in JS. ilike '_' matches any one character.
       const re = search ? new RegExp(search.replace(/[.+?^${}|[\]]/g, '\\$&').replace(/_/g, '.'), 'i') : null;
