@@ -561,7 +561,7 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
 
-      const { data: existing } = await sb().from('events').select('organiser_id,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence').eq('id', editEvId).single();
+      const { data: existing } = await sb().from('events').select('organiser_id,name,description,genre,vibes,setting,dress_code,age_restriction,lineup,approved,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence').eq('id', editEvId).single();
       if (!existing) return res.status(404).json({ error: 'Event not found' });
       if (existing.organiser_id !== auth.user.id) return res.status(403).json({ error: 'Not your event' });
 
@@ -667,6 +667,16 @@ module.exports = async (req, res) => {
       }
       if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to update' });
 
+      // New name or description → check the event again, so it can't be published clean and edited into spam
+      let recheck = null, label_review = false;
+      if (['name', 'description'].some(k => k in patch && (patch[k] || '') !== (existing[k] || ''))) {
+        recheck = await classifyEvent({ ...existing, ...patch });
+        if (recheck.status === 'held' && recheck.content && auth.profile.role !== 'admin') {
+          label_review = true; patch.approved = false;
+          if (!location_review) patch.pending_reason = 'labels';
+        } else if (recheck.status === 'held') recheck.status = 'review';
+      }
+
       // Tiers first, so a failed tier write never leaves the event showing prices the tiers don't have.
       if (tierOps) {
         for (const u of tierOps.update) {
@@ -686,7 +696,11 @@ module.exports = async (req, res) => {
       }
       const { error } = await sb().from('events').update(patch).eq('id', editEvId);
       if (error) return res.status(400).json({ error: error.message });
-      return res.status(200).json({ success: true, location_review });
+      if (recheck && recheck.status !== 'auto') {
+        const { error: chkErr } = await sb().from('event_label_checks').upsert({ event_id: editEvId, labels: recheck.labels, confidence: recheck.confidence, why: recheck.why, status: recheck.status });
+        if (chkErr) console.error('[labels] recheck:', chkErr.message);
+      }
+      return res.status(200).json({ success: true, location_review, label_review });
     }
 
     /* ─── POST /events/:id/request-map — ask admins to put the event on the map ── */

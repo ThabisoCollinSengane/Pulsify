@@ -945,7 +945,8 @@ module.exports = async (req, res) => {
       // An organiser/business announcing their OWN event may post its flyer from anywhere
       let ownEvent = null;
       if (event_id) {
-        const { data: ev } = await sb().from('events').select('name,organiser_id').eq('id', event_id).maybeSingle();
+        const { data: ev } = await sb().from('events').select('name,organiser_id,approved,pending_reason').eq('id', event_id).maybeSingle();
+        if (ev && !ev.approved && ev.pending_reason === 'labels') return res.status(403).json({ error: 'EVENT_ON_HOLD', message: 'Our team is checking this event first. You can post about it once it is live.' });
         if (ev && ev.organiser_id === user.id) { ownEvent = ev; event_name = ev.name; }
       }
 

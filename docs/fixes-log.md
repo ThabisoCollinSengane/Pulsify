@@ -995,5 +995,7 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   live + flagged, below 0.7 held. No genre at all → 422 `PICK_GENRE` (the form asks) instead of a silent hold. Admin events are never held.
   Dress code and age limit come only from the organiser or the text, never a Lumi guess. Price level is worked out from the price.
 - Create Event: date, time, place and price need 0.9 from Lumi, else orange "Check this ✓ It's right", and Publish waits for it.
+- After review: an event on hold can't be posted about (`EVENT_ON_HOLD`), editing the name/description re-runs the check, a check Lumi couldn't
+  do is flagged (0.85), drafts keep their orange flags. Known gap: a direct Supabase update from a client skips the re-check.
 - Admin → Labels tab: Approve / Edit / Reject; "Check unlabelled events" does 5 per tap (never takes a live event down).
 - Quicket events still use the proxy's own tags (supabase/functions/quicket-proxy has its own copy of the sport regex).

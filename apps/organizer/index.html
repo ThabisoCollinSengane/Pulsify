@@ -2779,7 +2779,8 @@ function ceSaveDraft(say) {
   CE_FIELDS.forEach(id => { v[id] = document.getElementById(id).value; });
   if (!v['ev-name'].trim() && !v['ev-venue'].trim() && !v['ev-date']) { if (say) toast('Add a name, date or venue first', 'err'); return; }
   const rec = { v, free: document.getElementById('ev-free').checked, contacts: document.getElementById('ev-contacts-on').checked,
-    genres: [..._evGenres], vibes: [..._evVibes], dress: readLabel('ev-dress'), age: readLabel('ev-age'), pin: _evPinSource, dupImg: _evDupImg, poster: _cePoster, at: Date.now(), uid: currentUser && currentUser.id };
+    genres: [..._evGenres], vibes: [..._evVibes], dress: readLabel('ev-dress'), age: readLabel('ev-age'),
+    unsure: [...document.querySelectorAll('#ce-step2 .cf.unsure')].map(el => el.id), pin: _evPinSource, dupImg: _evDupImg, poster: _cePoster, at: Date.now(), uid: currentUser && currentUser.id };
   try { localStorage.setItem(CE_DRAFT, JSON.stringify(rec)); }
   catch (_) { try { rec.poster = null; localStorage.setItem(CE_DRAFT, JSON.stringify(rec)); } catch (_) { if (say) toast("Couldn't save the draft on this phone", 'err'); return; } }
   if (say) toast('Draft saved on this phone', 'ok');
@@ -2827,6 +2828,8 @@ function ceRestoreDraft() {
     document.getElementById('ev-img-name').textContent = 'Banner from your last event';
   }
   if (document.getElementById('ev-lat').value && window.PinPicker) { try { openEvPin(); } catch (_) {} _evPinSource = d.pin || null; }
+  // what Lumi wasn't sure of still needs a check
+  _ceMarkUnsure(Object.keys(CE_CF).filter(k => (Array.isArray(d.unsure) ? d.unsure : []).includes(CE_CF[k])));
   _ceFrom = 'draft';
   ceSummary('Pick up where you left off, then publish.');
   ceStep(2);
@@ -3326,7 +3329,8 @@ async function submitEvent() {
     window._sizaKnowledgeText = '';
 
     const priceLabel = allFree ? 'FREE' : (minPrice === maxPrice ? 'R' + minPrice : 'From R' + minPrice);
-    const pr = await fetch('/api/posts', {
+    // An event on hold isn't announced
+    const pr = evData.label_review ? { ok: true } : await fetch('/api/posts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + freshToken },
       body: JSON.stringify({
@@ -3438,7 +3442,7 @@ function removeEditPostPhoto() { _editPostFiles = []; _renderEditPostPhotos([]);
 async function editPostEvent() {
   const id = _postDataMap[_editPostId]?.event_id; if (!id) return;
   if (!_evMap[id]) {
-    const { data } = await sb.from('events').select('id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,price_min,organiser_name,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook').eq('id', id).eq('organiser_id', currentUser.id).maybeSingle();
+    const { data } = await sb.from('events').select(ORG_EV_COLS).eq('id', id).eq('organiser_id', currentUser.id).maybeSingle();
     if (!data) { toast("That event isn't one of yours", 'err'); return; }
     _evMap[id] = data;
   }
@@ -3624,7 +3628,8 @@ async function saveEventEdit() {
   if (!editRes.ok) { toast('Could not save event: ' + (editData.error || 'unknown error'), 'err'); return; }
   if (_evMap[_editEvId]) { const { tiers: _t, ...evUpd } = upd; Object.assign(_evMap[_editEvId], JSON.parse(JSON.stringify(evUpd))); }
   closeOrgSheet('org-edit-event-sheet');
-  if (editData.location_review) toast('We couldn\'t find ' + city + ' on the map, so our team will check the location before your event goes live.');
+  if (editData.label_review) toast('Saved. Our team will check the event before it is live again.');
+  else if (editData.location_review) toast('We couldn\'t find ' + city + ' on the map, so our team will check the location before your event goes live.');
   else toast('Event updated ✅', 'ok');
   const editSizaText = (document.getElementById('edit-siza-knowledge-text')?.value || '').trim();
   if (upd.siza_enabled && editSizaText) {
@@ -4484,7 +4489,8 @@ function resetEvCity() {
 }
 
 // ── Label chips (create form + edit sheet): only labels from apps/shared/taxonomy.js ──
-const TAX = window.PulsefyTaxonomy;
+// Stand-in if taxonomy.js didn't load, so the dashboard still opens
+const TAX = window.PulsefyTaxonomy || new Proxy({ genres: v => String(v || '').split(',').filter(Boolean), toIds: (l, v) => [].concat(v || []), toId: () => null, nameOf: (l, id) => id || '', genreNames: v => v || '', priceLevel: () => null }, { get: (o, k) => o[k] || [] });
 const COMMON_GENRES = ['amapiano', 'gqom', 'house', 'afrohouse', 'hiphop', 'afrobeats', 'rnb', 'jazz', 'gospel', 'maskandi', 'nightlife', 'festival', 'shisanyama', 'food', 'market', 'comedy', 'sport'];
 const _evGenres = new Set(), _evVibes = new Set(), _edGenres = new Set(), _edVibes = new Set();
 const LABEL_SETS = { 'ev-genre-chips': [_evGenres, 'GENRES', 5], 'ev-vibe-chips': [_evVibes, 'VIBES', 3], 'edit-genre-chips': [_edGenres, 'GENRES', 5], 'edit-vibe-chips': [_edVibes, 'VIBES', 3] };

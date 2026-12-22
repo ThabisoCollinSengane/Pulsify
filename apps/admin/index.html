@@ -2111,7 +2111,8 @@ async function reviewEvent(eventId, approve, btn) {
 }
 
 /* ── Labels tab (GET/PATCH /admin/labels, lib/classify.js). Label names come from apps/shared/taxonomy.js ── */
-const TAX = window.PulsefyTaxonomy;
+// Stand-in if taxonomy.js didn't load, so the dashboard still opens
+const TAX = window.PulsefyTaxonomy || new Proxy({ genres: v => String(v || '').split(',').filter(Boolean), toIds: (l, v) => [].concat(v || []), toId: () => null, nameOf: (l, id) => id || '', genreNames: v => v || '', priceLevel: () => null }, { get: (o, k) => o[k] || [] });
 document.getElementById('ae-genre').innerHTML = '<option value="">Pick a genre</option>' + TAX.GENRES.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
 let LABEL_ITEMS = [], _lbEdit = null;   // _lbEdit = { id, genres:Set, vibes:Set }
 async function labelsApi(path, method, body) {
