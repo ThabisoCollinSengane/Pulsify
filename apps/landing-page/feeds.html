@@ -1167,8 +1167,11 @@ function openPostEvent(postId) {
 
 function doShare(postId) {
   const caption = (_posts.find(p => p.id === postId) || {}).caption || '';
-  if (navigator.share) navigator.share({title:'Pulsefy Post', text:caption||'Check this out on Pulsefy!', url:location.href});
-  else { navigator.clipboard?.writeText(location.href); showToast('🔗 Link copied!'); }
+  const url = location.origin + '/feeds?pid=' + encodeURIComponent(postId);
+  const manual = () => window.prompt('Copy this link:', url);
+  if (navigator.share) navigator.share({title:'Pulsefy Post', text:caption||'Check this out on Pulsefy!', url}).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => showToast('🔗 Link copied!'), manual);
+  else manual();
 }
 
 function closeProfOverlay() { document.getElementById('prof-overlay').style.display = 'none'; }

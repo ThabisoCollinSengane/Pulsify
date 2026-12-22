@@ -1259,7 +1259,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
     </div>
     <nav aria-label="Site" style="margin:20px 14px 0;padding:14px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:center;gap:8px 16px;font-size:.68rem">
       <a href="/" style="color:var(--mu2);text-decoration:none">Events</a>
-      <a href="/map" style="color:var(--mu2);text-decoration:none">Map</a>
+      <a href="/?tab=map" onclick="showTab('map');return false" style="color:var(--mu2);text-decoration:none">Map</a>
       <a href="/feeds" style="color:var(--mu2);text-decoration:none">Community</a>
       <a href="/organizer" style="color:var(--mu2);text-decoration:none">For Organisers</a>
       <a href="/business" style="color:var(--mu2);text-decoration:none">For Businesses</a>
@@ -1333,7 +1333,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
     <button class="chip" id="nm-25km" onclick="setNearMeRadius(25,this)" style="display:none">25km</button>
     <button class="chip" id="nm-50km" onclick="setNearMeRadius(50,this)" style="display:none">50km</button>
   </div>
-  <div class="sl"><span id="disc-biz-hdr"><i class="ic ic-flame"></i>Trending spots</span><a href="/map">View map →</a></div>
+  <div class="sl"><span id="disc-biz-hdr"><i class="ic ic-flame"></i>Trending spots</span><a href="/?tab=map" onclick="showTab('map');return false">View map →</a></div>
   <div class="hs" id="disc-biz-row"></div>
   <!-- Squad Deals: group offers featured in discovery (mid-feed, never at top) -->
   <div id="disc-squad-wrap" style="display:none">
@@ -3159,7 +3159,7 @@ function buildCard(ev, idx) {
     <div class="fac" onclick="event.stopPropagation()">
       <button class="ab" aria-label="Like" onclick="toggleLike(this, '${x(ev.id)}', 'events')"><span class="ai">🤍</span><span>${fn(ev.like_count)}</span></button>
       <button class="ab" aria-label="Comments" onclick="openComments('${x(ev.id)}', ${jsStr(ev.name)}, 'events')"><span class="ai">💬</span><span>${fn(ev.comment_count)}</span></button>
-      <button class="ab" aria-label="Share" onclick="shareIt(${jsStr(ev.name)})"><span class="ai">🔗</span></button>
+      <button class="ab" aria-label="Share" onclick="shareIt(${jsStr(ev.name)}, ${jsStr('/e/' + encodeURIComponent(ev.id))})"><span class="ai">🔗</span></button>
       <button class="ab" aria-label="Save" onclick="toggleSave('ev','${x(ev.id)}',this)"><span class="ai">${savedEv.includes(ev.id) ? '🔖' : '🏷'}</span></button>
       <button class="tb2 ${iF ? 'fr' : ''}" onclick="openEv('${x(ev.id)}');event.stopPropagation()">${btnLbl}</button>
     </div>
@@ -3994,7 +3994,7 @@ async function openEv(evId) {
         <button class="rb" onclick="this.classList.toggle('act')"><span class="ri">🔥</span><span class="rl">${fn(Math.round(lc * .6))}</span></button>
         ${/^qkt_/.test(ev.id) ? '' : `<button class="rb" id="ev-rsvp-btn" onclick="rsvpEv('${x(ev.id)}',this)"><span class="ri">${iF ? '✅' : '🎟'}</span><span class="rl" id="ev-rsvp-count">${fn(ev.attendance_count || 0)}</span></button>`}
         <button class="rb" onclick="toggleSave('ev','${x(ev.id)}',this)"><span class="ri">${savedEv.includes(ev.id) ? '🔖' : '🏷'}</span><span class="rl">Save</span></button>
-        <button class="rb" onclick="shareIt(${jsStr(ev.name)})"><span class="ri">🔗</span><span class="rl">Share</span></button>
+        <button class="rb" onclick="shareIt(${jsStr(ev.name)}, ${jsStr('/e/' + encodeURIComponent(ev.id))})"><span class="ri">🔗</span><span class="rl">Share</span></button>
         <button class="rb" onclick="openReportModal('${x(ev.id)}',${jsStr(ev.name)})"><span class="ri">🚩</span><span class="rl">Report</span></button>
         <button class="rb act" id="lumi-open-btn" onclick="openLumiChat('${x(ev.id)}',${jsStr(ev.name)})"><span class="ri" style="line-height:1;display:inline-flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FF5C00"/><stop offset="100%" stop-color="#FF2D78"/></linearGradient></defs><path d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8Z" fill="url(#lg1)"/></svg></span><span class="rl" style="color:var(--or)">Ask Lumi</span></button>
       </div>
@@ -4665,7 +4665,7 @@ async function openBiz(bizId) {
         <div class="bzx-hb">
           <button class="bzx-hbtn${bizLiked ? ' lk' : ''}" onclick="toggleLike(this,${jsStr(b.id)},'businesses')" aria-label="Like"><span class="ai">${bizLiked ? '❤️' : '🤍'}</span><span class="bzx-hc">${fn(bizLikeCount || 0)}</span></button>
           <button class="bzx-hbtn" onclick="toggleSave('biz',${jsStr(b.id)},this)" aria-label="Save"><span class="ri">${savedBz.includes(b.id) ? '🔖' : '🏷'}</span></button>
-          <button class="bzx-hbtn" onclick="shareIt(${jsStr(b.name)})" aria-label="Share"><span class="ri">🔗</span></button>
+          <button class="bzx-hbtn" onclick="shareIt(${jsStr(b.name)}, ${jsStr('/?bid=' + encodeURIComponent(b.id))})" aria-label="Share"><span class="ri">🔗</span></button>
         </div>
         ${photos.length ? `<div class="bzx-pc"><button onclick="_bizShowGallery()" aria-label="See all photos">📷 ${photos.length}</button>${photos.length > 1 ? `<span class="bzhero-ct">1/${photos.length}</span>` : ''}</div>` : ''}
         ${photos.length > 1 ? `${photos.length <= 10 ? `<div class="bzhero-dots">${photos.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}<button class="bzar l" onclick="_bizHeroStep(-1)" aria-label="Previous photo">‹</button><button class="bzar r" onclick="_bizHeroStep(1)" aria-label="Next photo">›</button>` : ''}
@@ -8195,7 +8195,19 @@ async function toggleSave(type, id, btn) {
     await sb.from('saved_items').delete().eq('user_id', session.user.id).eq('entity_type', type).eq('entity_id', id);
   }
 }
-function shareIt(name) { try { pfTrack('share'); } catch (_) {} if (navigator.share) navigator.share({ title: name, text: 'Check out ' + name + ' on Pulsefy!', url: location.href }); else { navigator.clipboard?.writeText(location.href); showToast('🔗 Link copied!'); } }
+// path = the page to open for whoever gets the link (events: /e/<id>, places: /?bid=<id>).
+function shareIt(name, path) {
+  try { pfTrack('share'); } catch (_) {}
+  const url = location.origin + (path || '/');
+  if (navigator.share) navigator.share({ title: name, text: 'Check out ' + name + ' on Pulsefy!', url }).catch(() => {});
+  else _copyLink(url, '🔗 Link copied!');
+}
+// Copies text; if the browser blocks copying, shows it to copy by hand.
+function _copyLink(text, msg) {
+  const manual = () => window.prompt('Copy this:', text);
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast(msg), manual);
+  else manual();
+}
 
 
 /* ── Friend search & follow ── */
@@ -10880,8 +10892,8 @@ function sqJoinDeal(dealId, title, venue) {
   const msg = `🔥 My squad is joining the "${title}" deal at ${venue}! Check it out on Pulsefy 👉 ${window.location.origin}`;
   if (navigator.share) {
     navigator.share({ title: 'Squad Deal — ' + title, text: msg }).catch(() => {});
-  } else if (navigator.clipboard) {
-    navigator.clipboard.writeText(msg).then(() => showToast && showToast('Deal link copied! Share with your squad 🎁'));
+  } else {
+    _copyLink(msg, 'Deal link copied! Share with your squad 🎁');
   }
 }
 
@@ -11184,11 +11196,7 @@ function sqShareInvite(squadId, squadName, method) {
     navigator.share({ title: squadName + ' — Pulsefy Squad', text, url }).catch(() => {});
   } else {
     // copy link (also fallback for share if navigator.share unavailable)
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(url).then(() => showToast('🔗 Invite link copied!'));
-    } else {
-      showToast('🔗 ' + url);
-    }
+    _copyLink(url, '🔗 Invite link copied!');
   }
 }
 

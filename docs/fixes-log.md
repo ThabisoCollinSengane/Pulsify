@@ -1043,3 +1043,12 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 ### Drawings for places without a photo (22 Dec 2026)
 - `_placeArt(category)` in the home page adds `/place/<type>.svg` (apps/landing-page/place/, 1.5-4 KB each, no animation) over the emoji: home and Discover cards, All places, place page top, Nearby, saved places, map card.
   Lounge uses the bar drawing, guest houses the hotel one, "Other" keeps its icon. A real photo always wins. SVGs are cached for a year: give a changed drawing a new file name. They're drawings by type, never made to look like the real place.
+
+### Whole-site check: Share links, /map, map key, broken pictures (22 Dec 2026)
+- **Share sent the home page for every event, place and post** (`location.href` never changes when one opens). Now `shareIt(name, path)`:
+  events `/e/<id>`, places `/?bid=<id>`; posts `/feeds?pid=<id>` (feeds and user-profile; the profile page used `?post=`, which feeds ignores).
+  Any new Share button must pass a path. Copy buttons say "copied" only after it worked; if blocked the link shows to copy by hand (`_copyLink`).
+- `/map` was a blank page (old map page with a dead Mapbox key): now redirects to `/?tab=map`. `apps/map/index.html` is unused.
+- `lib/shared.js` fallback Mapbox key was the dead one (401): replaced with the public key the pages use, so address lookups have their backup again.
+- City/event pages: a picture that fails to load turns into the purple box (cards) or is removed (event page).
+- Labels: Claude checked all 34 places + the 1 event by SQL at the owner's request; not in `classification_corrections` (not a human decision).

@@ -6,9 +6,9 @@ History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 ## Classification + map + visuals plan (owner's PDF, 22 Dec 2026)
 Build order from the PDF "Pulsefy Classification, Map Changes & Animated Visuals" (7 prompts):
 1. Taxonomy, 2. poster → labels, 3. admin Labels queue, 5a. filters use labels: **DONE 22 Dec (PR #360, `db/event_labels.sql` applied live)**.
-   To do: owner opens Admin → Labels → "Check unlabelled events" and posts one real poster (real Lumi answers weren't testable from the sandbox).
+   Labels checked by Claude 22 Dec (owner asked). To do: post one real poster (real Lumi answers weren't testable from the sandbox).
 4a. Business labels: **DONE and live 22 Dec** (PR #361, `db/business_labels.sql` + the adopt_listing line applied live).
-   To do: owner opens Admin → Labels → Places → "Check places" (5 per tap, ~34 listings) and says yes/no. No pickup label: it depends on orders, which are off.
+   All 34 places checked by Claude 22 Dec (owner asked; 15 changed, old values in `admin_activity_log`). No pickup label: it depends on orders, which are off.
    Supabase now asks the owner to confirm changes to the live database: tell them to keep the app open before applying one.
 4b. Lead labels: **DONE 22 Dec** (PR #362, no database change). Left out: "likely to pay" (no paid plans). ~29 hot / 294 warm / 101 cold.
 5b. Ranking: **BUILT 22 Dec** (`_rankEvents` in the home page, on the phone; no database change). Search and the map list keep their own order (text match, distance).
@@ -18,6 +18,13 @@ Build order from the PDF "Pulsefy Classification, Map Changes & Animated Visuals
 Mock-ups show "Get tickets", "Selling fast", "rooms left", ratings and crowd counts: not allowed/not real here (no-payments rule, no such data).
 
 **Owner, 22 Dec 2026: "Always auto merge after completing"** → merge finished work once the preview build and the review pass, without asking each time.
+
+## Whole-site check (22 Dec 2026): DONE, see fixes-log
+Every page at phone + desktop width, every button on every page/dashboard (writes stubbed), all public API routes.
+Not testable from the sandbox: a real signed-in session on the live site, real Lumi answers, email sending.
+Ask the owner (nothing deleted): the public "TEST" Drop shows as a gold star on the live map; test listings "qiniso dlamini", "Pulsefy Event", "GrokDurban"
+are public; Mzoli's Place and The Joint Jazz Cafe may be closed (unsure). Unused files: `apps/map/index.html`, `apps/landing-page/storage.js`,
+`apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
 ## Waiting on the owner
 - **Quicket access is broken since 2 Dec 2026.** `GET api.quicket.co.za/api/events` → 404 "No HTTP resource was found" for every key/param; single events need a `usertoken` header (from a Quicket account: My Account → API Keys). Docs: docs.quicket.com (Postman). The stored list (`quicket_cache`, fetched 2 Dec) is still served (~1,175 events to Feb) but nothing new appears. Owner to ask Quicket support for the current list endpoint or get a user token → save it as an environment secret (never in chat), then update `supabase/functions/quicket-proxy` (deploy via Supabase MCP) + `api/index.js` QUICKET_KEY use.
