@@ -26,7 +26,7 @@
       <div style="font-size:.62rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu,#9A8BC4);margin-bottom:6px">Results on Pulsefy</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">
         ${tile(r.visits || 0, 'said the visit code at your place', 'dvr-' + esc(id))}
-        ${tile(r.view || 0, 'opened from the video link')}${tile(r.pin || 0, 'tapped the ⭐ on the map')}
+        ${tile(r.view || 0, 'opened from the video link')}${tile(r.pin || 0, 'tapped the Drop box on the map')}
         ${tile(r.directions || 0, 'tapped Directions')}${kind === 'event' ? tile(r.tickets || 0, 'tapped Get tickets') : ''}
         ${tile(ba(r.saves_before, r.saves_after), 'saves, 14 days before → after')}${kind === 'event' ? tile(ba(r.likes_before, r.likes_after), 'likes, 14 days before → after') : ''}
       </div>
