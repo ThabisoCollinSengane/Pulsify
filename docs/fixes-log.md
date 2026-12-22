@@ -1023,3 +1023,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 ### Home: one event tonight fills the row (22 Dec 2026)
 - `#tonight-rail-row` / `#feed-break-weekend` with a single `.bc` card: full width (max 560px) with a 190px photo. The genre icon sits behind the photo, so a photo that
   fails to load no longer leaves a dark box.
+
+### Event ranking on the phone (22 Dec 2026)
+- `_rankEvents` / `RANK` (apps/landing-page/index.html) orders the feed, the Quicket list and the Tonight/Trending rows; it replaced `_proximityRank`. In the page because most
+  events come from Quicket in the browser and have no server `rank_score`; the base for those is 30 minus days away. One point is about one day.
+- Factors: starting soon, finished (down; without an end time that means started 8+ hours ago, because markets run all day), real "going" numbers, profile genres + opened/saved genres and vibes, complete listing, near you. Pickup orders: off, not counted.
+- Taste (`p_taste`) lives only in localStorage, belongs to one account (`u`), needs a few taps to count, halves over 40 points, and is removed on every sign-out (home, organiser, business, admin). Never send it to the server without changing /privacy.

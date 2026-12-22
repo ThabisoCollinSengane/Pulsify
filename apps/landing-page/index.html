@@ -2860,7 +2860,7 @@ async function loadFeed(resetPage = false, append = false) {
       clearTimeout(_timer);
     }
     if (myReq !== _feedReqId) return;
-    const events = _proximityRank(json.events || []);
+    const events = _rankEvents(json.events || []);
     const count  = json.total  || events.length;
     feedTotalPages = json.total_pages || Math.ceil(count / limit) || 1;
     _feedFinal = feedPage >= feedTotalPages;
@@ -3034,8 +3034,9 @@ async function loadQuicketDirect(container, city, genre, gen) {
     if (!fresh.length) return;
 
     const isSupaFallback = src === 'supabase-fallback';
-    const freeEvs = fresh.filter(e => e.is_free);
-    const paidEvs = fresh.filter(e => !e.is_free);
+    const ranked = _rankEvents(fresh);
+    const freeEvs = ranked.filter(e => e.is_free);
+    const paidEvs = ranked.filter(e => !e.is_free);
     let html = '';
     if (freeEvs.length) {
       html += `<div style="font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;color:var(--li);padding:16px 14px 8px;display:flex;align-items:center;gap:8px">🆓 Free events</div>`;
@@ -3736,10 +3737,10 @@ async function loadTonightRail() {
         : _railQk(),
     ]);
     const seen = new Set();
-    let events = [...dbEvs, ...qkEvs].filter(e => { const fp = _evFp(e); if (seen.has(fp)) return false; seen.add(fp); return true; }).slice(0, 8);
+    let events = [...dbEvs, ...qkEvs].filter(e => { const fp = _evFp(e); if (seen.has(fp)) return false; seen.add(fp); return true; });
     if (!events.length) { wrap.style.display = 'none'; return; }   // never show an empty section
     const hasLoc = userLat != null && userLon != null;
-    if (hasLoc) events = _proximityRank(events);
+    events = _rankEvents(events).slice(0, 8);
     if (lbl) lbl.textContent = hasLoc ? 'Tonight Near You' : 'Happening Tonight';
     row.innerHTML = events.map(buildTonightCard).join('');
     wrap.style.display = '';
@@ -3758,7 +3759,7 @@ async function loadTrendingRail() {
     _fillTicker(events);
     const lbl = document.getElementById('trending-rail-lbl');
     if (lbl) lbl.lastChild.textContent = (userLat != null && userLon != null) ? 'Trending near you' : 'Trending';
-    events = _proximityRank(events).slice(0, 8);
+    events = _rankEvents(events).slice(0, 8);
     row.innerHTML = events.map(buildTrendingCard).join('');
     wrap.style.display = '';
   } catch (e) { wrap.style.display = 'none'; _fillTicker([]); _tickerWithQuicket([]); console.warn('[TrendingRail]', e.message); }
@@ -3871,6 +3872,7 @@ async function openEv(evId) {
       window._evDetailCache[evId] = { ev, tiers, photos, t: Date.now() };
     }
 
+    if (!_cd) _noteTaste(ev, 1);   // first open this visit
     selTier = tiers[0] || null; selQty = 1;
     window._tierCache = window._tierCache || {};
     window._tierCache[evId] = tiers;
@@ -4967,25 +4969,81 @@ function _distLabel(ev) {
   return km < 1 ? Math.round(km * 1000) + 'm' : (km < 10 ? km.toFixed(1) : Math.round(km)) + 'km';
 }
 
-// Proximity-aware re-rank of a batch of events. Adds the 4th ranking term
-// (proximity) on top of the server's rank_score (hype + engagement + recency).
-// No-op unless the user has shared their location. Applied per-batch so it
-// blends nearby events toward the top of each loaded page without ever
-// reordering cards already on screen (keeps infinite scroll stable). Promoted
-// (is_frontline) events always stay first.
-function _proximityRank(events) {
-  if (userLat == null || userLon == null) return events;
-  const scored = events.map((ev, i) => {
-    const lat = parseFloat(ev.venue_lat), lon = parseFloat(ev.venue_lon);
-    let bonus = 0;
-    if (lat && lon) {
-      const km = _haversineKm(userLat, userLon, lat, lon);
-      if (isFinite(km)) bonus = Math.max(0, 50 - km); // within 50km gets up to +50
+// Event ranking for the feed, the Quicket list and the Tonight / Trending rows. Runs on the phone because
+// that is the only place our events and Quicket's meet, and so a fan's taste never has to leave it.
+// Points are added to a base; one point is worth about one day, so nothing jumps more than a few weeks:
+//   base       our events: the server's rank_score (featured, hype, likes, comments, going, soon, new).
+//              Quicket events have none: 30 for today, one less per day further away.
+//   SOON       starts within 3 hours. Half that if it is later today.
+//   OVER       was on today and has finished: goes down. Most lists have no end time, and markets run all day,
+//              so without one that means it started more than 8 hours ago.
+//   BUSY       on today and people said they're going, up to this many points. Real numbers only, never a guess.
+//   GENRE/VIBE matches what this fan picked in their profile, or opens and saves most (_taste).
+//   COMPLETE   photo, description, price or free, and a confirmed pin: a listing you can actually plan with.
+//   NEAR       within 50 km, more the closer it is. Only when the fan shared their location.
+// Pickup orders don't count: orders are off, so there are none to count.
+// Applied per batch, so cards already on screen never move. Featured events stay first.
+const RANK = { SOON: 20, OVER: -40, BUSY: 15, GENRE: 12, VIBE: 6, COMPLETE: 6, NEAR: 50 };
+function _rankPoints(ev, taste) {
+  const now = Date.now();
+  const today = _sastDate(0), day = String(ev.date_local || '').slice(0, 10);
+  let p = ev.rank_score != null ? ev.rank_score : Math.max(0, 30 - Math.round((Date.parse(day) - Date.parse(today)) / 864e5) || 0);
+  if (day === today) {
+    const start = Date.parse(day + 'T' + String(ev.time_local || '').slice(0, 5) + ':00+02:00');   // NaN without a time
+    if (start > now) p += start - now <= 3 * 3600e3 ? RANK.SOON : RANK.SOON / 2;
+    else if (start <= now && (ev.end_time_local ? !_evLiveNow(ev) : now - start > 8 * 3600e3)) p += RANK.OVER;
+    p += Math.min(RANK.BUSY, ev.attendance_count || 0);
+  }
+  const best = (map, ids) => ids.reduce((m, id) => id === 'other' ? m : Math.max(m, map[id] || 0), 0);
+  p += RANK.GENRE * best(taste.g, TAX.genres(ev.genre)) + RANK.VIBE * best(taste.v, ev.vibes || []);
+  p += RANK.COMPLETE * [ev.image_url, ev.description, ev.is_free || ev.price_min, (ev.location_confidence || 0) >= 80].filter(Boolean).length / 4;
+  const lat = parseFloat(ev.venue_lat), lon = parseFloat(ev.venue_lon);
+  if (userLat != null && userLon != null && lat && lon) {
+    const km = _haversineKm(userLat, userLon, lat, lon);
+    if (isFinite(km)) p += Math.max(0, RANK.NEAR - km);
+  }
+  return p;
+}
+function _rankEvents(events) {
+  const taste = _taste();
+  return events.map((ev, i) => ({ ev, i, p: _rankPoints(ev, taste), front: ev.is_frontline ? 1 : 0 }))
+    .sort((a, b) => (b.front - a.front) || (b.p - a.p) || (a.i - b.i)).map(s => s.ev);
+}
+// What this fan likes, 0 to 1 per genre and vibe: profile picks count full; opened and saved events count by how
+// often. The counts (p_taste) stay on this phone and are cleared when they sign out. See /privacy section 10.
+function _taste() {
+  const g = {}, v = {};
+  let t = {}, picks = [];
+  t = _tasteStore();
+  try { picks = (JSON.parse(localStorage.getItem('p_profile')) || {}).genres || []; } catch (_) {}
+  // A few taps before it counts, so one curious look doesn't reorder the feed
+  for (const [out, seen] of [[g, t.g || {}], [v, t.v || {}]]) { const top = Math.max(3, ...Object.values(seen)); for (const id in seen) out[id] = seen[id] / top; }
+  for (const id of TAX.genres(picks)) if (id) g[id] = 1;
+  return { g, v };
+}
+// The counts belong to one person: another account on this phone (or nobody signed in any more) starts fresh.
+// What someone opened before signing in counts for them.
+function _tasteUser() { try { return (JSON.parse(localStorage.getItem('p_user')) || {}).id || ''; } catch (_) { return ''; } }
+function _tasteStore() {
+  try {
+    const t = JSON.parse(localStorage.getItem('p_taste')) || {};
+    if (!t.u || t.u === _tasteUser()) return t;
+    localStorage.removeItem('p_taste');
+  } catch (_) {}
+  return {};
+}
+function _noteTaste(ev, points) {
+  if (!ev) return;
+  try {
+    const t = _tasteStore();
+    t.u = _tasteUser() || t.u;
+    for (const [k, ids] of [['g', TAX.genres(ev.genre)], ['v', ev.vibes || []]]) {
+      const m = t[k] = t[k] || {};
+      ids.forEach(id => { if (id !== 'other') m[id] = (m[id] || 0) + points; });
+      if (Math.max(0, ...Object.values(m)) > 40) for (const id in m) m[id] = m[id] / 2;   // old habits fade
     }
-    return { ev, i, blended: (ev.rank_score || 0) + bonus, front: ev.is_frontline ? 1 : 0 };
-  });
-  scored.sort((a, b) => (b.front - a.front) || (b.blended - a.blended) || (a.i - b.i));
-  return scored.map(s => s.ev);
+    localStorage.setItem('p_taste', JSON.stringify(t));
+  } catch (_) {}
 }
 
 // Phase-1 business ranking: blend proximity(0.5) + rating-as-hype(0.3) +
@@ -7439,7 +7497,7 @@ function renderProfile() {
   const soBtn = document.getElementById('signout-btn');
   if (soBtn) soBtn.onclick = async () => {
     try { const sb2 = getSB(); if (sb2) await sb2.auth.signOut(); } catch(e) {}
-    ['p_user','p_profile','p_token','p_sev','p_sbiz'].forEach(k => localStorage.removeItem(k));
+    ['p_user','p_profile','p_token','p_sev','p_sbiz','p_taste'].forEach(k => localStorage.removeItem(k));
     window.location.href = '/signin';
   };
 
@@ -7909,7 +7967,7 @@ async function toggleSave(type, id, btn) {
   const lsKey = type === 'ev' ? 'p_sev' : 'p_sbiz';
   const i = arr.indexOf(id);
   const adding = i === -1;
-  if (adding) { arr.push(id); showToast('🔖 Saved!'); } else { arr.splice(i, 1); showToast('Removed'); }
+  if (adding) { arr.push(id); showToast('🔖 Saved!'); if (type === 'ev') _noteTaste((window._evDetailCache?.[id] || {}).ev || [...(eventsForMap || []), ..._searchHits].find(e => String(e.id) === String(id)), 3); } else { arr.splice(i, 1); showToast('Removed'); }
   localStorage.setItem(lsKey, JSON.stringify(arr));
   if (btn) btn.querySelector('.ri,.ai').textContent = arr.includes(id) ? '🔖' : '🏷';
   const sb = getSB(); if (!sb) return;
@@ -9361,7 +9419,7 @@ async function initSupabaseSession() {
       .eq('id', session.user.id).single();
     if (profile?.suspended) {
       await sb.auth.signOut();
-      localStorage.removeItem('p_user'); localStorage.removeItem('p_profile'); localStorage.removeItem('p_token');
+      localStorage.removeItem('p_user'); localStorage.removeItem('p_profile'); localStorage.removeItem('p_token'); localStorage.removeItem('p_taste');
       showToast('Your account has been suspended. Contact support.', 'err');
       return;
     }
@@ -9470,7 +9528,7 @@ async function initSupabaseSession() {
       // Supabase cleared its session (token refresh failed, explicit sign-out, etc.)
       // Sync our custom cache so the UI reflects the real state
       try {
-        ['p_user','p_profile','p_token','p_sev','p_sbiz'].forEach(k => localStorage.removeItem(k));
+        ['p_user','p_profile','p_token','p_sev','p_sbiz','p_taste'].forEach(k => localStorage.removeItem(k));
         currentUser = null;
         const btn = document.getElementById('auth-btn');
         if (btn) { btn.textContent = 'Sign In'; btn.onclick = null; delete btn.dataset.href; }
