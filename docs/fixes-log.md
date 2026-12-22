@@ -985,3 +985,15 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   Same secret is used by organiser-posts.yml and db-backup.yml. Fix: owner sets it to the new `sb_secret_…` key.
 - New `reuse_run` input on Scrape Leads (`REUSE_RUN` in scripts/scrape-durban-social.js): re-saves an earlier Apify
   run's results for free (one-platform scans only; Apify keeps them ~7 days). That run: `uzlrEkAwieAfsKFYE`.
+
+### 22 Dec 2026 — Solid labels (classification), from Pulsefy_Classification_Map_Visuals.pdf prompts 1–3 + the filters of 5
+- Before: 49 spellings of ~27 genres in `events`, 7+ copied genre lists, free-text genre on the business page, no confidence.
+- `apps/shared/taxonomy.js` = one fixed list for browser + server. `db/event_labels.sql`: trigger `trg_clean_event_labels` turns any write
+  into known genres/vibes (generated `norm_genre`, `known_vibes`), columns `events.vibes`, `events.setting`, tables `event_label_checks` and
+  `classification_corrections` (service role only), view `events_ranked` + vibes/setting, pending_reason `labels`.
+- `lib/classify.js`: organiser's pick > clear words in the text > Lumi (Lumi alone is capped at 0.89, so always flagged). 0.9+ live, 0.7–0.89
+  live + flagged, below 0.7 held. No genre at all → 422 `PICK_GENRE` (the form asks) instead of a silent hold. Admin events are never held.
+  Dress code and age limit come only from the organiser or the text, never a Lumi guess. Price level is worked out from the price.
+- Create Event: date, time, place and price need 0.9 from Lumi, else orange "Check this ✓ It's right", and Publish waits for it.
+- Admin → Labels tab: Approve / Edit / Reject; "Check unlabelled events" does 5 per tap (never takes a live event down).
+- Quicket events still use the proxy's own tags (supabase/functions/quicket-proxy has its own copy of the sport regex).

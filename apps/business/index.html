@@ -740,7 +740,7 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
       <input class="ff" type="text" id="ev-venue" placeholder="e.g. 123 Main Rd, Durban"/>
       <div class="ff-row">
         <div><label class="ff-label">City</label><input class="ff" type="text" id="ev-city" list="sa-cities" placeholder="e.g. Durban"/><datalist id="sa-cities"></datalist></div>
-        <div><label class="ff-label">Genre</label><input class="ff" type="text" id="ev-genre" placeholder="e.g. Gqom, Amapiano"/></div>
+        <div><label class="ff-label">Genre</label><select class="ff" id="ev-genre"></select></div>
       </div>
       <div class="ff-row">
         <div><label class="ff-label">Ticket Price (R)</label><input class="ff" type="number" id="ev-price" placeholder="0 = Free" min="0"/></div>
@@ -977,6 +977,7 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
   </div>
 </div>
 
+<script src="/apps/shared/taxonomy.js"></script>
 <script>
 // On-demand third-party script loader (cached per src) — jsQR is only
 // needed when the QR scanner opens, so it stays off the critical path.
@@ -1000,6 +1001,8 @@ let BIZ = null;
 let orderFilter = 'all';
 let ORDERS = [];
 let lastOrderCount = 0;
+const TAX = window.PulsefyTaxonomy;
+document.getElementById('ev-genre').innerHTML = '<option value="">Pick a genre</option>' + TAX.GENRES.map(g => `<option value="${g.id}">${g.name.replace('&', '&amp;')}</option>`).join('');
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const GENRE_EMOJI = {gqom:'🔊',amapiano:'🎶',nightlife:'🌙',sport:'⚽',march:'✊',food:'🍔',jazz:'🎷',comedy:'😂',house:'🎵',kwaito:'🎤',shisanyama:'🥩',braai:'🔥'};
 
@@ -1263,7 +1266,7 @@ function previewBizEvent() {
     bannerImg.src = thumb.src; banner.style.display = 'block';
   } else { banner.style.display = 'none'; }
   document.getElementById('biz-ev-preview-name').textContent = name;
-  document.getElementById('biz-ev-preview-genre').textContent = genre || 'Event';
+  document.getElementById('biz-ev-preview-genre').textContent = TAX.genreNames(genre) || 'Event';
   document.getElementById('biz-ev-preview-price').textContent = price === 0 ? 'FREE' : 'R' + price;
   const parts = [];
   if (date) parts.push('📅 ' + new Date(date).toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short', year:'numeric' }));
@@ -2089,7 +2092,7 @@ async function renderEvents(filter = 'upcoming') {
     });
     if (!filtered.length) { el.innerHTML = emptyState('🎉', filter === 'past' ? 'No past events' : 'No upcoming events', 'Create your first event. It will appear on the Pulsefy home feed for all users to discover.'); return; }
     el.innerHTML = filtered.map(ev => {
-      const emo = GENRE_EMOJI[(ev.genre || '').toLowerCase()] || '🎉';
+      const emo = GENRE_EMOJI[TAX.genres(ev.genre)[0]] || '🎉';
       const approvalBadge = ev.approved
         ? `<span style="background:rgba(0,229,100,.12);color:#00e564;border:1px solid rgba(0,229,100,.3);border-radius:20px;padding:2px 8px;font-size:.6rem;font-weight:700">✅ Live</span>`
         : `<span style="background:rgba(255,180,0,.1);color:#FFB400;border:1px solid rgba(255,180,0,.25);border-radius:20px;padding:2px 8px;font-size:.6rem;font-weight:700">⏳ Under review</span>`;
@@ -2290,7 +2293,10 @@ async function editEvent(id) {
   setBizEvTime(ev.time_local || '');
   document.getElementById('ev-venue').value = ev.venue_name || '';
   document.getElementById('ev-city').value  = ev.venue_city || '';
-  document.getElementById('ev-genre').value = ev.genre || '';
+  const gSel = document.getElementById('ev-genre'), gs = TAX.genres(ev.genre);
+  gSel.querySelector('[data-multi]')?.remove();
+  if (gs.length > 1) { const o = new Option(TAX.genreNames(ev.genre), gs.join(',')); o.dataset.multi = '1'; gSel.add(o); }   // several genres: keep them
+  gSel.value = gs.join(',');
   document.getElementById('ev-price').value = ev.price_min || 0;
   document.getElementById('ev-desc').value  = ev.description || '';
   document.getElementById('ev-img').value   = ev.image_url || '';

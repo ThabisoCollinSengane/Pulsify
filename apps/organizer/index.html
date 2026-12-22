@@ -218,7 +218,13 @@ select.inp option{background:#1C1140}
 .cf{background:var(--surf);border:1px solid var(--border);border-radius:16px;padding:12px 14px;margin-bottom:10px}
 .cf .inp{margin-bottom:0}
 .cf-l{display:flex;justify-content:space-between;gap:8px;font-size:.72rem;color:var(--mu2);margin-bottom:6px}
-.cf-chk{display:none;color:var(--or);font-weight:700}
+.cf.unsure .cf-l{margin-bottom:12px}
+.cf-chk{display:none;color:var(--or);font-weight:700;background:none;border:0;padding:10px 0;margin:-10px 0;font-family:inherit;font-size:inherit}
+.cf-chk b{margin-left:6px;padding:4px 9px;border:1px solid var(--or);border-radius:50px;white-space:nowrap}
+.lb-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.lb-chip{min-height:36px;border-radius:50px;padding:6px 13px;font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--tx)}
+.lb-chip.on{border-color:var(--or);background:rgba(255,92,0,.15);color:var(--or)}
+.lb-more{border-style:dashed;color:var(--mu2)}
 .cf.unsure{border-color:var(--or);box-shadow:0 0 0 1px rgba(255,107,0,.45)}
 .cf.unsure .cf-chk{display:inline}
 .cf-row{display:flex;gap:8px}
@@ -573,14 +579,14 @@ body.ce-form .sub-back{display:none}
         <div id="lumi-seen" style="display:none;font-size:.72rem;color:var(--cy);margin-top:4px;line-height:1.5"></div>
       </div>
     </div>
-    <div class="cf" id="cf-name"><div class="cf-l"><span>Event name</span><span class="cf-chk">Check this</span></div>
+    <div class="cf" id="cf-name"><div class="cf-l"><span>Event name</span><button type="button" class="cf-chk" onclick="ceOk(this)">Check this <b>✓ It's right</b></button></div>
       <input class="inp" id="ev-name" maxlength="120" placeholder="e.g. All White Picnic"/></div>
-    <div class="cf" id="cf-when"><div class="cf-l"><span>Date and time</span><span class="cf-chk">Check this</span></div>
+    <div class="cf" id="cf-when"><div class="cf-l"><span>Date and time</span><button type="button" class="cf-chk" onclick="ceOk(this)">Check this <b>✓ It's right</b></button></div>
       <div class="cf-row">
         <input class="inp" id="ev-date" type="date" aria-label="Date" style="color-scheme:dark;flex:1.25;min-width:0"/>
         <input class="inp" id="ev-time" type="time" aria-label="Start time" style="color-scheme:dark;flex:1;min-width:0"/>
       </div></div>
-    <div class="cf" id="cf-venue"><div class="cf-l"><span>Venue</span><span class="cf-chk">Check this</span></div>
+    <div class="cf" id="cf-venue"><div class="cf-l"><span>Venue</span><button type="button" class="cf-chk" onclick="ceOk(this)">Check this <b>✓ It's right</b></button></div>
       <input class="inp" id="ev-venue" maxlength="120" placeholder="e.g. Zet Estate"/>
       <div id="ce-town" class="ce-town" style="display:none"><span>📍 <span id="ce-town-n"></span></span><button type="button" class="ce-link" onclick="ceTownEdit()">Change town</button></div>
       <div id="ce-town-pick">
@@ -591,21 +597,27 @@ body.ce-form .sub-back{display:none}
       <div id="ev-loc-msg" style="font-size:.7rem;color:var(--mu2);margin-top:4px;min-height:14px">Fans use this pin to find you. Drag it onto the exact building.</div>
       <input type="hidden" id="ev-lat"/><input type="hidden" id="ev-lon"/>
     </div>
-    <div class="cf" id="cf-price"><div class="cf-l"><span>Price</span><span class="cf-chk">Check this</span></div>
+    <div class="cf" id="cf-price"><div class="cf-l"><span>Price</span><button type="button" class="cf-chk" onclick="ceOk(this)">Check this <b>✓ It's right</b></button></div>
       <label class="ce-sw"><span>Free entry</span><input type="checkbox" id="ev-free" checked onchange="ceFreeChanged()"/><i aria-hidden="true"></i></label>
       <div id="ce-paid" class="cf-row" style="display:none;align-items:center;margin-top:8px">
         <span style="font-size:.86rem;color:var(--mu2);flex-shrink:0">From R</span>
         <input class="inp" id="ev-price" type="number" min="1" max="20000" inputmode="numeric" placeholder="200" aria-label="Cheapest ticket price in rand"/>
       </div></div>
-    <div class="cf" id="cf-link"><div class="cf-l"><span id="ce-link-l">Event link (optional)</span><span class="cf-chk">Check this</span></div>
+    <div class="cf" id="cf-link"><div class="cf-l"><span id="ce-link-l">Event link (optional)</span><button type="button" class="cf-chk" onclick="ceOk(this)">Check this <b>✓ It's right</b></button></div>
       <input class="inp" id="ev-url" type="url" inputmode="url" maxlength="300" autocapitalize="off" placeholder="e.g. your Quicket page"/>
       <div class="cf-h" id="ce-link-h">Where fans find out more. Needed when it's not free.</div></div>
 
     <details class="ce-more" id="ce-more">
-      <summary><span class="ce-more-i" aria-hidden="true">☰</span><span style="flex:1;min-width:0"><span class="ce-more-t">Add more details</span><span class="ce-more-s">Lineup, genres, description, address, contacts, banner</span></span><span class="ce-more-c" aria-hidden="true">⌄</span></summary>
+      <summary><span class="ce-more-i" aria-hidden="true">☰</span><span style="flex:1;min-width:0"><span class="ce-more-t">Add more details</span><span class="ce-more-s">Genres, vibe, lineup, description, contacts, banner</span></span><span class="ce-more-c" aria-hidden="true">⌄</span></summary>
       <div class="ce-more-b">
-        <div class="cf-l"><span>Genres, tap all that apply</span></div>
-        <div id="ev-genre-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
+        <div class="cf" id="cf-genre"><div class="cf-l"><span>Genres, tap all that apply</span><span class="cf-chk">Pick at least one</span></div>
+          <div id="ev-genre-chips" class="lb-chips" style="margin-bottom:0"></div></div>
+        <div class="cf-l"><span>Vibe, up to 3</span></div>
+        <div id="ev-vibe-chips" class="lb-chips"></div>
+        <div class="cf-row">
+          <select class="inp" id="ev-dress" aria-label="Dress code"></select>
+          <select class="inp" id="ev-age" aria-label="Age limit"></select>
+        </div>
         <textarea class="inp" id="ev-lineup" rows="2" placeholder="Lineup: artists / DJs, comma or one per line"></textarea>
         <textarea class="inp" id="ev-desc" placeholder="Event description" maxlength="500"></textarea>
         <button type="button" class="btn-sec" id="lumi-cap-btn" style="padding:8px 14px;font-size:.78rem;min-height:44px;margin-bottom:4px" onclick="lumiCaption()">✨ Write it nicely with Lumi</button>
@@ -1141,21 +1153,14 @@ body.ce-form .sub-back{display:none}
       <div style="height:10px"></div>
       <input class="inp" id="edit-ev-venue" placeholder="Venue name *"/>
       <input class="inp" id="edit-ev-city" placeholder="City / suburb *"/>
-      <select class="inp" id="edit-ev-genre">
-        <option value="">Select genre…</option>
-        <option value="amapiano">Amapiano</option>
-        <option value="gqom">Gqom</option>
-        <option value="hiphop">Hip Hop</option>
-        <option value="house">House</option>
-        <option value="afrobeats">Afrobeats</option>
-        <option value="rock">Rock</option>
-        <option value="gospel">Gospel</option>
-        <option value="jazz">Jazz</option>
-        <option value="sport">Sport</option>
-        <option value="comedy">Comedy</option>
-        <option value="maskandi">Maskandi</option>
-        <option value="other">Other</option>
-      </select>
+      <div class="cf-l"><span>Genres, tap all that apply</span></div>
+      <div id="edit-genre-chips" class="lb-chips"></div>
+      <div class="cf-l"><span>Vibe, up to 3</span></div>
+      <div id="edit-vibe-chips" class="lb-chips"></div>
+      <div class="cf-row">
+        <select class="inp" id="edit-dress" aria-label="Dress code"></select>
+        <select class="inp" id="edit-age" aria-label="Age limit"></select>
+      </div>
       <textarea class="inp" id="edit-ev-desc" placeholder="Description (optional)" maxlength="500" style="min-height:80px;resize:none"></textarea>
       <div style="font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:5px">Contact for fans (optional)</div>
       <input class="inp" id="edit-ev-org-name" maxlength="80" placeholder="Organiser name shown on the event" style="display:none"/>
@@ -1212,6 +1217,7 @@ body.ce-form .sub-back{display:none}
 
 <div class="toast" id="toast"></div>
 
+<script src="/apps/shared/taxonomy.js"></script>
 <script>
 // On-demand third-party script loader (cached per src) — jsQR is only
 // needed when the QR scanner opens, so it stays off the critical path.
@@ -1580,7 +1586,7 @@ function previewEventForm() {
   const parts = ['📅 ' + dateLabel];
   parts.push('🕐 ' + (time || 'Time not set'));
   parts.push('📍 ' + venue + ', ' + city);
-  if (genre) parts.push('🎵 ' + genre.split(',').map(g => g.charAt(0).toUpperCase() + g.slice(1)).join(', '));
+  if (genre) parts.push('🎵 ' + TAX.genreNames(genre));
   document.getElementById('ev-preview-meta').textContent = parts.join(' · ');
 
   // Ticket tiers
@@ -2014,7 +2020,7 @@ function _orgHeader() {
   _orgAv(document.getElementById('h-av')); _orgAv(document.getElementById('m-av'));
 }
 // One read of the organiser's events, shared by Home, Events and Grow (30 s).
-const ORG_EV_COLS = 'id,name,date_local,time_local,venue_name,venue_city,genre,description,image_url,approved,is_active,venue_lat,venue_lon,location_confidence,price_min,is_free,organiser_name,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook,like_count,attendance_count,share_count';
+const ORG_EV_COLS = 'id,name,date_local,time_local,venue_name,venue_city,genre,vibes,dress_code,age_restriction,description,image_url,approved,is_active,venue_lat,venue_lon,location_confidence,price_min,is_free,organiser_name,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook,like_count,attendance_count,share_count';
 let _orgEvP = null, _orgEvAt = 0;
 function _loadOrgEvents(force) {
   if (!_orgEvP || force || Date.now() - _orgEvAt > 30000) {
@@ -2354,7 +2360,7 @@ function openDiscoverPreview(evId) {
     <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:1.1rem;margin-bottom:8px;color:var(--tx)">${xe(ev.name)}</div>
     ${d ? `<div style="font-size:.8rem;color:var(--mu2);margin-bottom:4px">📅 ${xe(d)}${time?' · '+xe(time):''}</div>` : ''}
     ${ev.venue_name||ev.venue_city ? `<div style="font-size:.8rem;color:var(--mu2);margin-bottom:4px">📍 ${xe([ev.venue_name,ev.venue_city].filter(Boolean).join(', '))}</div>` : ''}
-    ${ev.genre ? `<div style="font-size:.8rem;color:var(--mu2);margin-bottom:10px">🎵 ${xe(ev.genre)}</div>` : ''}
+    ${ev.genre ? `<div style="font-size:.8rem;color:var(--mu2);margin-bottom:10px">🎵 ${xe(TAX.genreNames(ev.genre))}</div>` : ''}
     <div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;color:${ev.is_free?'var(--li)':'var(--or)'};margin-bottom:12px">${price}</div>
     ${ev.description ? `<div style="font-size:.82rem;color:var(--mu2);line-height:1.6;white-space:pre-wrap;word-break:break-word">${xe(ev.description)}</div>` : ''}
   </div>`;
@@ -2659,6 +2665,7 @@ function _ceMarkUnsure(keys) {
     el.addEventListener('input', clear, { once: true }); el.addEventListener('change', clear, { once: true });
   });
 }
+function ceOk(btn) { btn.closest('.cf').classList.remove('unsure'); }
 function ceFreeChanged() {
   const free = document.getElementById('ev-free').checked;
   document.getElementById('ce-paid').style.display = free ? 'none' : 'flex';
@@ -2694,7 +2701,7 @@ function _ceClearForm() {
     .forEach(id => { document.getElementById(id).value = ''; });
   _evPinSource = null; _evDupImg = null; _cePoster = null; _ceContactsFilled = false; _ceFrom = null;
   document.getElementById('ev-pin-box').innerHTML = '<button type="button" class="btn-sec" style="width:100%;min-height:44px;font-size:.78rem" onclick="openEvPin()">📍 Place the pin on the venue</button>';
-  resetEvCity(); resetEvGenres(); resetOrgEvTime(); setCapStatus('');
+  resetEvCity(); resetEvLabels(); resetOrgEvTime(); setCapStatus('');
   document.getElementById('ev-img-file').value = '';
   document.getElementById('ev-img-preview').style.display = 'none';
   document.getElementById('ev-img-thumb').removeAttribute('src');
@@ -2708,7 +2715,7 @@ function _ceClearForm() {
 async function ceDuplicate(id) {
   if (!currentUser) return toast('Please sign in first', 'err');
   let q = sb.from('events')
-    .select('name,venue_name,venue_city,venue_address,venue_lat,venue_lon,genre,description,lineup,image_url,price_min,external_url,organiser_name,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook')
+    .select('name,venue_name,venue_city,venue_address,venue_lat,venue_lon,genre,vibes,dress_code,age_restriction,description,lineup,image_url,price_min,external_url,organiser_name,organiser_whatsapp,organiser_instagram,organiser_tiktok,organiser_facebook')
     .eq('organiser_id', currentUser.id);
   if (id) q = q.eq('id', id);
   const { data: e, error } = await q.order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -2724,8 +2731,8 @@ async function ceDuplicate(id) {
     if (match) { sel.value = match; inp.value = match; } else { sel.value = '__other'; inp.style.display = 'block'; inp.value = e.venue_city; }
     _syncTown();
   }
-  String(e.genre || '').split(',').map(g => g.trim()).filter(g => ORG_GENRES.some(([v]) => v === g)).forEach(g => _evGenres.add(g));
-  renderEvGenreChips();
+  setLabels('ev-genre-chips', 'GENRES', e.genre); setLabels('ev-vibe-chips', 'VIBES', e.vibes);
+  fillLabelSelects('ev', e.dress_code, e.age_restriction);
   const paid = Number(e.price_min) > 0;
   document.getElementById('ev-free').checked = !paid; put('ev-price', paid ? Math.round(Number(e.price_min)) : ''); ceFreeChanged();
   put('ev-url', e.external_url);
@@ -2772,7 +2779,7 @@ function ceSaveDraft(say) {
   CE_FIELDS.forEach(id => { v[id] = document.getElementById(id).value; });
   if (!v['ev-name'].trim() && !v['ev-venue'].trim() && !v['ev-date']) { if (say) toast('Add a name, date or venue first', 'err'); return; }
   const rec = { v, free: document.getElementById('ev-free').checked, contacts: document.getElementById('ev-contacts-on').checked,
-    genres: [..._evGenres], pin: _evPinSource, dupImg: _evDupImg, poster: _cePoster, at: Date.now(), uid: currentUser && currentUser.id };
+    genres: [..._evGenres], vibes: [..._evVibes], dress: readLabel('ev-dress'), age: readLabel('ev-age'), pin: _evPinSource, dupImg: _evDupImg, poster: _cePoster, at: Date.now(), uid: currentUser && currentUser.id };
   try { localStorage.setItem(CE_DRAFT, JSON.stringify(rec)); }
   catch (_) { try { rec.poster = null; localStorage.setItem(CE_DRAFT, JSON.stringify(rec)); } catch (_) { if (say) toast("Couldn't save the draft on this phone", 'err'); return; } }
   if (say) toast('Draft saved on this phone', 'ok');
@@ -2800,8 +2807,7 @@ function ceRestoreDraft() {
   CE_FIELDS.forEach(id => { if (typeof d.v[id] === 'string') document.getElementById(id).value = d.v[id]; });
   if (document.getElementById('ev-city-sel').value === '__other') document.getElementById('ev-city').style.display = 'block';
   _syncTown();
-  (Array.isArray(d.genres) ? d.genres : []).filter(g => ORG_GENRES.some(([v]) => v === g)).forEach(g => _evGenres.add(g));
-  renderEvGenreChips();
+  setLabels('ev-genre-chips', 'GENRES', d.genres); setLabels('ev-vibe-chips', 'VIBES', d.vibes); fillLabelSelects('ev', d.dress, d.age);
   document.getElementById('ev-free').checked = d.free !== false; ceFreeChanged();
   document.getElementById('ev-contacts-on').checked = d.contacts !== false; ceContactsChanged();
   _ceContactsFilled = true;
@@ -2975,7 +2981,10 @@ function fillEventForm(d, file, onlyEmpty) {
     document.getElementById('cf-price').classList.remove('unsure');
     filled.push('tiers');
   } else if (!onlyEmpty) unsure.push('price');
-  if (d.genre && d.genre !== 'other' && !(onlyEmpty && _evGenres.size)) { _evGenres.clear(); _evGenres.add(d.genre); renderEvGenreChips(); filled.push('genre'); }
+  if (Array.isArray(d.genres) && d.genres.length && !(onlyEmpty && _evGenres.size)) { setLabels('ev-genre-chips', 'GENRES', d.genres); filled.push('genre'); }
+  if (Array.isArray(d.vibes) && d.vibes.length && !(onlyEmpty && _evVibes.size)) setLabels('ev-vibe-chips', 'VIBES', d.vibes);
+  if (d.dress_code || d.age_restriction) fillLabelSelects('ev', (onlyEmpty && readLabel('ev-dress')) || d.dress_code, (onlyEmpty && readLabel('ev-age')) || d.age_restriction);
+  if (!_evGenres.size) { document.getElementById('ce-more').open = true; document.getElementById('cf-genre').classList.add('unsure'); }
   if (Array.isArray(d.lineup) && d.lineup.length) set('ev-lineup', d.lineup.join(', '), 'lineup');
   set('ev-desc', d.description, 'description');
   set('ev-url', d.external_url, 'external_url');
@@ -3228,6 +3237,10 @@ async function submitEvent() {
   if (!isFree && !(parseFloat(document.getElementById('ev-price').value) > 0)) return toast('Add the "From R" price, or switch on Free entry', 'err');
   if (!isFree && !evUrl) return toast('Add the link where fans get tickets, e.g. your Quicket page', 'err');
   if (evUrl && !/^https?:\/\/[^\s"'<>]+$/.test(evUrl)) return toast('The link must start with https://', 'err');
+  // Lumi (or a copied event) wasn't sure of the date, place or price: the organiser says it's right first
+  const check = ['cf-when', 'cf-venue', 'cf-price'].map(id => document.getElementById(id)).find(el => el.classList.contains('unsure'));
+  if (check) { check.scrollIntoView({ block: 'center' }); return toast('Check the part marked orange: fix it, or tap "It\'s right"', 'err'); }
+  if (!genre) { ceAskGenre(); return toast('Pick at least one genre so fans can find your event', 'err'); }
   if (!time && !confirm('No start time set. Post without a time?')) return;
   const contactsOn = document.getElementById('ev-contacts-on').checked;
   const contact = id => (contactsOn && document.getElementById(id).value.trim()) || null;
@@ -3274,7 +3287,10 @@ async function submitEvent() {
         venue_province: cityToProvince(city) || currentProfile.province || null,
         venue_address: document.getElementById('ev-addr').value.trim() || null,
         image_url: imgUrl || null,
-        genre: genre || 'other',
+        genre,
+        vibes: [..._evVibes],
+        dress_code: readLabel('ev-dress'),
+        age_restriction: readLabel('ev-age'),
         description: desc || null,
         lineup: document.getElementById('ev-lineup').value.split(/[,\n]/).map(s => s.trim()).filter(Boolean).slice(0, 20),
         external_url: evUrl || null,
@@ -3326,7 +3342,8 @@ async function submitEvent() {
       setTimeout(() => toast('Event saved, but the feed post didn\'t go out: ' + (pj.message || pj.error || 'network error'), 'err'), 2600);
     }
 
-    if (evData.location_review) toast('We couldn\'t find ' + city + ' on the map, so our team will check the location before your event goes live.');
+    if (evData.label_review) toast('Your event is saved. Our team will check it before it goes live.');
+    else if (evData.location_review) toast('We couldn\'t find ' + city + ' on the map, so our team will check the location before your event goes live.');
     else toast(isPremiumApproved ? '🎉 Event created and posted to feed!' : '🎉 Event submitted — pending admin approval before it goes live.', 'ok');
     _ceClearForm();
     resetLumiBox();
@@ -3485,7 +3502,7 @@ function openEditEventSheet(evId) {
   document.getElementById('edit-ev-time').value  = e.time_local || '';
   document.getElementById('edit-ev-venue').value = e.venue_name || '';
   document.getElementById('edit-ev-city').value  = e.venue_city || '';
-  document.getElementById('edit-ev-genre').value = e.genre || '';
+  setLabels('edit-genre-chips', 'GENRES', e.genre); setLabels('edit-vibe-chips', 'VIBES', e.vibes); fillLabelSelects('edit', e.dress_code, e.age_restriction);
   document.getElementById('edit-ev-desc').value  = e.description || '';
   document.getElementById('edit-ev-wa').value = /^27\d{9}$/.test(e.organiser_whatsapp || '') ? e.organiser_whatsapp.replace(/^27(\d{2})(\d{3})(\d{4})$/, '0$1 $2 $3') : (e.organiser_whatsapp || '');
   document.getElementById('edit-ev-ig').value = e.organiser_instagram ? '@' + e.organiser_instagram.replace(/^@/, '') : '';
@@ -3549,7 +3566,7 @@ async function saveEventEdit() {
   const time  = document.getElementById('edit-ev-time').value;
   const venue = document.getElementById('edit-ev-venue').value.trim();
   const city  = document.getElementById('edit-ev-city').value.trim();
-  const genre = document.getElementById('edit-ev-genre').value;
+  const genre = [..._edGenres].join(',');
   const desc  = document.getElementById('edit-ev-desc').value.trim();
   if (!name)  return toast('Enter an event name', 'err');
   if (!date)  return toast('Select a date', 'err');
@@ -3569,7 +3586,7 @@ async function saveEventEdit() {
     else { newImgUrl = sb.storage.from('post-images').getPublicUrl(path).data.publicUrl; }
   }
   const sizaToggle = document.getElementById('edit-siza-toggle');
-  const upd = { name, date_local: date, time_local: time||null, venue_name: venue, venue_city: city, genre: genre||null, description: desc||null, siza_enabled: sizaToggle ? sizaToggle.checked : false,
+  const upd = { name, date_local: date, time_local: time||null, venue_name: venue, venue_city: city, genre: genre||undefined, vibes: [..._edVibes], dress_code: readLabel('edit-dress'), age_restriction: readLabel('edit-age'), description: desc||null, siza_enabled: sizaToggle ? sizaToggle.checked : false,
     organiser_whatsapp: document.getElementById('edit-ev-wa').value.trim() || null,
     organiser_instagram: document.getElementById('edit-ev-ig').value.trim() || null,
     organiser_tiktok: document.getElementById('edit-ev-tt').value.trim() || null,
@@ -3605,7 +3622,7 @@ async function saveEventEdit() {
   const editData = await editRes.json();
   btn.disabled = false; btn.textContent = 'Save Event ✅';
   if (!editRes.ok) { toast('Could not save event: ' + (editData.error || 'unknown error'), 'err'); return; }
-  if (_evMap[_editEvId]) { const { tiers: _t, ...evUpd } = upd; Object.assign(_evMap[_editEvId], evUpd); }
+  if (_evMap[_editEvId]) { const { tiers: _t, ...evUpd } = upd; Object.assign(_evMap[_editEvId], JSON.parse(JSON.stringify(evUpd))); }
   closeOrgSheet('org-edit-event-sheet');
   if (editData.location_review) toast('We couldn\'t find ' + city + ' on the map, so our team will check the location before your event goes live.');
   else toast('Event updated ✅', 'ok');
@@ -4466,33 +4483,55 @@ function resetEvCity() {
   _syncTown();
 }
 
-// ── Multi-genre chips + AM/PM time picker (event create form) ──
-const ORG_GENRES = [['amapiano','Amapiano'],['gqom','Gqom'],['hiphop','Hip Hop'],['house','House'],['afrobeats','Afrobeats'],['rock','Rock'],['gospel','Gospel'],['jazz','Jazz'],['sport','Sport'],['comedy','Comedy'],['maskandi','Maskandi'],['other','Other']];
-const _evGenres = new Set();
-function renderEvGenreChips() {
-  const el = document.getElementById('ev-genre-chips');
-  if (!el) return;
-  el.innerHTML = ORG_GENRES.map(([v, label]) => {
-    const on = _evGenres.has(v);
-    return `<button type="button" onclick="toggleEvGenre('${v}',this)" style="border-radius:50px;padding:5px 12px;font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;cursor:pointer;border:1px solid ${on?'var(--or)':'var(--border)'};background:${on?'rgba(255,92,0,.15)':'transparent'};color:${on?'var(--or)':'var(--tx)'}">${label}</button>`;
-  }).join('');
+// ── Label chips (create form + edit sheet): only labels from apps/shared/taxonomy.js ──
+const TAX = window.PulsefyTaxonomy;
+const COMMON_GENRES = ['amapiano', 'gqom', 'house', 'afrohouse', 'hiphop', 'afrobeats', 'rnb', 'jazz', 'gospel', 'maskandi', 'nightlife', 'festival', 'shisanyama', 'food', 'market', 'comedy', 'sport'];
+const _evGenres = new Set(), _evVibes = new Set(), _edGenres = new Set(), _edVibes = new Set();
+const LABEL_SETS = { 'ev-genre-chips': [_evGenres, 'GENRES', 5], 'ev-vibe-chips': [_evVibes, 'VIBES', 3], 'edit-genre-chips': [_edGenres, 'GENRES', 5], 'edit-vibe-chips': [_edVibes, 'VIBES', 3] };
+const _lbAll = new Set();   // chip rows showing the full genre list
+function renderLabelChips(id) {
+  const el = document.getElementById(id), [set, list] = LABEL_SETS[id];
+  const long = list === 'GENRES' && !_lbAll.has(id);
+  el.innerHTML = TAX[list].filter(l => !long || COMMON_GENRES.includes(l.id) || set.has(l.id))
+    .map(l => `<button type="button" class="lb-chip${set.has(l.id) ? ' on' : ''}" aria-pressed="${set.has(l.id)}" title="${xe(l.desc)}" onclick="toggleLabel('${id}','${l.id}')">${xe(l.name)}</button>`).join('')
+    + (long ? `<button type="button" class="lb-chip lb-more" onclick="_lbAll.add('${id}');renderLabelChips('${id}')">All genres…</button>` : '');
 }
-function toggleEvGenre(v, btn) {
-  if (_evGenres.has(v)) _evGenres.delete(v); else _evGenres.add(v);
-  const on = _evGenres.has(v);
-  btn.style.borderColor = on ? 'var(--or)' : 'var(--border)';
-  btn.style.background  = on ? 'rgba(255,92,0,.15)' : 'transparent';
-  btn.style.color       = on ? 'var(--or)' : 'var(--tx)';
+function toggleLabel(id, v) {
+  const [set, , max] = LABEL_SETS[id];
+  if (set.has(v)) set.delete(v);
+  else if (set.size >= max) return toast('Pick up to ' + max, 'err');
+  else set.add(v);
+  renderLabelChips(id);
+  if (id === 'ev-genre-chips' && set.size) document.getElementById('cf-genre').classList.remove('unsure');
 }
+function setLabels(id, list, value) {
+  const set = LABEL_SETS[id][0]; set.clear();
+  (list === 'GENRES' ? TAX.genres(value) : TAX.toIds(TAX.VIBES, value || [], 3)).forEach(v => set.add(v));
+  renderLabelChips(id);
+}
+function fillLabelSelects(p, dress, age) {
+  [['dress', TAX.DRESS_CODES, dress, 'Dress code: not given'], ['age', TAX.AGE_LIMITS, age, 'Age limit: not given']].forEach(([k, list, v, none]) => {
+    const sel = document.getElementById(p + '-' + k);
+    sel.innerHTML = `<option value="">${none}</option>` + list.map(l => `<option value="${l.id}">${xe(l.name)}</option>`).join('');
+    const id = TAX.toId(list, v);
+    // wording from before the fixed list ("Beach casual") stays until someone changes it
+    if (v && !id) { sel.add(new Option(v, '__keep')); sel.value = '__keep'; } else sel.value = id || '';
+  });
+}
+const readLabel = id => { const v = document.getElementById(id).value; return v === '__keep' ? undefined : v || null; };
 function readEvGenres() { return Array.from(_evGenres).join(','); }
-function resetEvGenres() { _evGenres.clear(); renderEvGenreChips(); }
+function resetEvLabels() { setLabels('ev-genre-chips', 'GENRES', ''); setLabels('ev-vibe-chips', 'VIBES', []); fillLabelSelects('ev'); }
+function ceAskGenre() {
+  document.getElementById('ce-more').open = true;
+  const el = document.getElementById('cf-genre'); el.classList.add('unsure'); el.scrollIntoView({ block: 'center' });
+}
 
 function readOrgEvTime() {
   const v = document.getElementById('ev-time')?.value || '';
   return /^\d{2}:\d{2}/.test(v) ? v.slice(0, 5) : '';
 }
 function resetOrgEvTime() { const t = document.getElementById('ev-time'); if (t) t.value = ''; }
-renderEvGenreChips();
+resetEvLabels();
 fillCityDatalist();
 _ceDraftCard();
 

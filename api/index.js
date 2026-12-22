@@ -5,6 +5,7 @@ const { queueEmail } = require('../lib/email-queue');
 const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES, DROP_TRACK, dropResults, dropVisitCounts, notifyDropPartner, notifyDropCreator } = require('../lib/shared');
 const { syncTicketPurchase, syncBusinessRegistration, deleteContact } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
+const TAX = require('../apps/shared/taxonomy');
 const { SA_BANK_CODES } = require('../lib/payouts');
 // Same shape as the DB checks on events/promotions URLs (db/safe_ids_and_urls.sql).
 const SAFE_URL = /^https?:\/\/[^"'<>\s]+$/;
@@ -385,35 +386,6 @@ async function logAdminAction(adminId, adminName, actionType, targetId, targetNa
 /* ─── Quicket — shared by GET /quicket-events and the SEO pages (lib/seo-pages.js) ─── */
 const QUICKET_KEY = process.env.QUICKET_API_KEY || '7f03069e38b5802980c9ca620dd14dff';
 
-// Quicket category/keyword → Pulsefy genre
-const QUICKET_GENRE_MAP = {
-  music:'house', concert:'house', live:'live',
-  amapiano:'amapiano', gqom:'gqom',
-  'hip-hop':'hiphop', hiphop:'hiphop', hip_hop:'hiphop', rap:'hiphop',
-  house:'house', afrobeats:'afrobeats', afrohouse:'afrohouse',
-  rock:'rock', gospel:'gospel', jazz:'jazz',
-  maskandi:'maskandi', kwaito:'kwaito',
-  reggae:'reggae', soul:'soul', rnb:'rnb',
-  comedy:'comedy', sport:'sport', sports:'sport',
-  festival:'festival', nightlife:'nightlife',
-  theatre:'theatre', theater:'theatre',
-  outdoor:'outdoor', adventure:'outdoor', hiking:'outdoor', camping:'outdoor',
-  ceremonies:'ceremonies', ceremony:'ceremonies', wedding:'ceremonies',
-  workshop:'workshop', course:'workshop', training:'workshop', class:'workshop', seminar:'workshop',
-  food:'food', cuisine:'food', dining:'food', tasting:'food', shisanyama:'shisanyama',
-  cultural:'cultural', heritage:'cultural', traditional:'cultural',
-  business:'business', conference:'business', networking:'business', expo:'business',
-  fashion:'fashion', style:'fashion',
-  wellness:'wellness', yoga:'wellness', fitness:'wellness', meditation:'wellness', health:'wellness',
-  art:'art', exhibition:'art', gallery:'art',
-  market:'market', flea:'market', craft:'market',
-  kids:'kids', family:'kids', children:'kids',
-  charity:'charity', fundraiser:'charity', cause:'charity',
-  technology:'tech', tech:'tech',
-  film:'film', movie:'film', cinema:'film',
-  dance:'dance', ballet:'dance',
-};
-
 const QUICKET_PAGES_PER_CITY = 2;
 const QUICKET_PAGE_SIZE      = 50;
 
@@ -459,8 +431,7 @@ function normalizeQuicket(item, fetchCity) {
   const desc       = item.description || item.shortDescription || item.short_description || null;
   const url_       = item.url || item.eventUrl || item.event_url || `https://www.quicket.co.za/events/${id}`;
   const priceRaw   = item.minPrice ?? item.min_price ?? item.ticketMinPrice ?? item.price_min ?? 0;
-  const catRaw     = (item.category || item.categories?.[0]?.name || item.genre || '').toLowerCase().replace(/\s+/g, '');
-  const mappedGenre = QUICKET_GENRE_MAP[catRaw] || (catRaw || 'other');
+  const mappedGenre = TAX.genres(item.category || item.categories?.[0]?.name || item.genre || '').join(',') || 'other';
   const lat        = parseFloat(item.venue?.latitude  || item.latitude  || item.lat  || 0) || null;
   const lon        = parseFloat(item.venue?.longitude || item.longitude || item.lon || 0) || null;
   const priceNum   = typeof priceRaw === 'number' ? priceRaw : parseFloat(priceRaw) || 0;
