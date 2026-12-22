@@ -3330,16 +3330,16 @@ module.exports = async (req, res) => {
     }
 
     /* ─── Drops for the map and partners (db/drops.sql) ──
-       GET /drops/live (public): APPROVED/POSTED Drops on places with a valid SA pin → gold ⭐ pins.
+       GET /drops/live (public): APPROVED/POSTED Drops on places with a valid SA pin → crates on the map.
        GET /drops/partner: the signed-in business owner's / event organiser's Drops. The creator is "Creator #NNN";
        their handle and video link only once POSTED. Never creator contacts. */
     if (url === '/drops/live' && req.method === 'GET') {
-      const { data, error } = await sb().from('drops').select('id,kind,business_id,event_id,title,offer_text').in('status', ['APPROVED', 'POSTED']).limit(100);
+      const { data, error } = await sb().from('drops').select('id,kind,business_id,event_id,title,status,content_url').in('status', ['APPROVED', 'POSTED']).limit(100);
       if (error) { console.error('[drops/live]', error.message); return res.status(500).json({ error: 'Could not load' }); }
       const ids = k => [...new Set((data || []).map(d => d[k]).filter(Boolean))];
       const [bz, ev] = await Promise.all([
-        ids('business_id').length ? sb().from('businesses').select('id,name,lat,lon,is_active').in('id', ids('business_id')).is('merged_into', null) : { data: [] },
-        ids('event_id').length ? sb().from('events').select('id,name,lat:venue_lat,lon:venue_lon').in('id', ids('event_id')).eq('approved', true).eq('is_active', true)
+        ids('business_id').length ? sb().from('businesses').select('id,name,category,lat,lon,is_active').in('id', ids('business_id')).is('merged_into', null) : { data: [] },
+        ids('event_id').length ? sb().from('events').select('id,name,image_url,date_local,time_local,lat:venue_lat,lon:venue_lon').in('id', ids('event_id')).eq('approved', true).eq('is_active', true)
           .gte('date_local', new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date())) : { data: [] },   // no pin once the event is over
       ]);
       if (bz.error || ev.error) { console.error('[drops/live]', (bz.error || ev.error).message); return res.status(500).json({ error: 'Could not load' }); }
@@ -3347,7 +3347,9 @@ module.exports = async (req, res) => {
       const drops = (data || []).map(d => {
         const p = pl.get(d.business_id || d.event_id), la = Number(p?.lat), lo = Number(p?.lon);
         if (!p || p.is_active === false || !(la >= -35 && la <= -22 && lo >= 16 && lo <= 33)) return null;
-        return { id: d.id, kind: d.kind, place_id: p.id, name: p.name, title: d.title, offer_text: d.offer_text, lat: la, lon: lo };
+        return { id: d.id, kind: d.kind, place_id: p.id, name: p.name, title: d.title, lat: la, lon: lo,
+          category: p.category, image_url: p.image_url, date_local: p.date_local, time_local: p.time_local,
+          video_url: d.status === 'POSTED' ? d.content_url : null };   // the creator's public post, only once it's up
       }).filter(Boolean);
       res.setHeader('Cache-Control', 'public, max-age=120');
       return res.status(200).json({ drops });

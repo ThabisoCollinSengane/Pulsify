@@ -1052,3 +1052,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - `lib/shared.js` fallback Mapbox key was the dead one (401): replaced with the public key the pages use, so address lookups have their backup again.
 - City/event pages: a picture that fails to load turns into the purple box (cards) or is removed (event page).
 - Labels: Claude checked all 34 places + the 1 event by SQL at the owner's request; not in `classification_corrections` (not a human decision).
+
+### Creator Drops as supply boxes on the map (22 Dec 2026)
+- Owner's idea (airdrop with smoke). `_setDropPins` makes one `.pf-crate` marker per place (it replaced the gold star layer `drops-star`/`pf-drops`), 40 px left of the place's own pin so both can be tapped.
+  Only children move (smoke, lid, parachute), never the marker. `.land` = parachutes in once; `.mv` = smoke, 8 in view at most (`_animPins`). Reduced motion: still smoke, no landing.
+- A tap opens `showDropPanel` (light card: place, date, distance, each Drop with "▶ Watch", View event/place, Directions); it used to jump to the event page. `?drop=` links still open the place directly.
+- GET /drops/live now returns `video_url` (only when POSTED), date, time, picture and category, and no longer `offer_text` (what the creator gets isn't for fans).

@@ -86,7 +86,7 @@
       el.innerHTML = `<div style="margin-bottom:16px">
         <div style="font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800;margin-bottom:4px">🎬 Creator Drops</div>
         ${drops.length ? drops.map(card).join('') + `<div style="font-size:.66rem;color:var(--mu,#9A8BC4);line-height:1.5">${esc(NOTE)}</div>`
-          : '<div style="font-size:.74rem;color:var(--mu2,#B09CC8);line-height:1.55">A Pulsefy creator visits, films and posts about your place, and a gold ⭐ shows it on the map. When Pulsefy sets up a Drop with you, its progress and results show here.</div>'}
+          : '<div style="font-size:.74rem;color:var(--mu2,#B09CC8);line-height:1.55">A Pulsefy creator visits, films and posts about your place, and a smoking Drop box 📦 shows it on the map. When Pulsefy sets up a Drop with you, its progress and results show here.</div>'}
       </div>`;
       if (!el._pfVisit) {
         el._pfVisit = true;

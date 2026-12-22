@@ -23,7 +23,7 @@ Mock-ups show "Get tickets", "Selling fast", "rooms left", ratings and crowd cou
 Every page at phone + desktop width, every button on every page/dashboard (writes stubbed), all public API routes.
 Not testable from the sandbox: a real signed-in session on the live site, real Lumi answers, email sending.
 Mzoli's Place and The Joint Jazz Cafe: taken down 22 Dec at the owner's request (`is_active=false`, reversible). Owner is keeping the test business
-accounts for now. No answer yet on the 3 TEST Drops (one shows as a gold star on the live map). Unused files: `apps/map/index.html`, `apps/landing-page/storage.js`,
+accounts for now. Owner also keeps the 3 TEST Drops for now (one shows as a box on the live map). Unused files: `apps/map/index.html`, `apps/landing-page/storage.js`,
 `apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
 ## Waiting on the owner
