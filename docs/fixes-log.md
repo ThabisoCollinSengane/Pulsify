@@ -1019,3 +1019,7 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - **Admin only.** Never return them from a route a business can call.
 - Hot = email or phone AND (event within 30 days or coming up, or weekly/monthly), or they answered us. Two messages with no answer for 5 days, or STOP = cold.
 - Text traps from real posts: "Ladies free, gents R100" isn't free; "DM for bookings" on a DJ page isn't ticketing; "#festival" isn't an annual event.
+
+### Home: one event tonight fills the row (22 Dec 2026)
+- `#tonight-rail-row` / `#feed-break-weekend` with a single `.bc` card: full width (max 560px) with a 190px photo. The genre icon sits behind the photo, so a photo that
+  fails to load no longer leaves a dark box.

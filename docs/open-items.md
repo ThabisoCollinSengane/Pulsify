@@ -10,7 +10,7 @@ Build order from the PDF "Pulsefy Classification, Map Changes & Animated Visuals
 4a. Business labels: **DONE and live 22 Dec** (PR #361, `db/business_labels.sql` + the adopt_listing line applied live).
    To do: owner opens Admin → Labels → Places → "Check places" (5 per tap, ~34 listings) and says yes/no. No pickup label: it depends on orders, which are off.
    Supabase now asks the owner to confirm changes to the live database: tell them to keep the app open before applying one.
-4b. Lead labels: **BUILT 22 Dec** (PR #362, no database change). Left out: "likely to pay" (no paid plans). ~29 hot / 294 warm / 101 cold.
+4b. Lead labels: **DONE 22 Dec** (PR #362, no database change). Left out: "likely to pay" (no paid plans). ~29 hot / 294 warm / 101 cold.
 **NEXT: 5b.**
 5b. Ranking: starting soon, busy tonight, matches the fan's vibe/genre history, complete profile (rank_score in `events_ranked`).
 6. Living map: quiet → warming up → peak → late → winding down, heat glow, food/music/stays/pickup pins, selected pin + route. Screenshots of each state first.
@@ -33,6 +33,7 @@ Mock-ups show "Get tickets", "Selling fast", "rooms left", ratings and crowd cou
 - **Inbox shows every email to hello@ (19 Dec):** needs `IMAP_PASS` in Vercel (unverified: Vercel MCP blocked). If the investor emails were sent from the owner's Gmail, the replies are in Gmail, not hello@.
 
 ## Known follow-ups (not started)
+- **Quicket photos (22 Dec):** images.quicket.co.za answered 403 to the sandbox and the owner's phone showed a blank photo; cards now show the genre icon instead. Check on a phone whether any Quicket photo loads.
 - **Organiser dashboard rebuild (21 Dec):** PR 1 (2-step Create Event) and PR 2 (4 bottom tabs, Promote/Deals templates first, Scan screen) shipped. Not built from the mock-ups: "Add walk-in" on Scan (needs a new booking flow, ask the owner), views/saves/ticket-click stats (no such counters; cards show likes/going/shares), "This week +24%" (no weekly data). Drafts are on the phone only.
 - "umhlanga food" style searches need every word to match; a place-type word with an area could match places only.
 - Lumi error replies send `_debug: msg` to the browser (api/siza catch) — consider removing.
