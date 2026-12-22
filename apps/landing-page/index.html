@@ -875,7 +875,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
 .mp-pin.mp-approx .mp-shape{border-style:dashed}
 .mp-head{position:absolute;top:0;left:0;width:var(--pw);height:var(--pw);display:flex;align-items:center;justify-content:center;pointer-events:none}
 .mp-head svg{width:calc(var(--pw) * .44);height:calc(var(--pw) * .44)}
-.mp-photo{width:calc(var(--pw) - 7px);height:calc(var(--pw) - 7px);border-radius:50%;background-size:cover;background-position:center}
+.mp-photo{position:absolute;top:3.5px;left:3.5px;width:calc(var(--pw) - 7px);height:calc(var(--pw) - 7px);border-radius:50%;background-size:cover;background-position:center}
 .mp-count{position:absolute;top:-4px;right:-7px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#fff;color:#160C32;font:800 .56rem/17px 'Syne',sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.6);pointer-events:none}
 /* marker labels: smaller, and hidden when zoomed out to avoid overlap */
 .mp-label{transition:opacity .2s ease}
@@ -886,8 +886,50 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
 .mp-ring.r3{animation-delay:1.8s}
 @keyframes mpPulse{0%{transform:scale(.55);opacity:.85}100%{transform:scale(2.3);opacity:0}}
 .mp-glow{position:absolute;top:calc(var(--pw) / 2);left:50%;width:calc(var(--pw) * 3.2);height:calc(var(--pw) * 3.2);margin:calc(var(--pw) * -1.6) 0 0 calc(var(--pw) * -1.6);border-radius:50%;background:radial-gradient(circle,rgba(255,107,0,.42) 0%,rgba(255,60,0,.16) 45%,rgba(255,60,0,0) 70%);pointer-events:none}
-.mp-live{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:5px;white-space:nowrap;padding:2px 8px;border-radius:50px;background:#fff;color:#E55A00;font:800 .58rem/1.5 'Syne',sans-serif;letter-spacing:.06em;box-shadow:0 2px 8px rgba(0,0,0,.45);pointer-events:none}
-@media (prefers-reduced-motion:reduce){.mp-ring{animation:none!important;opacity:.45;transform:scale(1.4)}.mp-ring.r2,.mp-ring.r3{display:none}}
+/* Time chip above the pin: later "19:00", soon "Starts in 30 min", live "LIVE NOW", over "Finished" (_evState) */
+.mp-chip{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:5px;white-space:nowrap;padding:2px 8px;border-radius:50px;background:rgba(22,12,50,.94);border:1px solid rgba(255,138,31,.6);color:#FFD9B8;font:700 .64rem/1.45 'DM Sans',sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.45);pointer-events:none}
+.mp-chip:empty{display:none}
+.st-soon .mp-chip{background:#D64E00;border-color:#D64E00;color:#fff}
+.st-live .mp-chip{background:#fff;border-color:#fff;color:#C2005F;font-weight:800;letter-spacing:.04em}
+.st-over .mp-chip{background:rgba(20,16,30,.9);border-color:rgba(255,255,255,.18);color:#B9B4C6}
+.st-live{z-index:4}.st-soon{z-index:3}
+.st-live .mp-ring{border-color:#FF2D78;box-shadow:0 0 10px rgba(255,45,120,.55)}
+.st-live .mp-glow{background:radial-gradient(circle,rgba(255,45,120,.45) 0%,rgba(255,45,120,.17) 45%,rgba(255,45,120,0) 70%)}
+.st-over .mp-shape,.st-over .mp-head{filter:grayscale(1) brightness(.6)}
+/* Kinds: food steams, music has equaliser bars, stays glow. They move only on pins in view (.mv, _animPins) */
+.mp-glow.stay{width:calc(var(--pw) * 2.4);height:calc(var(--pw) * 2.4);margin:calc(var(--pw) * -1.2) 0 0 calc(var(--pw) * -1.2);background:radial-gradient(circle,rgba(70,140,255,.5) 0%,rgba(47,123,255,.18) 50%,rgba(47,123,255,0) 70%)}
+.mv .mp-glow.stay{animation:mpGlow 3.6s ease-in-out infinite}
+@keyframes mpGlow{0%,100%{opacity:.55}50%{opacity:1}}
+.mp-eq{display:flex;align-items:flex-end;gap:2px;height:calc(var(--pw) * .42)}
+.mp-eq i{width:3px;height:100%;border-radius:2px;background:#fff;transform:scaleY(.45);transform-origin:bottom}
+.mp-eq i:nth-child(2){transform:scaleY(1)}.mp-eq i:nth-child(3){transform:scaleY(.7)}
+.mv .mp-eq i{animation:mpEq 1.1s ease-in-out infinite alternate}
+.mv .mp-eq i:nth-child(2){animation-duration:.8s;animation-delay:-.4s}.mv .mp-eq i:nth-child(3){animation-duration:.95s;animation-delay:-.7s}
+@keyframes mpEq{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
+.mp-steam{position:absolute;bottom:100%;left:50%;width:20px;height:14px;margin:0 0 1px -10px;pointer-events:none;overflow:visible}
+.mp-steam path{fill:none;stroke:#FFE9D6;stroke-width:1.8;stroke-linecap:round;opacity:.65}
+.mv .mp-steam path{animation:mpSteam 2.4s ease-in-out infinite}
+.mv .mp-steam path:nth-child(2){animation-delay:-.8s}.mv .mp-steam path:nth-child(3){animation-delay:-1.6s}
+@keyframes mpSteam{0%{transform:translateY(4px);opacity:0}45%{opacity:.85}100%{transform:translateY(-4px);opacity:0}}
+/* Tapped pin grows, the others fade (filter, because Mapbox writes opacity on markers itself) */
+.mp-pin.sel{--pw:58px!important;z-index:40}
+.mp-pin.sel .mp-steam{display:none}
+#mc.mk-sel .mp-pin:not(.sel){filter:opacity(.32) saturate(.5)!important}
+#mc.mk-sel .mp-pin:not(.sel) :is(.mp-ring,.mp-glow,.mp-chip){display:none}
+/* What the night is doing (_mapMood), under the filter chips and left of the round tools */
+#map-mood{position:absolute;top:calc(var(--th) + var(--tk) + 136px);left:12px;right:68px;z-index:47;display:flex;justify-content:center;pointer-events:none}
+#map-mood[hidden]{display:none}
+#map-mood span{display:flex;align-items:center;gap:8px;max-width:100%;box-sizing:border-box;padding:7px 14px;border-radius:50px;background:rgba(22,12,50,.93);border:1px solid rgba(168,108,255,.45);color:#F4EDFF;font:700 .76rem/1.3 'DM Sans',sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#map-mood span::before{content:'';width:9px;height:9px;border-radius:50%;flex-shrink:0;background:#7FA8FF}
+#map-mood .night::before{background:#FF2D78;box-shadow:0 0 8px #FF2D78}
+#map-mood .late::before{background:#6E6BFF;box-shadow:0 0 8px #6E6BFF}
+/* Countdown strip in the tap card */
+.mpc-count{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:9px 14px;border-radius:14px;background:#FFF1E6;border:1px solid #FFD3B0;color:#A33C00;font-size:.8rem;font-weight:700}
+.mpc-count b{font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:800;color:#160C32;white-space:nowrap}
+.mpc-count.live{background:#FFE9F2;border-color:#FFC2DA;color:#B00055}
+.mpc-count.over{background:#F1EFF5;border-color:#E0DCE8;color:#5E5870}
+.mpc-count:empty{display:none}
+@media (prefers-reduced-motion:reduce){.mp-ring{animation:none!important;opacity:.45;transform:scale(1.4)}.mp-ring.r2,.mp-ring.r3{display:none}.mv .mp-eq i,.mv .mp-steam path,.mv .mp-glow.stay{animation:none!important}}
 @keyframes locPulse{
   0%{transform:scale(.85);opacity:.85}
   100%{transform:scale(2.4);opacity:0}
@@ -1391,6 +1433,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
     <button onclick="toggleExplore(false)" aria-label="Close explored map" style="flex-shrink:0;width:24px;height:26px;background:none;border:none;color:var(--mu2);font-size:.72rem;cursor:pointer">✕</button>
   </div>
 
+  <div id="map-mood" hidden></div>
   <!-- Map canvas — truly full screen; all overlays float on top -->
   <div id="mc" style="position:absolute;top:0;left:0;right:0;bottom:0;overflow:hidden;background:#0B0620"></div>
   <!-- ➤ my location (bottom-right, under the zoom buttons) -->
@@ -1420,6 +1463,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
     </div>
     <div id="map-legend-body" style="padding:4px 12px 10px;display:none">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:.62rem;font-weight:700;color:var(--mu2);font-family:'Syne',sans-serif"><span style="width:10px;height:10px;border-radius:50%;background:#FF6B00;flex-shrink:0;box-shadow:0 0 6px #FF6B00"></span>On tonight</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:.62rem;font-weight:700;color:var(--mu2);font-family:'Syne',sans-serif"><span style="width:10px;height:10px;border-radius:50%;background:#FF2D78;flex-shrink:0;box-shadow:0 0 6px #FF2D78"></span>Live now</div>
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:.62rem;font-weight:700;color:var(--mu2);font-family:'Syne',sans-serif"><span style="width:10px;height:10px;border-radius:50%;background:#A238FF;flex-shrink:0;box-shadow:0 0 6px #A238FF"></span>Events, music &amp; clubs</div>
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:.62rem;font-weight:700;color:var(--mu2);font-family:'Syne',sans-serif"><span style="width:10px;height:10px;border-radius:50%;background:#E5383B;flex-shrink:0;box-shadow:0 0 6px #E5383B"></span>Food &amp; shisanyama</div>
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:.62rem;font-weight:700;color:var(--mu2);font-family:'Syne',sans-serif"><span style="width:10px;height:10px;border-radius:50%;background:#FF2D88;flex-shrink:0;box-shadow:0 0 6px #FF2D88"></span>Markets</div>
@@ -2480,9 +2524,9 @@ async function ensureEventsForMap() {
   _mapEventsLoaded = true;
   try {
     const sb = getSB(); if (!sb) return;
-    const today = new Date().toISOString().split('T')[0];
+    const today = _sastDate(new Date(Date.now() + 2 * 3600e3).getUTCHours() < 6 ? -1 : 0);   // before 6am last night's events may still be on
     const { data } = await sb.from('events')
-      .select('id,name,date_local,time_local,venue_name,venue_city,venue_lat,venue_lon,location_confidence,price_min,is_free,genre,source,external_url,image_url,hype_score,organiser_name')
+      .select('id,name,date_local,time_local,end_date_local,end_time_local,venue_name,venue_city,venue_lat,venue_lon,location_confidence,price_min,is_free,genre,source,external_url,image_url,hype_score,organiser_name')
       .eq('approved', true)
       .eq('is_active', true)
       .gte('date_local', today)
@@ -4724,7 +4768,7 @@ function _bizMiniMap(b) {
       // nearby, inside the small view: small pins, no labels
       const view = m.getBounds(), near = [];
       (bizForMap || []).forEach(o => { if (o.id !== b.id) near.push({ o, t: 'biz', la: parseFloat(o.lat), lo: parseFloat(o.lon) }); });
-      (eventsForMap || []).forEach(o => near.push({ o, t: 'event', la: parseFloat(o.venue_lat), lo: parseFloat(o.venue_lon) }));
+      (eventsForMap || []).filter(_evOnMap).forEach(o => near.push({ o, t: 'event', la: parseFloat(o.venue_lat), lo: parseFloat(o.venue_lon) }));
       near.filter(n => isFinite(n.la) && isFinite(n.lo) && view.contains([n.lo, n.la]) && _haversineKm(lat, lon, n.la, n.lo) > 0.03).slice(0, 14).forEach(n => {
         const pe = _makeMarkerEl(_ms(n.o, n.t), n.t === 'event', '', null);
         pe.querySelector('.mp-label')?.remove();
@@ -5626,8 +5670,9 @@ function initMap() {
     // Compass button only while the map is rotated or tilted
     const _north = () => document.getElementById('mc')?.classList.toggle('mk-north', Math.abs(mapObj.getBearing()) < 0.5 && mapObj.getPitch() < 0.5);
     mapObj.on('rotate', _north); mapObj.on('pitch', _north); _north();
-    // Busy-areas glow follows the SA clock (6pm–2am) unless the ⋯ switch overrides it
-    setInterval(() => { if (curTab === 'map') _applyHeat(); }, 5 * 60e3);
+    // The clock moves the map on (pins, colours, countdown, busy-areas glow), only while it's on screen
+    setInterval(_mapTick, 30e3);
+    document.addEventListener('visibilitychange', _mapTick);
 
     // Unclustered-dot layer — GPU circles at zoom 11-15, DOM markers take over at 15+
     mapObj.on('click', 'unclustered-dot', e => {
@@ -5637,7 +5682,7 @@ function initMap() {
       if (props.type === 'event') {
         const evs = eventsForMap.filter(ev => {
           const la = parseFloat(ev.venue_lat), lo = parseFloat(ev.venue_lon);
-          return !isNaN(la) && la.toFixed(4) + ',' + lo.toFixed(4) === key;
+          return !isNaN(la) && la.toFixed(4) + ',' + lo.toFixed(4) === key && _evOnMap(ev);
         });
         if (evs.length === 1) showMapPanel(evs[0], 'event', _ms(evs[0], 'event'));
         else if (evs.length > 1) showVenueEventsPanel(evs, _ms(evs[0], 'event'));
@@ -5663,7 +5708,7 @@ function initMap() {
     }, 300);
 
     mapObj.on('zoomend', _toggleMapMarkersForZoom);
-    mapObj.on('moveend', () => { clearTimeout(_mapBoundsDebounce); _mapBoundsDebounce = setTimeout(_loadEventsByBounds, 700); _renderMapSheet(); if (_exploreOn) _updateExploreBar(); });
+    mapObj.on('moveend', () => { clearTimeout(_mapBoundsDebounce); _mapBoundsDebounce = setTimeout(_loadEventsByBounds, 700); _renderMapSheet(); _animPins(); _mapMood(); if (_exploreOn) _updateExploreBar(); });
 
     placeMapMarkers();
     _toggleMapMarkersForZoom(); // sync call: hide markers immediately if zoomed out (no flash)
@@ -5724,10 +5769,10 @@ function _toggleMapMarkersForZoom() {
     mc.classList.toggle('mk-nolabel', z < 12); // hide labels when zoomed out
   }
   if (mapMarkers.length) {
-    const shouldShow = mapObj.getZoom() > 12;
+    const shouldShow = mapObj.getZoom() > (_selMk ? 7 : 12);   // a tapped pin's route zooms out: the faded pins stay, the bubbles go
     if (_markersVisible !== shouldShow) {
       _markersVisible = shouldShow;
-      mapMarkers.forEach(m => _mkOn(m, shouldShow));
+      mapMarkers.forEach(m => _mkOn(m, shouldShow || m === _selMk));
     }
   }
   _togglePoiMarkersForZoom();
@@ -5737,7 +5782,7 @@ function _togglePoiMarkersForZoom() {
   const shouldShow = mapObj.getZoom() > (currentMapFilter === 'outdoors' ? 6 : 9);
   if (_poiMarkersVisible === shouldShow) return;
   _poiMarkersVisible = shouldShow;
-  poiMarkers.forEach(m => _mkOn(m, shouldShow));
+  poiMarkers.forEach(m => _mkOn(m, shouldShow || m === _selMk));
 }
 
 // Adds fog + cluster source + busy-areas glow + teardrop cluster pins.
@@ -5805,6 +5850,16 @@ function _addMapSourcesAndLayers() {
         'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.9, 11, 0.8, 14, 0.6, 17, 0.5]
       },
     }, firstLabel);
+    // Warm glow around events that are on now (_mapMood sets the spots and the colour)
+    mapObj.addSource('pf-live', { type: 'geojson', data: _liveGeo });
+    mapObj.addLayer({ id: 'live-glow', type: 'circle', source: 'pf-live', paint: {
+      'circle-color': '#FF2D78', 'circle-blur': 1, 'circle-opacity': 0.38, 'circle-pitch-alignment': 'map',
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 14, 9, 60, 12, 150, 15, 230] } }, firstLabel);
+    // Route from you to the tapped pin (_drawRoute). Added again after a style swap, so it keeps its line
+    mapObj.addSource('pf-route', { type: 'geojson', lineMetrics: true, data: _routeGeo || _NO_GEO });
+    const rl = { 'line-cap': 'round', 'line-join': 'round' };
+    mapObj.addLayer({ id: 'route-glow', type: 'line', source: 'pf-route', layout: rl, paint: { 'line-color': '#FF2D78', 'line-width': 14, 'line-blur': 10, 'line-opacity': 0.45 } });
+    mapObj.addLayer({ id: 'route-line', type: 'line', source: 'pf-route', layout: rl, paint: { 'line-color': '#FF6BA8', 'line-width': 5 } });
     // ── Cluster pins: purple teardrop image with a pink glow, big count + "spots here" ──
     if (!mapObj.hasImage('pf-cluster')) { const im = _clusterPinImage(); if (im) mapObj.addImage('pf-cluster', im, { pixelRatio: 2 }); }
     mapObj.addLayer({
@@ -5863,6 +5918,7 @@ function _addMapSourcesAndLayers() {
         'icon-allow-overlap': true, 'icon-ignore-placement': true } });
     _setDropPins();
     _applyHeat();   // ⋯ switch label + clock state
+    _applySel();
 }
 // Gold star badge for Drop pins: 40×40 CSS px at 2x, gold gradient, white edge, warm glow
 function _dropStarImage() {
@@ -5939,18 +5995,27 @@ window.addEventListener('load', () => {
   if (/[?&]drops=mine\b/.test(location.search)) setTimeout(openMyDrops, 900);
 });
 // Deep indigo look on the dark map (dark-v11 layer ids). The satellite view is left as it is.
+// Ground colours follow the night: calm, warmer while events are on after 8pm, cooler from midnight (_mapPhase)
+const _TINT = {
+  calm:  { bg: '#160B38', land: '#1C0F44', bld: '#24144F', water: '#12407F' },
+  night: { bg: '#220A38', land: '#2C0E44', bld: '#37124F', water: '#1B3A80' },
+  late:  { bg: '#0B0D38', land: '#101444', bld: '#181C50', water: '#0E3A78' },
+};
+let _curPhase = 'calm';
 function _tintMapStyle() {
+  const T = _TINT[_curPhase];
   if (!mapObj || !_mapStyleDark) return;
   const set = (id, prop, val) => { try { mapObj.setPaintProperty(id, prop, val); } catch (_) {} };
-  (mapObj.getStyle().layers || []).forEach(l => {
+  let st; try { st = mapObj.getStyle(); } catch (_) { return; }   // still loading: _addMapSourcesAndLayers tints it
+  (st?.layers || []).forEach(l => {
     const id = l.id;
-    if (l.type === 'background') set(id, 'background-color', '#160B38');
+    if (l.type === 'background') set(id, 'background-color', T.bg);
     else if (l.type === 'fill') {
-      if (/water/.test(id)) set(id, 'fill-color', '#12407F'); // ocean, rivers, dams: blue so water reads as water
-      else if (/building/.test(id)) set(id, 'fill-color', '#24144F');
-      else if (/land|park|national|pitch|aeroway|structure/.test(id)) set(id, 'fill-color', '#1C0F44');
+      if (/water/.test(id)) set(id, 'fill-color', T.water); // ocean, rivers, dams: blue so water reads as water
+      else if (/building/.test(id)) set(id, 'fill-color', T.bld);
+      else if (/land|park|national|pitch|aeroway|structure/.test(id)) set(id, 'fill-color', T.land);
     } else if (l.type === 'line') {
-      if (/water/.test(id)) set(id, 'line-color', '#12407F');
+      if (/water/.test(id)) set(id, 'line-color', T.water);
       else if (/motorway|trunk/.test(id)) set(id, 'line-color', '#4A3290');
       else if (/road|street|bridge|tunnel|path|rail/.test(id)) set(id, 'line-color', '#30206A');
       else if (/admin/.test(id)) set(id, 'line-color', '#4B3A86');
@@ -6061,6 +6126,7 @@ const _I = {
    hotels/stays blue, markets pink, sport teal, anything else muted indigo. Same colours in #map-legend. */
 const _MS_C = {
   tonight: { bg: '#FF6B00', sh: '255,107,0',  grad: 'linear-gradient(135deg,#FF8A1F,#E54A00)' },
+  live:    { bg: '#FF2D78', sh: '255,45,120', grad: 'linear-gradient(135deg,#C026D3,#FF2D78)' },
   food:    { bg: '#E5383B', sh: '229,56,59',  grad: 'linear-gradient(135deg,#F0484B,#B8222A)' },
   music:   { bg: '#A238FF', sh: '162,56,255', grad: 'linear-gradient(135deg,#B45CFF,#7C22D9)' },
   stay:    { bg: '#2F7BFF', sh: '47,123,255', grad: 'linear-gradient(135deg,#4A8DFF,#1F5FD6)' },
@@ -6069,7 +6135,7 @@ const _MS_C = {
   other:   { bg: '#6B5B95', sh: '107,91,149', grad: 'linear-gradient(135deg,#7D6CA8,#54467A)' },
 };
 function _ms(item, type) {
-  const pick = (k, ico) => ({ ..._MS_C[k], ico });
+  const pick = (k, ico) => ({ ..._MS_C[k], ico, k });   // k = the kind of pin (food steams, music has bars, stay glows)
   if (type === 'event') {
     const g = (item.genre || '').toLowerCase();
     const market = /\bmarket/i.test(g + ' ' + (item.name || ''));
@@ -6081,17 +6147,20 @@ function _ms(item, type) {
       : g.includes('gospel') ? _I.pray
       : /amapiano|jazz|maskandi|house|music|dj/.test(g) ? _I.music
       : _I.ticket;
-    if ((item.date_local || '').slice(0, 10) === _sastDate(0)) return pick('tonight', ico);
-    return pick(sport ? 'sport' : market ? 'market' : food ? 'food' : 'music', ico);
+    const music = [_I.disc, _I.mic, _I.pray, _I.music].includes(ico);
+    const s = pick(sport ? 'sport' : market ? 'market' : food ? 'food' : 'music', ico);
+    if (!sport && !market && !food && !music) s.k = 'other';   // talks, theatre…: no equaliser
+    const st = _evState(item);
+    return st === 'live' ? { ...s, ..._MS_C.live } : st && st !== 'over' ? { ...s, ..._MS_C.tonight } : s;
   }
   const c = (item.category || '').toLowerCase();
   if (/\bmarket/i.test(item.name || ''))                  return pick('market', _I.bag);
   if (c === 'shisanyama')                                 return pick('food', _I.fire);
   if (c === 'restaurant' || c === 'food' || c === 'cafe') return pick('food', _I.fork);
-  if (c === 'bar' || c === 'lounge')                      return pick('music', _I.wine);
+  if (c === 'bar' || c === 'lounge')                      return { ...pick('music', _I.wine), k: 'bar' };
   if (c === 'club' || c === 'nightclub')                  return pick('music', _I.disc);
   if (c === 'hotel' || c === 'bnb')                       return pick('stay', _I.bed);
-  if (c === 'venue' || c === 'activity')                  return pick('music', _I.pin);
+  if (c === 'venue' || c === 'activity')                  return { ...pick('music', _I.pin), k: 'venue' };
   return pick('other', _I.pin);
 }
 
@@ -6169,16 +6238,17 @@ function _weekendDates() {
 // Unknown (null — e.g. ticketing feeds) is not flagged; only pins we know are unconfirmed.
 function _isApproxLoc(ev) { return ev.location_confidence != null && Number(ev.location_confidence) < 80; }
 
-function _makeMarkerEl(s, isEv, labelText, countBadge, imgUrl, tonight, liveNow) {
+function _makeMarkerEl(s, isEv, labelText, countBadge, imgUrl, st) {   // st: _evState
   // Teardrop pin (.mp-pin). Events with a picture keep it inside the pin's head.
   const useImg = !!(imgUrl && isEv && !countBadge);
-  const pw = useImg ? 44 : isEv ? 38 : 32;
+  const pw = (useImg ? 44 : isEv ? 38 : 32) + (st === 'live' ? 8 : st === 'over' ? -10 : 0);
   const el = document.createElement('div');
-  el.className = 'mp-pin';
+  el.className = 'mp-pin' + (st ? ' st-' + st : '');
   // position:absolute;top:0;left:0 set INLINE so Mapbox positioning can never be overridden
   el.style.cssText = `position:absolute;top:0;left:0;--pw:calc(${pw}px * var(--mz, 1));color:#fff;`;
-  // Tonight: soft glow + 3 staggered rings behind the pin (children only; explicit sizes, never inset)
-  if (tonight) el.insertAdjacentHTML('beforeend', '<div class="mp-glow"></div><div class="mp-ring"></div><div class="mp-ring r2"></div><div class="mp-ring r3"></div>');
+  // Tonight: soft glow; starting soon or live: 3 staggered rings too (children only; explicit sizes, never inset)
+  if (st && st !== 'over') el.insertAdjacentHTML('beforeend', '<div class="mp-glow"></div>' + (st === 'soon' || st === 'live' ? '<div class="mp-ring"></div><div class="mp-ring r2"></div><div class="mp-ring r3"></div>' : ''));
+  else if (s.k === 'stay') el.insertAdjacentHTML('beforeend', '<div class="mp-glow stay"></div>');
   const shape = document.createElement('div');
   shape.className = 'mp-shape';
   shape.style.background = s.grad || s.bg;
@@ -6186,18 +6256,17 @@ function _makeMarkerEl(s, isEv, labelText, countBadge, imgUrl, tonight, liveNow)
   el.appendChild(shape);
   const head = document.createElement('div');
   head.className = 'mp-head';
-  if (useImg) {
+  head.innerHTML = s.k === 'music' ? '<span class="mp-eq"><i></i><i></i><i></i></span>' : s.ico;
+  if (useImg) {   // over the icon, which shows if the photo doesn't load
     const photo = document.createElement('div');
     photo.className = 'mp-photo';
-    photo.style.backgroundColor = s.bg;
     photo.style.backgroundImage = `url(${JSON.stringify(imgUrl)})`;
     head.appendChild(photo);
-  } else {
-    head.innerHTML = s.ico;
   }
   el.appendChild(head);
   if (countBadge) el.insertAdjacentHTML('beforeend', `<span class="mp-count">${Number(countBadge) || ''}</span>`);
-  if (liveNow) el.insertAdjacentHTML('beforeend', '<span class="mp-live">LIVE NOW</span>');
+  if (st) el.insertAdjacentHTML('beforeend', '<span class="mp-chip"></span>');   // text: _setChip
+  else if (s.k === 'food') el.insertAdjacentHTML('beforeend', '<svg class="mp-steam" viewBox="0 0 20 14" aria-hidden="true"><path d="M4 13c-2-3 2-5 0-10"/><path d="M10 13c-2-3 2-5 0-11"/><path d="M16 13c-2-3 2-5 0-10"/></svg>');
 
   el.addEventListener('mouseenter', () => { el.style.zIndex='1000'; el.style.filter='brightness(1.08)'; });
   el.addEventListener('mouseleave', () => { el.style.zIndex=''; el.style.filter=''; });
@@ -6211,18 +6280,150 @@ function _makeMarkerEl(s, isEv, labelText, countBadge, imgUrl, tonight, liveNow)
 
   return el;
 }
-// An event is on right now: started, not ended (end_date/end_time_local if given, else start + 4 h). SA time.
-function _evLiveNow(ev) {
+// When an event starts and ends in ms (SA time), or null without a start time. No end time given (hasEnd false): start + 4 h,
+// or 2am for evening parties and New Year's Eve.
+function _evSpan(ev) {
   const d = (ev.date_local || '').slice(0, 10), t = String(ev.time_local || '').slice(0, 5);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^\d{2}:\d{2}$/.test(t)) return false;
-  const start = Date.parse(d + 'T' + t + ':00+02:00'); if (!isFinite(start)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^\d{2}:\d{2}$/.test(t)) return null;
+  const start = Date.parse(d + 'T' + t + ':00+02:00'); if (!isFinite(start)) return null;
   const et = String(ev.end_time_local || '').slice(0, 5), ed = (ev.end_date_local || '').slice(0, 10) || d;
   let end = /^\d{2}:\d{2}$/.test(et) ? Date.parse(ed + 'T' + et + ':00+02:00')
     : ed > d ? Date.parse(ed + 'T23:59:00+02:00') : start + 4 * 3600e3;
   if (!isFinite(end)) end = start + 4 * 3600e3;
+  if (!et && !(ed > d) && t >= '17' && (d.endsWith('-12-31') || TAX.genres(ev.genre).some(g => (VIBE_MAP.party || []).includes(g)))) end = Math.max(end, Date.parse(d + 'T02:00:00+02:00') + 864e5);
   if (end <= start) end += 864e5;   // ends after midnight
-  const now = Date.now();
-  return now >= start && now < end;
+  return { start, end, hasEnd: /^\d{2}:\d{2}$/.test(et) || ed > d };
+}
+// An event is on right now: started and not ended
+function _evLiveNow(ev) { const s = _evSpan(ev), now = Date.now(); return !!s && now >= s.start && now < s.end; }
+// Where an event is in the night: '' (another day) | later | soon (under 3 h) | live | today (no time, or it may still be on) | over.
+// Without an end time it's only called finished 8 h after the start: markets run all day.
+function _evState(ev) {
+  const s = _evSpan(ev), now = Date.now(), today = (ev.date_local || '').slice(0, 10) === _sastDate(0);
+  if (!s) return today ? 'today' : '';
+  if (now >= s.end) return s.hasEnd || now >= s.start + 8 * 3600e3 ? 'over' : 'today';
+  if (now >= s.start) return 'live';
+  return s.start - now < 3 * 3600e3 ? 'soon' : today ? 'later' : '';
+}
+// Last night's events leave the map 3 h after they end
+function _evOnMap(e) {
+  const today = _sastDate(0), sp = _evSpan(e);
+  if (!e.date_local || e.date_local.slice(0, 10) >= today) return true;
+  if (!sp) return (e.end_date_local || '').slice(0, 10) >= today;
+  return Date.now() < (sp.hasEnd ? sp.end + 3 * 3600e3 : sp.start + 8 * 3600e3);
+}
+function _durTxt(ms) { const m = Math.max(1, Math.ceil(ms / 60e3)); return m < 60 ? m + ' min' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : ''); }
+// A pin with several events shows the one that matters most now
+const _ST_ORDER = ['live', 'soon', 'later', 'today', '', 'over'];
+function _leadEv(events) {
+  const at = e => (_evSpan(e) || { start: Infinity }).start;
+  return events.map(e => ({ e, r: _ST_ORDER.indexOf(_evState(e)) })).sort((a, b) => a.r - b.r || (a.r < 3 ? at(a.e) - at(b.e) : 0))[0].e;
+}
+function _setChip(el, ev, st) {
+  const c = el.querySelector('.mp-chip'); if (!c) return;
+  const t = st === 'live' ? 'LIVE NOW' : st === 'soon' ? 'Starts in ' + _durTxt(_evSpan(ev).start - Date.now()) : st === 'later' ? String(ev.time_local).slice(0, 5) : st === 'over' ? 'Finished' : '';
+  if (c.textContent !== t) c.textContent = t;
+}
+// Every 30 s while the map is on screen: redraw only when an event changed state, else just move the countdowns on
+function _mapTick() {
+  if (curTab !== 'map' || document.hidden || !mapObj) return;
+  _applyHeat();
+  const evMk = mapMarkers.filter(m => m.getElement()._pf?.events);
+  if (evMk.some(m => { const p = m.getElement()._pf; return _evState(_leadEv(p.events)) !== p.st || !p.events.every(_evOnMap); })) placeMapMarkers();
+  else { evMk.forEach(m => { const el = m.getElement(); _setChip(el, _leadEv(el._pf.events), el._pf.st); }); _mapMood(); }
+  const c = document.getElementById('mp-count');
+  if (c && _sel && _sel.ev) c.outerHTML = _countHtml(_sel.ev);
+}
+// Food steam, music bars and the stays' glow move only on pins in view (24 at most, so cheap phones stay smooth)
+function _animPins() {
+  if (!mapObj) return;
+  const b = mapObj.getBounds(), on = mapObj.getZoom() > 12; let n = 0;
+  mapMarkers.forEach(m => m.getElement().classList.toggle('mv', on && n < 24 && b.contains(m.getLngLat()) && !!++n));
+}
+// The night on the map, from the clock and the listed events only (never made-up crowds): pill, ground colours, live glow
+const _NO_GEO = { type: 'FeatureCollection', features: [] };
+let _liveGeo = _NO_GEO, _liveJson = '';
+function _mapMood() {
+  const box = document.getElementById('map-mood');
+  if (!box || !mapObj) return;
+  const h = new Date(Date.now() + 2 * 3600e3).getUTCHours(), b = mapObj.getBounds();
+  const evs = (_mapShown.evs || []).map(e => ({ st: _evState(e), p: [parseFloat(e.venue_lon), parseFloat(e.venue_lat)] })).filter(e => e.st && e.p[0] >= 16 && e.p[0] <= 33 && e.p[1] >= -35 && e.p[1] <= -22);
+  const live = evs.filter(e => e.st === 'live'), phase = h < 5 ? 'late' : h >= 20 && live.length ? 'night' : 'calm';
+  const geo = { type: 'FeatureCollection', features: live.map(e => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: e.p } })) };
+  const json = JSON.stringify(geo);
+  if (json !== _liveJson) { _liveJson = json; _liveGeo = geo; mapObj.getSource('pf-live')?.setData(geo); }
+  if (phase !== _curPhase) { _curPhase = phase; _tintMapStyle(); }
+  if (mapObj.getLayer('live-glow')) mapObj.setPaintProperty('live-glow', 'circle-color', phase === 'late' ? '#5B6BFF' : '#FF2D78');
+  const n = st => evs.filter(e => e.st === st && b.contains(e.p)).length, nL = n('live'), nS = n('soon'), nT = n('later');
+  const txt = [nL ? (phase === 'late' ? nL + ' still on' : nL + (nL === 1 ? ' event live' : ' events live')) : '', nS ? nS + ' starting soon' : ''].filter(Boolean).join(' · ')
+    || (nT ? nT + (h < 17 ? ' later today' : ' later tonight') : '');
+  box.hidden = !txt || _exploreOn || !!_sel;   // a tapped pin's card has its own countdown
+  if (txt) box.innerHTML = `<span class="${phase}">${h < 5 ? 'Winding down' : h < 17 ? 'Today' : phase === 'night' && nL ? 'Night is on' : h < 20 ? 'Early evening' : 'Tonight'} · ${txt}</span>`;
+}
+
+// ── Tapped pin: it grows, the others fade, and a route draws from you to it ──
+// The route asks Mapbox, so your location goes there: only after a tap, and only if you've shared it (see /privacy).
+let _sel = null, _selMk = null, _routeGeo = null, _routeRaf = 0;
+const _ROUTE_KM = 100;   // further than this: distance only
+function _applySel() {   // also after the pins or the map style are redrawn
+  const prev = _selMk;
+  _selMk = _sel ? [...mapMarkers, ...poiMarkers].find(m => {
+    const p = m.getElement()._pf; if (!p) return false;
+    return _sel.ev ? p.events && p.events.some(e => String(e.id) === String(_sel.ev.id)) : _sel.item === p.item || (p.item && _sel.item.id != null && p.item.id === _sel.item.id);
+  }) || null : null;
+  if (prev && prev !== _selMk) { prev.getElement().classList.remove('sel'); _mkOn(prev, mapMarkers.includes(prev) ? !!_markersVisible : poiMarkers.includes(prev) && !!_poiMarkersVisible); }
+  if (_selMk) { _selMk.getElement().classList.add('sel'); _mkOn(_selMk, true); }
+  document.getElementById('mc')?.classList.toggle('mk-sel', !!_selMk);
+  if (mapObj && mapObj.getLayer('clusters')) ['icon-opacity', 'text-opacity'].forEach(p => mapObj.setPaintProperty('clusters', p, _selMk ? ['step', ['zoom'], 0.3, 7, 0] : 1));
+}
+function _selectPin(sel, lat, lon) {   // sel: { ev } or { item }
+  _sel = sel;
+  document.getElementById('map-mood').hidden = true;
+  _applySel();
+  _toggleMapMarkersForZoom();
+  _drawRoute(sel, lat, lon);
+}
+function _clearSel() {
+  _sel = null; _routeGeo = null; cancelAnimationFrame(_routeRaf);
+  if (!mapObj) return;
+  _applySel();
+  _toggleMapMarkersForZoom();
+  _mapMood();
+  mapObj.getSource('pf-route')?.setData(_NO_GEO);
+}
+async function _drawRoute(sel, lat, lon) {
+  if (userLat == null || !(lat >= -35 && lat <= -22 && lon >= 16 && lon <= 33)) return;
+  const km = _haversineKm(userLat, userLon, lat, lon);
+  if (km < 0.15 || km > _ROUTE_KM) return;
+  let rt = null;
+  try {
+    const r = await fetch(`https://api.mapbox.com/directions/v5/mapbox/driving/${userLon.toFixed(4)},${userLat.toFixed(4)};${lon},${lat}?geometries=geojson&overview=full&access_token=${MAPBOX_TOKEN}`, { signal: _timeoutSignal(8000) });
+    rt = r.ok ? (await r.json()).routes?.[0] : null;
+  } catch (_) {}
+  if (!rt || _sel !== sel) return;   // no route, or another pin was tapped / the card closed
+  const el = document.getElementById('mp-dist'), dk = rt.distance / 1000;
+  if (el) el.textContent = `🚗 ${dk < 10 ? dk.toFixed(1) : Math.round(dk)} km · ${rt.duration < 3600 ? Math.max(1, Math.round(rt.duration / 60)) + ' min' : _durTxt(rt.duration * 1000)} drive`;
+  _routeGeo = { type: 'Feature', properties: {}, geometry: rt.geometry };
+  const src = mapObj.getSource('pf-route'); if (!src) return;   // style is reloading: it picks up _routeGeo
+  const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const trim = p => ['route-glow', 'route-line'].forEach(id => mapObj.getLayer(id) && mapObj.setPaintProperty(id, 'line-trim-offset', [p, 1]));
+  trim(still ? 1 : 0);
+  src.setData(_routeGeo);
+  // Both ends between the filter chips and the card
+  const b = rt.geometry.coordinates.reduce((bb, c) => bb.extend(c), new mapboxgl.LngLatBounds([userLon, userLat], [userLon, userLat])).extend([lon, lat]);
+  const chips = document.querySelector('.map-top')?.getBoundingClientRect().bottom || 200;
+  const bottom = innerHeight - (document.getElementById('mp-card')?.getBoundingClientRect().top || innerHeight * 0.6) + 24, room = innerHeight - chips - bottom;   // room for the pill and the big pin, if there is any
+  mapObj.fitBounds(b, { padding: room > 150 ? { top: chips + 100, bottom, left: 50, right: 80 } : room > 60 ? { top: chips + 10, bottom, left: 50, right: 80 } : 50, maxZoom: 15, duration: still ? 0 : 900, essential: true });
+  if (still) return;
+  const t0 = performance.now();
+  const step = t => { const p = Math.min(1, Math.max(0, (t - t0 - 250) / 1100)); trim(1 - Math.pow(1 - p, 3)); if (p < 1 && _sel === sel) _routeRaf = requestAnimationFrame(step); };
+  _routeRaf = requestAnimationFrame(step);
+}
+// "Starts in 1h 20m" / "On now" strip in the tap card
+function _countHtml(ev) {
+  const st = _evState(ev), s = _evSpan(ev), end = s && s.hasEnd ? new Date(s.end + 2 * 3600e3).toISOString().slice(11, 16) : '';
+  const [a, v] = st === 'live' ? ['On now', end ? 'until ' + end : ''] : st === 'soon' || st === 'later' ? ['Starts in', _durTxt(s.start - Date.now())] : st === 'over' ? ['This event has finished', ''] : ['', ''];
+  return `<div id="mp-count" class="mpc-count ${st}">${a ? `<span>${a}</span>${v ? `<b>${v}</b>` : ''}` : ''}</div>`;
 }
 
 // Sport events: genre/tag, or sport words in the name
@@ -6260,7 +6461,8 @@ function placeMapMarkers() {
   let bzs = bizForMap.filter(b => b.lat && b.lon);
 
   const today = _sastDate(0);
-  if (catF === 'tonight')        { bzs = []; evs = evs.filter(e => (e.date_local || '').slice(0, 10) === today); }
+  evs = evs.filter(_evOnMap);
+  if (catF === 'tonight')        { bzs = []; evs = evs.filter(e => (e.date_local || '').slice(0, 10) === today || _evLiveNow(e)); }
   else if (catF === 'weekend')   { bzs = []; const wk = _weekendDates(); evs = evs.filter(e => wk.includes((e.date_local || '').slice(0, 10))); }
   else if (catF === 'free')      { bzs = []; evs = evs.filter(e => e.is_free === true || (e.price_min != null && Number(e.price_min) === 0)); }
   else if (catF === 'food')      { evs = []; bzs = bzs.filter(b => ['shisanyama', 'restaurant', 'food', 'cafe'].includes((b.category||'').toLowerCase())); }
@@ -6299,14 +6501,14 @@ function placeMapMarkers() {
 
   venueGroups.forEach(({ lat, lon, events }) => {
     const ev0 = events[0];
-    const evT = events.find(e => (e.date_local || '').slice(0, 10) === today);   // only tonight's events pulse (and go orange)
-    const s   = _ms(evT || ev0, 'event');
+    const lead = _leadEv(events), st = _evState(lead);   // colour, rings and chip follow the event that matters now
+    const s   = _ms(lead, 'event');
     const cnt = events.length;
     const key = lat.toFixed(4) + ',' + lon.toFixed(4);
     const label = cnt > 1 ? (ev0.venue_name || ev0.name || '') : (ev0.name || ''), img = cnt === 1 ? ev0.image_url : null;
-    const live = !!evT && events.some(_evLiveNow), approx = events.every(_isApproxLoc);
-    const m = _keepMarker(prevMk, ['e', key, s.bg, s.grad, label, cnt, img, !!evT, live, approx].join('|'), lon, lat, () => {
-      const el = _makeMarkerEl(s, true, label, cnt > 1 ? cnt : null, img, !!evT, live);
+    const approx = events.every(_isApproxLoc);
+    const m = _keepMarker(prevMk, ['e', key, s.bg, s.grad, s.k, label, cnt, img, st, approx].join('|'), lon, lat, () => {
+      const el = _makeMarkerEl(s, true, label, cnt > 1 ? cnt : null, img, st);
       if (approx) { el.classList.add('mp-approx'); el.title = 'Approximate location'; }
       const _open = e => {
         e.stopPropagation();
@@ -6320,7 +6522,8 @@ function placeMapMarkers() {
       el.addEventListener('touchend', _open, { passive: false });
       return el;
     });
-    m.getElement()._pf = { events, s };
+    m.getElement()._pf = { events, s, st };
+    _setChip(m.getElement(), lead, st);
     mapMarkers.push(m);
     geoFeatures.push({
       type: 'Feature',
@@ -6375,7 +6578,10 @@ function placeMapMarkers() {
   }
 
   _markersVisible = null;
+  _applySel();
   _toggleMapMarkersForZoom();
+  _animPins();
+  _mapMood();
 
   if (_exploreOn) _updateExploreBar();   // the % counts places on the map, which may have just arrived
 
@@ -6401,7 +6607,7 @@ function showVenueEventsPanel(events, s) {
       <div class="mpc-info" style="padding-right:36px">
         <div class="mpc-eye">${events.some(e => (e.date_local || '').slice(0, 10) === today) ? '<i class="mpc-dot"></i>' : ''}<span>${events.length} events${vCity ? ' • ' + x(vCity) : ''}</span></div>
         <div class="mpc-title">${x(events[0].venue_name || 'Venue')}</div>
-        ${dist ? `<div class="mpc-meta"><span>📍 ${dist}</span></div>` : ''}
+        ${dist ? `<div class="mpc-meta"><span id="mp-dist">📍 ${dist}</span></div>` : ''}
       </div>
       <div class="mpc-list">
         ${events.map(ev => {
@@ -6421,6 +6627,7 @@ function showVenueEventsPanel(events, s) {
       ${_mpDirLink(lat, lon, 'mpc-dir') ? `<div class="mpc-btns">${_mpDirLink(lat, lon, 'mpc-dir')}</div>` : ''}
     </div>`;
   _openMapCard(true);
+  _selectPin({ ev: _leadEv(events) }, lat, lon);
 }
 
 // ── List sheet: what's in the current view (same filter as the pins), nearest first ──
@@ -6526,8 +6733,10 @@ function placePoisOnMap() {
     const _open = e => { e.stopPropagation(); if (e.cancelable) e.preventDefault(); if (window._mapMarkerTapped) window._mapMarkerTapped(); showPoiPanel(poi, cfg); };
     el.addEventListener('click', _open);
     el.addEventListener('touchend', _open, { passive: false });
+    el._pf = { item: poi };
     poiMarkers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lon, lat]));
   });
+  _applySel();   // these are new markers: grow the tapped one again
   _poiMarkersVisible = null;
   _togglePoiMarkersForZoom();
   _renderMapSheet();
@@ -6568,7 +6777,7 @@ function showPoiPanel(poi, cfg) {
         <div class="mpc-info">
           <div class="mpc-eye"><span>${x(cfg.label)}${poi.city ? ' • ' + x(poi.city) : ''}</span></div>
           <div class="mpc-title">${x(poi.name)}</div>
-          <div class="mpc-meta">${where ? `<span>📍 ${x(where)}</span>` : ''}${dist ? `<span>${dist} away</span>` : ''}${tag}</div>
+          <div class="mpc-meta">${where ? `<span>📍 ${x(where)}</span>` : ''}${dist ? `<span id="mp-dist">${dist} away</span>` : ''}${tag}</div>
           ${sunset ? `<div class="mpc-meta"><span>🌅 Sunset today <b>${sunset}</b></span></div>` : ''}
         </div>
       </div>
@@ -6579,6 +6788,7 @@ function showPoiPanel(poi, cfg) {
       ${isOsm ? '<div style="margin-top:10px;font-size:.62rem;color:#6B5F8F;text-align:center">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a></div>' : ''}
     </div>`;
   _openMapCard(true);
+  _selectPin({ item: poi }, lat, lon);
 }
 
 async function upvotePoi(id, btn) {
@@ -6629,6 +6839,7 @@ async function toggleExplore(force) {
   if (bar) bar.hidden = !on;
   if (btn) { btn.setAttribute('aria-pressed', String(on)); btn.style.borderColor = on ? 'var(--cy)' : 'rgba(255,255,255,.18)'; btn.style.boxShadow = on ? '0 0 12px rgba(0,238,255,.45)' : ''; }
   if (!mapObj) { if (on) { showToast('The map is still loading — try again in a moment'); toggleExplore(false); } return; }
+  _mapMood();   // its pill sits where the Explored bar goes
   if (!on) { _FOG_EVENTS.forEach(ev => mapObj.off(ev, _queueFog)); _fogCanvas?.remove(); _fogCanvas = null; return; }
   if (!_fogCanvas) {
     _fogCanvas = document.createElement('canvas');
@@ -7188,6 +7399,7 @@ let _mapSheetReopen = false;
 function _openMapCard(light) {
   const sh = document.getElementById('map-sheet');
   if (sh && sh.classList.contains('open')) { if (_tonightNear) _mapSheetReopen = true; toggleMapSheet(false); }
+  _clearSel();   // the card's own pin is selected after this
   document.getElementById('mp-card')?.classList.toggle('mp-light', !!light);
   document.getElementById('map-panel')?.classList.add('open');
 }
@@ -7200,10 +7412,10 @@ function showMapPanel(item, type, s) {
   const isEv      = type === 'event';
   const img       = item.image_url || item.cover_image_url || '';
   const tonight   = isEv && (item.date_local || '').slice(0, 10) === _sastDate(0);
-  const live      = tonight && _evLiveNow(item);
+  const st        = isEv ? _evState(item) : '', live = st === 'live', over = st === 'over';
   const dateTxt   = isEv && item.date_local ? (typeof fdate === 'function' ? fdate(item.date_local) : item.date_local) : '';
   const area      = isEv ? (item.venue_name || item.venue_city || '') : (item.suburb || item.city || '');
-  const eyebrow   = isEv ? (live ? 'Live now' : tonight ? 'Tonight' : dateTxt || TAX.genreNames(item.genre) || 'Event') : (_bizCat(item) || 'Place');
+  const eyebrow   = isEv ? (live ? 'Live now' : over ? 'Finished' : tonight ? 'Tonight' : dateTxt || TAX.genreNames(item.genre) || 'Event') : (_bizCat(item) || 'Place');
   const priceLabel = isEv
     ? (item.is_free ? 'FREE' : item.price_min ? `From R${item.price_min}` : '')
     : _bizPrice(item);
@@ -7221,7 +7433,7 @@ function showMapPanel(item, type, s) {
     bizR ? `<span>★ ${bizR.toFixed(1)}</span>` : '',
     dateTxt ? `<span>📅 ${x(dateTxt)}${item.time_local ? ' • ' + x(String(item.time_local).slice(0, 5)) : ''}</span>` : '',
     priceLabel ? `<b>${x(priceLabel)}</b>` : '',
-    dist ? `<span>📍 ${dist}</span>` : '',
+    dist ? `<span id="mp-dist">📍 ${dist}</span>` : '',
     isEv && _isApproxLoc(item) ? '<span>⚠️ Approximate location</span>' : '',
   ].filter(Boolean).join('');
   const wxTok = mp._wxTok = {};
@@ -7234,7 +7446,7 @@ function showMapPanel(item, type, s) {
         <div class="mpc-photo" style="background:${s.grad || s.bg}">
           ${s.ico}${img ? `<img src="${x(iU(img, 400))}" alt="" loading="lazy" onerror="this.remove()">` : ''}
           ${isEv ? `<button class="mpc-like" onclick="event.stopPropagation();toggleEvLike(${jsStr(item.id)},this)" aria-label="Like this event"><span class="ri">🤍</span></button>` : ''}
-          ${tonight ? `<span class="mpc-badge"><i class="mpc-dot"></i>${live ? 'LIVE NOW' : 'TONIGHT'}</span>` : ''}
+          ${live || over || tonight ? `<span class="mpc-badge"><i class="mpc-dot"></i>${live ? 'LIVE NOW' : over ? 'FINISHED' : 'TONIGHT'}</span>` : ''}
         </div>
         <div class="mpc-info">
           <div class="mpc-eye">${tonight ? '<i class="mpc-dot"></i>' : ''}<span>${x(eyebrow)}${area ? ' • ' + x(area) : ''}</span></div>
@@ -7243,7 +7455,7 @@ function showMapPanel(item, type, s) {
           ${isEv ? '<div><span id="mp-wx"></span></div>' : ''}
         </div>
       </div>
-      ${bizActs}
+      ${isEv ? _countHtml(item) : bizActs}
       <div class="mpc-btns">
         <button class="mpc-go" onclick="${isEv ? `openEv(${jsStr(item.id)})` : `openBiz(${jsStr(item.id)})`};closeMapPanel()">${isEv ? 'View Details' : 'View place'} →</button>
         ${_mpDirLink(lat, lon, 'mpc-dir')}
@@ -7251,6 +7463,7 @@ function showMapPanel(item, type, s) {
     </div>`;
 
   _openMapCard(true);
+  _selectPin(isEv ? { ev: item } : { item }, lat, lon);
   if (isEv) _wxGet(item.venue_lat, item.venue_lon, item.date_local, item.time_local).then(f => {
     const el = document.getElementById('mp-wx');
     if (f && el && mp._wxTok === wxTok) el.outerHTML = _wxChip(f);   // still the same card
@@ -7267,6 +7480,7 @@ function closeMapPanel() {
   const p = document.getElementById('map-panel');
   if (!p || !p.classList.contains('open')) return;
   p.classList.remove('open');
+  _clearSel();
   if (_mapSheetReopen) { _mapSheetReopen = false; toggleMapSheet(true); }   // back to the Tonight near me list
 }
 

@@ -1029,3 +1029,13 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   events come from Quicket in the browser and have no server `rank_score`; the base for those is 30 minus days away. One point is about one day.
 - Factors: starting soon, finished (down; without an end time that means started 8+ hours ago, because markets run all day), real "going" numbers, profile genres + opened/saved genres and vibes, complete listing, near you. Pickup orders: off, not counted.
 - Taste (`p_taste`) lives only in localStorage, belongs to one account (`u`), needs a few taps to count, halves over 40 points, and is removed on every sign-out (home, organiser, business, admin). Never send it to the server without changing /privacy.
+
+### Living map (22 Dec 2026)
+- `_evState(ev)`: '' | later | soon (< 3 h) | live | today | over. `_evSpan` guesses the end when none is given (Quicket never gives one): start + 4 h, or 2am for evening parties and 31 December. After a guessed end the pin
+  just loses its chip ('today'); it only says "Finished" 8 h after the start (markets run all day).
+- The state is in the pin's signature, the countdown text isn't (`_setChip` changes it in place), so pins never blink each minute. `_mapTick` runs every 30 s, only with the map on screen.
+- Tapped pin: `_sel` (data) and `_selMk` (marker). `_applySel` runs again after every redraw and style swap. `_openMapCard` clears it, then each card calls `_selectPin`. Others fade with `filter` because Mapbox writes `opacity` on markers.
+  Below zoom 12 pins are normally off the map; while one is tapped they stay down to zoom 7 and the bubbles hide.
+- Route: Mapbox Directions, only after a tap, only with a shared location, only within 100 km (`_ROUTE_KM`). /privacy says so.
+- `_mapMood`: pill counts events in view; ground colours (`_TINT`) and `live-glow` follow the clock + events that are on. No crowd data is used or implied.
+- Steam, bars and the stay glow move only with `.mv` (24 pins in view at most, `_animPins`).
