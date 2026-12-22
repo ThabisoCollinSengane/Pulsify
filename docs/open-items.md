@@ -12,11 +12,13 @@ Build order from the PDF "Pulsefy Classification, Map Changes & Animated Visuals
    Supabase now asks the owner to confirm changes to the live database: tell them to keep the app open before applying one.
 4b. Lead labels: **DONE 22 Dec** (PR #362, no database change). Left out: "likely to pay" (no paid plans). ~29 hot / 294 warm / 101 cold.
 5b. Ranking: **BUILT 22 Dec** (`_rankEvents` in the home page, on the phone; no database change). Search and the map list keep their own order (text match, distance).
-**NEXT: 6.** Screenshots of each state for the owner first.
-6. Living map: quiet → warming up → peak → late → winding down, heat glow, food/music/stays/pickup pins, selected pin + route. Screenshots of each state first.
-   Read the map marker rules in CLAUDE.md. Real counts only: there is no live crowd data.
+6. Living map: **BUILT 22 Dec** (owner saw the pictures, said "Yes build"): time chips on pins, tapped pin + route + countdown, night colours + pill, food/music/stay pins.
+   Left out: crowd levels (no live crowd data), pickup pins (orders are off). Quicket gives no end times, so "live" is an estimate for those (see fixes-log).
+**NEXT: 7.** Screenshots of each card type for the owner first.
 7. Animated cards + Lumi states in SVG/CSS, pause off-screen, reduced motion. Screenshot of each card type first.
 Mock-ups show "Get tickets", "Selling fast", "rooms left", ratings and crowd counts: not allowed/not real here (no-payments rule, no such data).
+
+**Owner, 22 Dec 2026: "Always auto merge after completing"** → merge finished work once the preview build and the review pass, without asking each time.
 
 ## Waiting on the owner
 - **Quicket access is broken since 2 Dec 2026.** `GET api.quicket.co.za/api/events` → 404 "No HTTP resource was found" for every key/param; single events need a `usertoken` header (from a Quicket account: My Account → API Keys). Docs: docs.quicket.com (Postman). The stored list (`quicket_cache`, fetched 2 Dec) is still served (~1,175 events to Feb) but nothing new appears. Owner to ask Quicket support for the current list endpoint or get a user token → save it as an environment secret (never in chat), then update `supabase/functions/quicket-proxy` (deploy via Supabase MCP) + `api/index.js` QUICKET_KEY use.

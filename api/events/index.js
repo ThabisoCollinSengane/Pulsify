@@ -206,7 +206,7 @@ module.exports = async (req, res) => {
       // hype_score while keeping every existing filter (all events columns are
       // exposed on the view).
       let query = sb().from('events_ranked')
-        .select(`id,name,date_local,time_local,venue_name,venue_city,venue_address,
+        .select(`id,name,date_local,time_local,end_date_local,end_time_local,venue_name,venue_city,venue_address,
           venue_lat,venue_lon,location_confidence,price_min,is_free,image_url,genre,hype_score,
           like_count,comment_count,is_frontline,frontline_rank,external_url,
           source,status,description,lineup,dress_code,age_restriction,
