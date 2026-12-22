@@ -1358,12 +1358,15 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
       const { data: rows, error } = await sb().from('businesses')
-        .select('id,name,category,tags,description,tagline,suburb,city,menu_items(name),business_label_checks(business_id)')
+        .select('id,name,category,tags,description,tagline,suburb,city,business_label_checks(business_id)')
         .eq('is_active', true).is('merged_into', null).is('business_label_checks', null).order('name').limit(6);
       if (error) return res.status(400).json({ error: error.message });
       const batch = (rows || []).slice(0, 5);
+      // Read apart: menu_items has no foreign key to businesses, so it can't be embedded
+      const { data: menu, error: mErr } = batch.length ? await sb().from('menu_items').select('business_id,name').in('business_id', batch.map(b => b.id)).limit(200) : { data: [] };
+      if (mErr) console.error('[labels] menu:', mErr.message);
       const done = await Promise.all(batch.map(async b => {
-        const c = await classifyBusiness({ ...b, menu: (b.menu_items || []).map(m => m.name) });
+        const c = await classifyBusiness({ ...b, menu: (menu || []).filter(m => m.business_id === b.id).map(m => m.name) });
         if (!c) return false;   // Lumi didn't answer: leave it for the next tap
         const { error: e } = await sb().from('business_label_checks').insert({ business_id: b.id, labels: c.labels, confidence: c.confidence, why: c.why, status: c.status });
         if (e) console.error('[labels] place:', e.message);

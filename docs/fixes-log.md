@@ -1009,3 +1009,5 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   the open suggestion. New name/tagline/description → Lumi looks again.
 - Place chips that cover several types (Food = restaurant, shisanyama, café…) are `PLACE_CHIPS`. "Date night", "Quiet"… chips on All Places only show when a place has the tag.
 - There is no pickup label: orders are off in beta, so it would promise something places can't do.
+- `menu_items` has no foreign key to `businesses` in the live database: never embed it in a PostgREST select, read it separately.
+- `adopt_listing` (claims) keeps the listing's approved tags when the owner's row has none (`[]`, not null).

@@ -1,4 +1,4 @@
-const { sb, sbAs, corsHeaders, haverBox, geocodeSA, checkPinVsTown, provCode, rateLimited, authUser, captureError, validate } = require('../../lib/shared');
+const { sb, sbAs, corsHeaders, haverBox, geocodeSA, checkPinVsTown, provCode, rateLimit, rateLimited, authUser, captureError, validate } = require('../../lib/shared');
 const { groqVision, groqJson } = require('../../lib/groq');
 const { WX_DAYS, metSeries, pickForecast } = require('../../lib/weather');
 const { understand, fold, CITIES } = require('../../lib/query');
@@ -881,7 +881,8 @@ module.exports = async (req, res) => {
         if (oErr) console.error('[labels] business:', oErr.message);
       }
       // New words about the place → Lumi looks again; what it finds waits in Admin → Labels (lib/classify.js)
-      if (['name', 'tagline', 'description'].some(k => k in update && (update[k] || '') !== (existing[k] || ''))) {
+      if (['name', 'tagline', 'description'].some(k => k in update && (update[k] || '') !== (existing[k] || ''))
+          && rateLimit(req, { limit: 5, windowMs: 600000, key: 'bizlabels' }).ok) {
         const c = await classifyBusiness(updated);
         if (c) {
           const { error: cErr } = await sb().from('business_label_checks').upsert({ business_id: bizId, labels: c.labels, confidence: c.confidence, why: c.why, status: c.status });

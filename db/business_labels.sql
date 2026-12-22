@@ -1,5 +1,6 @@
 -- Business labels (22 Dec 2026): known types and tags only (apps/shared/taxonomy.js), and the check behind Admin → Labels.
 -- Needs db/event_labels.sql first (classification_corrections). Additive: no listing changes.
+-- Then run db/adopt_listing.sql again: a claimed listing now keeps its approved tags (an owner row's tags are [] rather than null).
 
 BEGIN;
 

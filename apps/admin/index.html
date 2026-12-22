@@ -1501,7 +1501,7 @@ function validSA(lat, lon) {
 async function loadBusinesses() {
   document.getElementById('biz-tbody').innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--mu)">Loading…</td></tr>';
   const { data, error } = await sb.from('businesses')
-    .select('id,name,category,city,suburb,address,province,lat,lon,is_frontline,frontline_rank')
+    .select('id,name,category,tags,city,suburb,address,province,lat,lon,is_frontline,frontline_rank')
     .order('name');
   if (error) { showMainMsg('Failed to load: ' + esc(error.message), 'err'); return; }
   ALL_BIZ = data || [];
@@ -2199,7 +2199,7 @@ async function decidePlace(i, action, btn) {
   btn.disabled = true;
   try {
     await labelsApi('/place/' + encodeURIComponent(it.business_id), 'PATCH', { action, labels: action === 'edit' ? { type: _lbEdit.type, tags: [..._lbEdit.tags] } : undefined });
-    _lbEdit = null;
+    if (_lbEdit && _lbEdit.place) _lbEdit = null;
     showLabelsMsg(action === 'reject' ? 'Kept as it is.' : 'Saved. The listing is updated.', 'ok');
     loadLabels(true);
   } catch (e) { btn.disabled = false; showLabelsMsg(e.message, 'err'); }
@@ -2223,7 +2223,7 @@ function editLabels(i) {
   const it = LABEL_ITEMS[i], ev = it.events;
   _lbEdit = { id: it.event_id, genres: new Set(TAX.genres(ev.genre)), vibes: new Set(ev.vibes || []),
     dress_code: TAX.toId(TAX.DRESS_CODES, ev.dress_code) || '', age_restriction: TAX.toId(TAX.AGE_LIMITS, ev.age_restriction) || '', setting: ev.setting || '' };
-  renderLabels();
+  renderLabels(); renderPlaceLabels();
 }
 function toggleLb(key, id, btn) {
   const s = _lbEdit[key], max = key === 'vibes' ? 3 : 5;
