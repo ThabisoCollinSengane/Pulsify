@@ -4975,7 +4975,8 @@ function _distLabel(ev) {
 //   base       our events: the server's rank_score (featured, hype, likes, comments, going, soon, new).
 //              Quicket events have none: 30 for today, one less per day further away.
 //   SOON       starts within 3 hours. Half that if it is later today.
-//   OVER       was on today and has finished (_evLiveNow): goes down.
+//   OVER       was on today and has finished: goes down. Most lists have no end time, and markets run all day,
+//              so without one that means it started more than 8 hours ago.
 //   BUSY       on today and people said they're going, up to this many points. Real numbers only, never a guess.
 //   GENRE/VIBE matches what this fan picked in their profile, or opens and saves most (_taste).
 //   COMPLETE   photo, description, price or free, and a confirmed pin: a listing you can actually plan with.
@@ -4990,7 +4991,7 @@ function _rankPoints(ev, taste) {
   if (day === today) {
     const start = Date.parse(day + 'T' + String(ev.time_local || '').slice(0, 5) + ':00+02:00');   // NaN without a time
     if (start > now) p += start - now <= 3 * 3600e3 ? RANK.SOON : RANK.SOON / 2;
-    else if (start <= now && !_evLiveNow(ev)) p += RANK.OVER;
+    else if (start <= now && (ev.end_time_local ? !_evLiveNow(ev) : now - start > 8 * 3600e3)) p += RANK.OVER;
     p += Math.min(RANK.BUSY, ev.attendance_count || 0);
   }
   const best = (map, ids) => ids.reduce((m, id) => id === 'other' ? m : Math.max(m, map[id] || 0), 0);
@@ -5013,17 +5014,29 @@ function _rankEvents(events) {
 function _taste() {
   const g = {}, v = {};
   let t = {}, picks = [];
-  try { t = JSON.parse(localStorage.getItem('p_taste')) || {}; } catch (_) {}
+  t = _tasteStore();
   try { picks = (JSON.parse(localStorage.getItem('p_profile')) || {}).genres || []; } catch (_) {}
   // A few taps before it counts, so one curious look doesn't reorder the feed
   for (const [out, seen] of [[g, t.g || {}], [v, t.v || {}]]) { const top = Math.max(3, ...Object.values(seen)); for (const id in seen) out[id] = seen[id] / top; }
-  for (const id of TAX.genres(picks)) g[id] = 1;
+  for (const id of TAX.genres(picks)) if (id) g[id] = 1;
   return { g, v };
+}
+// The counts belong to one person: another account on this phone (or nobody signed in any more) starts fresh.
+// What someone opened before signing in counts for them.
+function _tasteUser() { try { return (JSON.parse(localStorage.getItem('p_user')) || {}).id || ''; } catch (_) { return ''; } }
+function _tasteStore() {
+  try {
+    const t = JSON.parse(localStorage.getItem('p_taste')) || {};
+    if (!t.u || t.u === _tasteUser()) return t;
+    localStorage.removeItem('p_taste');
+  } catch (_) {}
+  return {};
 }
 function _noteTaste(ev, points) {
   if (!ev) return;
   try {
-    const t = JSON.parse(localStorage.getItem('p_taste')) || {};
+    const t = _tasteStore();
+    t.u = _tasteUser() || t.u;
     for (const [k, ids] of [['g', TAX.genres(ev.genre)], ['v', ev.vibes || []]]) {
       const m = t[k] = t[k] || {};
       ids.forEach(id => { if (id !== 'other') m[id] = (m[id] || 0) + points; });
@@ -7954,7 +7967,7 @@ async function toggleSave(type, id, btn) {
   const lsKey = type === 'ev' ? 'p_sev' : 'p_sbiz';
   const i = arr.indexOf(id);
   const adding = i === -1;
-  if (adding) { arr.push(id); showToast('🔖 Saved!'); if (type === 'ev') _noteTaste((window._evDetailCache?.[id] || {}).ev || (eventsForMap || []).find(e => String(e.id) === String(id)), 3); } else { arr.splice(i, 1); showToast('Removed'); }
+  if (adding) { arr.push(id); showToast('🔖 Saved!'); if (type === 'ev') _noteTaste((window._evDetailCache?.[id] || {}).ev || [...(eventsForMap || []), ..._searchHits].find(e => String(e.id) === String(id)), 3); } else { arr.splice(i, 1); showToast('Removed'); }
   localStorage.setItem(lsKey, JSON.stringify(arr));
   if (btn) btn.querySelector('.ri,.ai').textContent = arr.includes(id) ? '🔖' : '🏷';
   const sb = getSB(); if (!sb) return;
