@@ -281,7 +281,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
 #tonight-rail-row>.bc:only-child .bn2,#feed-break-weekend .bc:only-child .bn2{font-size:.98rem}
 #tonight-rail-row>.bc:only-child .bm,#feed-break-weekend .bc:only-child .bm{font-size:.78rem}
 .btg{position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.6))}
-.bb2{position:absolute;top:7px;left:7px;z-index:1;background:rgba(8,4,20,.42);backdrop-filter:blur(8px);font-family:'Syne',sans-serif;font-size:.46rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:2px 7px;border-radius:50px;color:var(--or);border:1px solid rgba(255,107,0,.55);box-shadow:0 0 8px rgba(255,107,0,.45),inset 0 0 5px rgba(255,107,0,.15)}
+.bb2{position:absolute;top:7px;left:7px;z-index:1;background:rgba(8,4,20,.78);backdrop-filter:blur(8px);font-family:'Syne',sans-serif;font-size:.46rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:2px 7px;border-radius:50px;color:var(--or);border:1px solid rgba(255,107,0,.55);box-shadow:0 0 8px rgba(255,107,0,.45),inset 0 0 5px rgba(255,107,0,.15)}
 .brk{position:absolute;bottom:6px;right:6px;z-index:1;background:linear-gradient(135deg,#B026FF,#CC4400);font-family:'Syne',sans-serif;font-size:.5rem;font-weight:700;padding:2px 8px;border-radius:50px;color:#fff}
 .bi{padding:8px 10px 10px}
 .bn2{font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;margin-bottom:2px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -2042,7 +2042,7 @@ let _exitConfirmed = false;
 let feedPage = 1;
 let feedTotalPages = 1;
 // The stand-in keeps the app working if taxonomy.js didn't load (bad connection): chips then match by their own name.
-const TAX = window.PulsefyTaxonomy || { CHIP_GENRES: {}, VIBE_GENRES: {}, SPORT_NAME: /\bsport/i, genres: v => String(v || '').split(','), genreNames: v => v || '', nameOf: (l, id) => id || '', PLACE_CHIPS: {}, businessTags: v => v || [] };
+const TAX = window.PulsefyTaxonomy || { CHIP_GENRES: {}, VIBE_GENRES: {}, SPORT_NAME: /\bsport/i, genres: v => String(v || '').split(','), genreNames: v => v || '', toId: (l, id) => id || '', nameOf: (l, id) => id || '', PLACE_CHIPS: {}, businessTags: v => v || [] };
 let feedGenre      = 'all';
 let feedVibe       = '';   // vibe chip that set feedGenre
 function _vibeParam() { return feedVibe && feedGenre === (TAX.VIBE_GENRES[feedVibe] || []).join(',') ? feedVibe : ''; }
@@ -2351,6 +2351,9 @@ function ge(g) {
   return '🎶';
 }
 function ce(c) { return { restaurant:'🍽️', bar:'🍸', lounge:'🛋️', cafe:'☕', activity:'🎡', club:'💃', shisanyama:'🥩', hotel:'🏨', bnb:'🏡', venue:'🎪' }[c] ?? '📍'; }
+// Still drawing for a place without a photo (apps/landing-page/place/*.svg). 'Other' places keep their icon.
+const _PLACE_ART = { shisanyama:'shisanyama', restaurant:'restaurant', cafe:'cafe', bar:'bar', lounge:'bar', club:'club', hotel:'hotel', bnb:'hotel', activity:'activity', venue:'venue' };
+function _placeArt(c) { const a = _PLACE_ART[TAX.toId(TAX.BUSINESS_TYPES, c)]; return a ? `<img src="/place/${a}.svg" alt="" loading="lazy" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()"/>` : ''; }
 function cg(c) { return { shisanyama:'linear-gradient(135deg,#1a0800,#4d1a00)', bar:'linear-gradient(135deg,#0d001a,#2a0050)', club:'linear-gradient(135deg,#1a000d,#4a0025)', restaurant:'linear-gradient(135deg,#1a0800,#4d1a00)', hotel:'linear-gradient(135deg,#1a0a2a,#380060)', bnb:'linear-gradient(135deg,#0a1a2a,#00284d)' }[c] ?? 'linear-gradient(135deg,#0D1424,#121B30)'; }
 function showToast(msg, type = '') { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast ' + type + ' show'; setTimeout(() => t.classList.remove('show'), 3000); }
 async function safeJson(res) { try { const t = await res.text(); return t ? JSON.parse(t) : {}; } catch(e) { return {}; } }
@@ -3690,7 +3693,7 @@ async function loadFrontline() {
 function buildBizCard(b) {
   return `<div class="bc biz ${b.is_frontline ? 'ft' : ''}" onclick="openBiz('${x(b.id)}')">
     <div class="bt" style="background:transparent">
-      ${b.cover_image_url ? `<img src="${x(iU(b.cover_image_url, 600))}" alt="${x(b.name || '')}" loading="lazy" onerror="this.style.display='none'"/>` : '<span>' + ce(b.category) + '</span>'}
+      ${b.cover_image_url ? `<img src="${x(iU(b.cover_image_url, 600))}" alt="${x(b.name || '')}" loading="lazy" onerror="this.style.display='none'"/>` : '<span>' + ce(b.category) + '</span>' + _placeArt(b.category)}
       <div class="btg"></div>
       ${_bizCat(b) ? `<span class="bb2">${x(_bizCat(b))}</span>` : ''}
       ${b.is_frontline && b.frontline_rank ? `<span class="brk">⭐#${b.frontline_rank}</span>` : ''}
@@ -4657,7 +4660,7 @@ async function openBiz(bizId) {
 
     document.getElementById('biz-detail').innerHTML = `
       <div class="bzhero bzx-hero${photos.length ? '' : ' nophoto'}">
-        ${photos.length ? `<div class="bzhero-s" onscroll="_bizHeroScroll(this)">${photos.map((p, i) => `<div class="bzhero-i" onclick="openBizLb(${i})"><img src="${x(iU(p.u, 1200, 80))}" ${i ? 'loading="lazy" ' : 'fetchpriority="high" '}decoding="async" alt="${x(p.cap || b.name)}" onerror="this.style.visibility='hidden'"/></div>`).join('')}</div>` : `<div class="bzhero-ph">${emo}</div>`}
+        ${photos.length ? `<div class="bzhero-s" onscroll="_bizHeroScroll(this)">${photos.map((p, i) => `<div class="bzhero-i" onclick="openBizLb(${i})"><img src="${x(iU(p.u, 1200, 80))}" ${i ? 'loading="lazy" ' : 'fetchpriority="high" '}decoding="async" alt="${x(p.cap || b.name)}" onerror="this.style.visibility='hidden'"/></div>`).join('')}</div>` : `<div class="bzhero-ph">${emo}</div>${_placeArt(b.category)}`}
         <div class="bzg"></div>
         <div class="bzx-hb">
           <button class="bzx-hbtn${bizLiked ? ' lk' : ''}" onclick="toggleLike(this,${jsStr(b.id)},'businesses')" aria-label="Like"><span class="ai">${bizLiked ? '❤️' : '🤍'}</span><span class="bzx-hc">${fn(bizLikeCount || 0)}</span></button>
@@ -4870,7 +4873,7 @@ async function _bizFill(b) {
   if (near.length) set('bzx-near', sec(_sastNow().m >= 960 ? 'Nearby tonight' : 'Nearby', '_bizOnMap()', `<div class="bzx-card bzx-nl">${near.map(({ o, km }) => {
     const st = _bizOpenState(_bizArr(o.hours).filter(h => h && typeof h === 'object'));
     const r = parseFloat(o.rating) || 0;
-    return `<button class="bzx-nr" onclick="openBiz(${jsStr(o.id)})"><span class="bzx-ni">${_httpUrl(o.cover_image_url) ? `<img src="${x(iU(o.cover_image_url, 300))}" alt="" loading="lazy" onerror="this.remove()"/>` : ce(o.category)}${r ? `<em>★ ${r.toFixed(1)}</em>` : ''}</span>
+    return `<button class="bzx-nr" onclick="openBiz(${jsStr(o.id)})"><span class="bzx-ni">${_httpUrl(o.cover_image_url) ? `<img src="${x(iU(o.cover_image_url, 300))}" alt="" loading="lazy" onerror="this.remove()"/>` : ce(o.category) + _placeArt(o.category)}${r ? `<em>★ ${r.toFixed(1)}</em>` : ''}</span>
       <span class="bzx-nt"><b>${x(o.name)}</b>${_bizCat(o) ? `<small>${x(_bizCat(o).replace(/^./, ch => ch.toUpperCase()))}</small>` : ''}<small class="d">● ${km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km'} away</small>${st ? `<small class="${st.open ? 'is-op' : 'is-cl'}">● ${x(st.label)}</small>` : ''}</span><span class="bzx-nar" aria-hidden="true">›</span></button>`;
   }).join('')}</div>`));
 }
@@ -7444,7 +7447,7 @@ function showMapPanel(item, type, s) {
       <button class="mp-close" onclick="closeMapPanel()" aria-label="Close">✕</button>
       <div class="mpc-row">
         <div class="mpc-photo" style="background:${s.grad || s.bg}">
-          ${s.ico}${img ? `<img src="${x(iU(img, 400))}" alt="" loading="lazy" onerror="this.remove()">` : ''}
+          ${s.ico}${img ? `<img src="${x(iU(img, 400))}" alt="" loading="lazy" onerror="this.remove()">` : isEv ? '' : _placeArt(item.category)}
           ${isEv ? `<button class="mpc-like" onclick="event.stopPropagation();toggleEvLike(${jsStr(item.id)},this)" aria-label="Like this event"><span class="ri">🤍</span></button>` : ''}
           ${live || over || tonight ? `<span class="mpc-badge"><i class="mpc-dot"></i>${live ? 'LIVE NOW' : over ? 'FINISHED' : 'TONIGHT'}</span>` : ''}
         </div>
@@ -7945,7 +7948,7 @@ async function renderSaved() {
           bl.innerHTML = data.map(b => `
             <div style="display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);cursor:pointer" onclick="openBiz('${x(b.id)}')">
               <div style="width:52px;height:52px;border-radius:10px;overflow:hidden;flex-shrink:0;background:var(--surf2)">
-                ${b.cover_image_url ? `<img src="${x(iU(b.cover_image_url, 400))}" style="width:100%;height:100%;object-fit:cover" loading="lazy" onerror="this.style.display='none'"/>` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:1.2rem">${ce(b.category)}</div>`}
+                ${b.cover_image_url ? `<img src="${x(iU(b.cover_image_url, 400))}" style="width:100%;height:100%;object-fit:cover" loading="lazy" onerror="this.style.display='none'"/>` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:1.2rem;position:relative">${ce(b.category)}${_placeArt(b.category)}</div>`}
               </div>
               <div style="flex:1;min-width:0">
                 <div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x(b.name)}</div>
@@ -9973,7 +9976,7 @@ function _renderBizPage() {
   grid.innerHTML = list.map(b => `
     <div class="bp-card" onclick="closeBizPage();openBiz('${x(b.id)}')">
       <div class="bp-img" style="background:${cg(b.category)}">
-        ${b.cover_image_url ? `<img src="${x(iU(b.cover_image_url, 600))}" alt="${x(b.name || '')}" loading="lazy" onerror="this.style.display='none'"/>` : `<span>${ce(b.category)}</span>`}
+        ${b.cover_image_url ? `<img src="${x(iU(b.cover_image_url, 600))}" alt="${x(b.name || '')}" loading="lazy" onerror="this.style.display='none'"/>` : `<span>${ce(b.category)}</span>${_placeArt(b.category)}`}
         ${_bizCat(b) ? `<span class="bp-cat-badge">${x(_bizCat(b))}</span>` : ''}
         ${b.is_frontline ? `<span class="bp-featured">⭐ #${b.frontline_rank}</span>` : ''}
       </div>

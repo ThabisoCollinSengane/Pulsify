@@ -14,8 +14,7 @@ Build order from the PDF "Pulsefy Classification, Map Changes & Animated Visuals
 5b. Ranking: **BUILT 22 Dec** (`_rankEvents` in the home page, on the phone; no database change). Search and the map list keep their own order (text match, distance).
 6. Living map: **BUILT 22 Dec** (owner saw the pictures, said "Yes build"): time chips on pins, tapped pin + route + countdown, night colours + pill, food/music/stay pins.
    Left out: crowd levels (no live crowd data), pickup pins (orders are off). Quicket gives no end times, so "live" is an estimate for those (see fixes-log).
-**NEXT: 7.** Screenshots of each card type for the owner first.
-7. Animated cards + Lumi states in SVG/CSS, pause off-screen, reduced motion. Screenshot of each card type first.
+7. Animated cards + Lumi: **CLOSED 22 Dec.** The owner saw the pictures, asked "Is this necessary?" and chose "Only for places without photos": still drawings by place type (`_placeArt`). No moving cards, no Lumi character; the orb stays.
 Mock-ups show "Get tickets", "Selling fast", "rooms left", ratings and crowd counts: not allowed/not real here (no-payments rule, no such data).
 
 **Owner, 22 Dec 2026: "Always auto merge after completing"** → merge finished work once the preview build and the review pass, without asking each time.
