@@ -1011,3 +1011,15 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - There is no pickup label: orders are off in beta, so it would promise something places can't do.
 - `menu_items` has no foreign key to `businesses` in the live database: never embed it in a PostgREST select, read it separately.
 - `adopt_listing` (claims) keeps the listing's approved tags when the owner's row has none (`[]`, not null).
+
+### Lead labels (22 Dec 2026)
+- `lib/lead-labels.js` gives each lead heat, event frequency, ticketing and next step from stored facts (event date, contact details, post text,
+  messages sent, replies, STOP, follow-ups). Rules, not Lumi: free, instant, nothing sent out. GET /leads works them out on every load, so there is
+  no column to go stale; the heat filter (`?heat=hot`) picks the page in JS and then reads the full rows.
+- **Admin only.** Never return them from a route a business can call.
+- Hot = email or phone AND (event within 30 days or coming up, or weekly/monthly), or they answered us. Two messages with no answer for 5 days, or STOP = cold.
+- Text traps from real posts: "Ladies free, gents R100" isn't free; "DM for bookings" on a DJ page isn't ticketing; "#festival" isn't an annual event.
+
+### Home: one event tonight fills the row (22 Dec 2026)
+- `#tonight-rail-row` / `#feed-break-weekend` with a single `.bc` card: full width (max 560px) with a 190px photo. The genre icon sits behind the photo, so a photo that
+  fails to load no longer leaves a dark box.

@@ -7,6 +7,7 @@ const cleanImg = u => {
   return /^https?:\/\/[^"'<>\s]+$/.test(u) ? u : null;
 };
 const T = require('../../apps/shared/taxonomy');
+const { leadLabels } = require('../../lib/lead-labels');
 const { classifyEvent, cleanLabels, toColumns, inputOf, classifyBusiness, cleanBusinessLabels } = require('../../lib/classify');
 const { upsertContact, pushLead, hubspotStatus } = require('../../lib/hubspot');
 const { sendLeadEmail, sendThreadEmail, sendMarketingEmail, sendEventApprovedEmail, sendEventRejectedEmail, sendClaimLinkEmail, EMAIL_CONFIGURED } = require('../../lib/email');
@@ -822,6 +823,8 @@ module.exports = async (req, res) => {
       const search = (q.search || '').replace(/[,()%*\\'"`]/g, '').trim().slice(0, 100);
       const today  = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
 
+      const heat = ['hot', 'warm', 'cold'].includes(q.heat) ? q.heat : '';
+
       let query = sbAs(token).from('scraped_leads').select('*', { count: 'exact' });
       if (sort === 'best') {
         query = query.order('score', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
@@ -842,22 +845,33 @@ module.exports = async (req, res) => {
       if (search) query = query.or(['name', 'city', 'email', 'instagram', 'tiktok', 'description'].map(c => `${c}.ilike.%${search}%`).join(','));
 
       // One light select of every lead (newest first) for the counts, tallied below.
-      const facetCols = 'status,category,source,created_at,province,email,phone,event_date' + (search ? ',name,city,instagram,tiktok,description' : '');
+      const facetCols = 'id,status,category,source,created_at,updated_at,province,email,phone,event_date,name,city,instagram,tiktok,facebook,website,description,score,follower_count';
       // PostgREST returns at most 1000 rows per request, so read the counts in 1000-row pages.
-      const facetRows = async () => {
+      const allRows = async page1000 => {
         const all = [];
         for (let from = 0; from < 20000; from += 1000) {
-          const { data: page, error: e } = await sbAs(token).from('scraped_leads').select(facetCols)
-            .order('created_at', { ascending: false }).order('id').range(from, from + 999);
+          const { data: page, error: e } = await page1000().range(from, from + 999);
           if (e) return { error: e };
           all.push(...(page || []));
           if (!page || page.length < 1000) break;
         }
         return { data: all };
       };
-      const [{ data, error, count }, { data: rows, error: fErr }] = await Promise.all([query, facetRows()]);
-      if (error) return res.status(400).json({ error: error.message });
-      if (fErr)  return res.status(400).json({ error: fErr.message });
+      let [{ data, error, count }, { data: rows, error: fErr }, { data: acts, error: aErr }, { data: fus, error: uErr }, { data: sup, error: sErr }] = await Promise.all([
+        heat ? { data: [], count: 0 } : query,
+        allRows(() => sbAs(token).from('scraped_leads').select(facetCols).order('created_at', { ascending: false }).order('id')),
+        allRows(() => sb().from('lead_activities').select('lead_id,type,created_at,summary')
+          .in('type', ['email_sent', 'whatsapp_sent', 'email_reply', 'unsubscribed', 'status_changed']).order('id')),
+        allRows(() => sb().from('lead_followups').select('lead_id,due_date').eq('completed', false).order('id')),
+        allRows(() => sb().from('email_suppressions').select('email_lower').order('email_lower')),
+      ]);
+      const anyErr = error || fErr || aErr || uErr || sErr;
+      if (anyErr) return res.status(400).json({ error: anyErr.message });
+
+      // Labels for every lead (lib/lead-labels.js), for the hot/warm/cold counts and filter
+      const byLead = list => (list || []).reduce((m, r) => m.set(r.lead_id, [...(m.get(r.lead_id) || []), r]), new Map());
+      const actsOf = byLead(acts), fusOf = byLead(fus), stopped = new Set((sup || []).map(s => s.email_lower));
+      const labels = new Map((rows || []).map(r => [r.id, leadLabels(r, { acts: actsOf.get(r.id), followups: fusOf.get(r.id), stopped: stopped.has(String(r.email || '').trim().toLowerCase()), today })]));
 
       // Same filters as the list, in JS. ilike '_' matches any one character.
       const re = search ? new RegExp(search.replace(/[.+?^${}|[\]]/g, '\\$&').replace(/_/g, '.'), 'i') : null;
@@ -872,13 +886,19 @@ module.exports = async (req, res) => {
       const stats = { total: 0, new: 0, contacted: 0, converted: 0, ignored: 0 };   // global, like before
       const by_status = { new: 0, contacted: 0, converted: 0, ignored: 0 };         // ignores the status filter
       const by_category = {};                                                       // ignores the category filter
+      const by_heat = { hot: 0, warm: 0, cold: 0 };                                 // ignores the heat filter
+      const picked = [];   // rows that pass every filter, newest first
       let scanAt = null;
       for (const r of rows || []) {
         if (STATUSES.includes(r.status)) { stats[r.status]++; stats.total++; }
         if (!scanAt && (r.source === 'instagram' || r.source === 'tiktok')) scanAt = r.created_at;
         if (!base(r)) continue;
-        if (STATUSES.includes(r.status) && (!cats.length || cats.includes(r.category))) by_status[r.status]++;
-        if (r.category && (!status || status === 'all' || r.status === status)) by_category[r.category] = (by_category[r.category] || 0) + 1;
+        const h = labels.get(r.id).heat, inCats = !cats.length || cats.includes(r.category), inStatus = !status || status === 'all' || r.status === status;
+        if (h && inCats && inStatus) by_heat[h]++;
+        if (heat && h !== heat) continue;
+        if (inCats && inStatus) picked.push(r);
+        if (STATUSES.includes(r.status) && inCats) by_status[r.status]++;
+        if (r.category && inStatus) by_category[r.category] = (by_category[r.category] || 0) + 1;
       }
       // Last social scan = newest Instagram/TikTok lead; the run = social leads up to 2 h before it.
       let last_scan = null;
@@ -891,12 +911,25 @@ module.exports = async (req, res) => {
         };
       }
 
+      // Heat isn't a column, so that filter picks the page here and then reads the full rows
+      if (heat) {
+        const num = v => v == null ? -1 : +v;
+        if (sort === 'best') picked.sort((a, b) => num(b.score) - num(a.score));
+        else if (sort === 'followers') picked.sort((a, b) => num(b.follower_count) - num(a.follower_count));
+        else if (sort === 'upcoming') picked.sort((a, b) => a.event_date < b.event_date ? -1 : a.event_date > b.event_date ? 1 : 0);
+        count = picked.length;
+        const ids = picked.slice(offset, offset + limit).map(r => r.id);
+        const { data: full, error: hErr } = ids.length ? await sbAs(token).from('scraped_leads').select('*').in('id', ids) : { data: [] };
+        if (hErr) return res.status(400).json({ error: hErr.message });
+        data = ids.map(id => full.find(r => r.id === id)).filter(Boolean);
+      }
+
       return res.status(200).json({
-        leads: data || [],
+        leads: (data || []).map(l => ({ ...l, labels: labels.get(l.id) || null })),
         total: count || 0,
         page, limit,
         has_next: offset + limit < (count || 0),
-        stats, by_status, by_category, last_scan,
+        stats, by_status, by_category, by_heat, last_scan,
       });
     }
 

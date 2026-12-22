@@ -188,9 +188,16 @@
     ['seasonal', 'Seasonal', 'A few a year', '', '', ''], ['unknown', 'Unknown', 'Can\'t tell', '', '', ''],
   ]);
   const LEAD_TICKETING = L([
-    ['quicket', 'Quicket', '', '', '', ''], ['howler', 'Howler', '', '', '', ''], ['webtickets', 'Webtickets', '', '', '', ''],
+    ['quicket', 'Quicket', '', '', '', ''], ['howler', 'Howler', '', '', '', ''], ['webtickets', 'Webtickets', '', '', '', ''], ['other_site', 'Another ticket site', '', 'Ticketpro, Computicket', '', ''],
     ['whatsapp', 'WhatsApp / DM', '', '', '', ''], ['door', 'At the door', '', '', '', ''], ['none', 'Free events', '', '', '', ''],
     ['unknown', 'Unknown', '', '', '', ''],
+  ]);
+  const LEAD_NEXT = L([ // worked out in lib/lead-labels.js
+    ['answer', 'Answer them', 'They replied last', '', '', ''], ['follow_up', 'Follow up', 'Due today, or 5 days without an answer', '', '', ''],
+    ['email', 'Send an email', '', '', '', ''], ['whatsapp', 'Send a WhatsApp', '', '', '', ''], ['call', 'Phone them', 'Only a landline', '', '', ''],
+    ['dm', 'Send a DM', 'Only a social profile', '', '', ''], ['find_contact', 'Find contact details', '', '', '', ''],
+    ['wait', 'Wait for an answer', 'Contacted in the last 5 days', '', '', ''], ['leave', 'Leave them', 'Two messages, no answer', '', '', ''],
+    ['stop', "Don't contact", 'They asked us to stop', '', '', ''],
   ]);
 
   /* ── Things people post, and events that look wrong ── */
@@ -288,6 +295,6 @@
   }
 
   return { GENRES, VIBES, VIBE_GENRES, CHIP_GENRES, SETTINGS, DRESS_CODES, AGE_LIMITS, PRICE_LEVELS, BUSINESS_TYPES, BUSINESS_TAGS, PLACE_CHIPS, businessTags, detectType,
-    CREATOR_NICHES, CREATOR_STYLES, CREATOR_RELIABILITY, LEAD_HEAT, LEAD_FREQUENCY, LEAD_TICKETING, CONTENT_CHECKS, ORDER_PREP, ORDER_RISK,
+    CREATOR_NICHES, CREATOR_STYLES, CREATOR_RELIABILITY, LEAD_HEAT, LEAD_FREQUENCY, LEAD_TICKETING, LEAD_NEXT, CONTENT_CHECKS, ORDER_PREP, ORDER_RISK,
     DURBAN_AREAS, LANES, lane, SPORT_NAME, detectGenres, detectAge, detectDress, key, toId, toIds, genres, genreNames, nameOf, priceLevel };
 });
