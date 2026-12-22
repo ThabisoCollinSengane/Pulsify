@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { sb, sbAs, corsHeaders, verifyToken, rateLimited, captureError, validate, flagEnabled } = require('../../lib/shared');
 const { groqChat, groqEmbed, groqVisionModels, buildLumiSystemPrompt, buildPartnerPrompt, lastGroqModel } = require('../../lib/groq');
 const { forecastAt, dayForecast } = require('../../lib/weather');
+const T = require('../../apps/shared/taxonomy');
 
 /* ─── Lumi context helpers ─────────────────────────────────── */
 // Dates are handled as SA-local YYYY-MM-DD strings (events.date_local is too).
@@ -45,13 +46,13 @@ function nearestCity(lat, lon) {
   return best;
 }
 
-// Same vibe → genre mapping as the home-feed vibe chips (VIBE_MAP in index.html).
+// Same vibe → genre mapping as the home-feed vibe chips (apps/shared/taxonomy.js).
 const VIBES = [
-  [/\b(party|turn ?up|jol|dance|dancing|lit|rave|club(bing)?|groove)\b/, 'party', ['nightlife', 'gqom', 'amapiano', 'house', 'club', 'festival', 'student']],
-  [/\b(chill|relax(ed|ing)?|laid ?back|calm|mellow|low[- ]key)\b/, 'chill', ['jazz', 'wellness', 'outdoor', 'comedy', 'art']],
-  [/\b(luxury|upmarket|classy|fancy|vip|bougie|exclusive|premium)\b/, 'luxury', ['nightlife', 'festival', 'food']],
-  [/\b(social|meet (new )?people|date night|with friends|squad)\b/, 'social', ['food', 'market', 'sport', 'comedy', 'social']],
-  [/\b(cultur(e|al)|heritage|traditional)\b/, 'cultural', ['cultural', 'gospel', 'art']],
+  [/\b(party|turn ?up|jol|dance|dancing|lit|rave|club(bing)?|groove)\b/, 'party', T.VIBE_GENRES.party],
+  [/\b(chill|relax(ed|ing)?|laid ?back|calm|mellow|low[- ]key)\b/, 'chill', T.VIBE_GENRES.chill],
+  [/\b(luxury|upmarket|classy|fancy|vip|bougie|exclusive|premium)\b/, 'luxury', T.VIBE_GENRES.luxury],
+  [/\b(social|meet (new )?people|date night|with friends|squad)\b/, 'social', T.VIBE_GENRES.social],
+  [/\b(cultur(e|al)|heritage|traditional)\b/, 'cultural', T.VIBE_GENRES.cultural],
 ];
 const GENRES = [
   [/\bamapiano|\bpiano\b/, 'amapiano'], [/\bgqom\b/, 'gqom'], [/\bafro ?beats?\b/, 'afrobeats'],
@@ -99,14 +100,12 @@ function quicketInCity(e, city) {
   const vc = String(e.venue_city || '').toLowerCase();
   return (METROS[city] || [city]).some(n => vc.includes(n.toLowerCase()));
 }
-// Our genre words → the proxy's tags (a "party"-type ask also matches plain music events, like the feed)
-const QKT_TAG = { 'hip-hop': 'hiphop', family: 'kids', concert: 'music', club: 'nightlife' };
-const MUSICY = new Set(['nightlife', 'club', 'festival', 'house', 'music', 'concert']);
-// Sport words in a Quicket event's name count as the sport tag (keep identical: quicket-proxy NAME_TAGS, index.html _SPORT_NAME, lib/seo-pages.js SPORT_NAME, api/siza SPORT_NAME).
-const SPORT_NAME = /\b(soccer|football|futsal|psl|rugby(?! club)|cricket(?! club)|netball|hockey(?! club)|basketball|volleyball|tennis(?! club)|padel|squash(?! club)|golf (day|classic|tournament|open)|marathon|parkrun|park run|fun run|trail run|colou?r run|walk ?[\/&] ?run|run ?[\/&] ?walk|run and walk|\d+ ?km|triathlon|duathlon|cycle tour|cycling|mtb|(fun|tube|road|cycle|bike|boat|green|trail|charity|relay|obstacle|horse|motor|drag) race|race ?day|race meeting|racing|durban july|sevens|boxing(?! day)|mma|fight (league|night)|wrestling|karate|jiu.?jitsu|derby)\b/i;
+// Quicket tags use the taxonomy's ids (a "party"-type ask also matches plain music events, like the feed)
+const MUSICY = new Set(['nightlife', 'festival', 'house', 'music']);
+const genreIds = genres => [...new Set((genres || []).map(g => T.toId(T.GENRES, g)).filter(Boolean))];
 function quicketGenre(e, genres) {
-  const tags = SPORT_NAME.test(e.name || '') ? [...(e.tags || []), 'sport'] : (e.tags || []);
-  return genres.some(g => tags.includes(QKT_TAG[g] || g) || (MUSICY.has(g) && tags.includes('music')));
+  const tags = T.SPORT_NAME.test(e.name || '') ? [...(e.tags || []), 'sport'] : (e.tags || []);
+  return genreIds(genres).some(g => tags.includes(g) || (MUSICY.has(g) && tags.includes('music')));
 }
 // "Which place has events?" — upcoming Quicket events per province.
 async function eventsByArea() {
@@ -143,8 +142,7 @@ async function findDbEvents({ city, genres, range, free }, limit) {
   const { data, error } = await q;
   if (error) console.error('[lumi] events query:', error.message);
   let rows = data || [];
-  const squash = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');   // "hip-hop" = "hiphop", "r&b" = "rb"
-  if (genres?.length) rows = rows.filter(e => genres.some(g => squash(e.genre).includes(squash(g))));
+  if (genres?.length) { const want = genreIds(genres); rows = rows.filter(e => T.genres(e.genre).some(g => want.includes(g))); }
   return rows.slice(0, limit);
 }
 

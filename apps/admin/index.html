@@ -221,6 +221,19 @@ body.as-open .as-sheet{display:flex}
 .as-confirm{width:100%;background:var(--surf);border:1px solid var(--border2);border-radius:14px;padding:12px}
 .as-cost{font-size:.8rem;color:var(--mu2);line-height:1.5;margin-bottom:10px}
 .as-confirm-row{display:flex;gap:8px;flex-wrap:wrap}
+/* Labels tab */
+.lb-card{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px}
+.lb-img{width:58px;height:58px;border-radius:10px;object-fit:cover;flex-shrink:0}
+.lb-sub{font-size:.74rem;color:var(--mu2);margin-top:3px}
+.lb-why{font-size:.78rem;color:#FFB020;margin-top:10px;line-height:1.45}
+.lb-desc{font-size:.76rem;color:var(--mu2);margin-top:8px;line-height:1.5;overflow-wrap:anywhere}
+.lb-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.lb-tag{font-size:.72rem;padding:5px 11px;border-radius:50px;border:1px solid var(--border2);color:var(--tx);background:transparent;font-family:inherit}
+.lb-pick{cursor:pointer;min-height:36px;color:var(--mu2)}
+.lb-pick.on{border-color:var(--or);background:rgba(255,92,0,.16);color:var(--or);font-weight:700}
+.lb-h{font-size:.72rem;color:var(--mu2);margin-top:14px;font-weight:700}
+.lb-sel{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:14px}
+.lb-btn{flex:1;min-height:44px}
 /* "Post an event" card (apps/shared/event-handoff.js) */
 .as-tpl{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .as-tpl-name{font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;color:var(--or);letter-spacing:.03em}
@@ -279,6 +292,7 @@ body.as-open .as-sheet{display:flex}
     <div class="tab-btn active" onclick="switchTab('users',this)">👥 Users</div>
     <div class="tab-btn" onclick="switchTab('businesses',this)">🏢 Biz</div>
     <div class="tab-btn" onclick="switchTab('events',this)">🎉 Events <span id="ev-pending-badge" style="display:none;background:var(--pk);color:#fff;border-radius:50px;padding:1px 7px;font-size:.65rem;margin-left:4px"></span></div>
+    <div class="tab-btn" onclick="switchTab('labels',this)">🏷 Labels <span id="labels-badge" style="display:none;background:var(--pk);color:#fff;border-radius:50px;padding:1px 7px;font-size:.65rem;margin-left:4px"></span></div>
     <div class="tab-btn" onclick="switchTab('leads',this)">📊 Leads</div>
     <div class="tab-btn" onclick="switchTab('verifications',this)">🏆 Verify</div>
     <div class="tab-btn" onclick="switchTab('banners',this)">🖼 Banners</div>
@@ -560,7 +574,7 @@ body.as-open .as-sheet{display:flex}
         </div>
         <div>
           <label class="field-lbl">Genre</label>
-          <input class="inp" id="ae-genre" placeholder="gqom / amapiano / festival…" style="width:100%"/>
+          <select class="inp" id="ae-genre" style="width:100%"></select>
         </div>
         <div>
           <label class="field-lbl">Price (R, blank = unknown)</label>
@@ -597,6 +611,19 @@ body.as-open .as-sheet{display:flex}
   <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
   <!-- TAB: LEADS -->
   <!-- ═══════════════════════════════════════════════════════════════════════════════ -->
+  <div id="tab-labels" class="tab-content">
+    <div style="margin-bottom:20px">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Labels to check</div>
+      <div style="font-size:.82rem;color:var(--mu2);line-height:1.5">Events where Lumi wasn't sure of the genre, or something looked wrong. Every choice you make is saved to teach Lumi.</div>
+    </div>
+    <div class="search-row">
+      <button class="btn btn-surf" onclick="loadLabels()">↺ Refresh</button>
+      <button class="btn btn-or" id="labels-run" onclick="runLabels(this)">Check unlabelled events</button>
+    </div>
+    <div id="msg-labels" class="msg"></div>
+    <div id="labels-list"></div>
+  </div>
+
   <div id="tab-leads" class="tab-content">
     <div style="max-width:480px;background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:20px">
       <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:6px">Leads</div>
@@ -1188,6 +1215,7 @@ body.as-open .as-sheet{display:flex}
 </div>
 
 <script src="/admin/posters.js"></script>
+<script src="/apps/shared/taxonomy.js"></script>
 <script src="/apps/shared/event-handoff.js" defer></script>
 <script>
 /* ── Supabase client ── */
@@ -1306,7 +1334,7 @@ function showAdminUI() {
   document.getElementById('logout-btn').style.display  = 'block';
   loadUsers();
   loadBusinesses();
-  setTimeout(() => { loadNotifHistory(); loadActivityLog(); loadPendingEventsCount(); loadLocationCount(); }, 1500);
+  setTimeout(() => { loadNotifHistory(); loadActivityLog(); loadPendingEventsCount(); loadLocationCount(); loadLabels(true); }, 1500);
 }
 
 /* ── Tab switching ── */
@@ -1320,6 +1348,7 @@ function switchTab(tab, btn) {
   if (tab === 'users' && !ALL_USERS.length) loadUsers();
   else if (tab === 'businesses' && !ALL_BIZ.length) loadBusinesses();
   else if (tab === 'events') loadPendingEvents();
+  else if (tab === 'labels') loadLabels();
   else if (tab === 'verifications') loadVerifications();
   else if (tab === 'banners') loadBanners();
   else if (tab === 'notifications') { loadNotifHistory(); loadActivityLog(); }
@@ -2021,6 +2050,7 @@ const PENDING_REASONS = {
   location: "We couldn't find the town on the map, so check the pin is really there",
   location_changed: 'The pin, town or province of a live event was changed, so check the new location',
   new_event: 'New event from an account whose events need approval',
+  labels: 'Held by the label check, or taken down from it (see the Labels tab)',
 };
 function renderEventsList() {
   if (!ALL_EVENTS.length) {
@@ -2040,7 +2070,7 @@ function renderEventsList() {
         <div style="flex:1">
           <div style="font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800">${esc(ev.name)}</div>
           <div style="font-size:.72rem;color:var(--mu2);margin-top:3px">${esc(ev.venue_name || '—')} · ${esc(ev.venue_city || '—')} · ${date}</div>
-          <div style="font-size:.72rem;color:var(--mu2);margin-top:2px">Genre: ${esc(ev.genre || '—')} · Organizer: ${esc(ev.organiser_name || ev.organiser_id || '—')}</div>
+          <div style="font-size:.72rem;color:var(--mu2);margin-top:2px">Genre: ${esc(TAX.genreNames(ev.genre) || '—')} · Organizer: ${esc(ev.organiser_name || ev.organiser_id || '—')}</div>
           <div style="font-size:.72rem;color:var(--mu2);margin-top:2px">${pin}</div>
           ${!ev.approved ? `<div style="font-size:.74rem;color:#FFB020;margin-top:6px">Why it's waiting: ${esc(PENDING_REASONS[ev.pending_reason] || 'Not recorded (pending before 11 Dec 2026, or rejected)')}</div>` : ''}
         </div>
@@ -2078,6 +2108,102 @@ async function reviewEvent(eventId, approve, btn) {
     loadPendingEvents();
     loadPendingEventsCount();
   } catch(e) { showEvtMsg('Error: ' + e.message, 'err'); }
+}
+
+/* ── Labels tab (GET/PATCH /admin/labels, lib/classify.js). Label names come from apps/shared/taxonomy.js ── */
+// Stand-in if taxonomy.js didn't load, so the dashboard still opens
+const TAX = window.PulsefyTaxonomy || new Proxy({ genres: v => String(v || '').split(',').filter(Boolean), toIds: (l, v) => [].concat(v || []), toId: () => null, nameOf: (l, id) => id || '', genreNames: v => v || '', priceLevel: () => null }, { get: (o, k) => o[k] || [] });
+document.getElementById('ae-genre').innerHTML = '<option value="">Pick a genre</option>' + TAX.GENRES.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+let LABEL_ITEMS = [], _lbEdit = null;   // _lbEdit = { id, genres:Set, vibes:Set }
+async function labelsApi(path, method, body) {
+  const r = await fetch('/api/admin/labels' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken }, body: body && JSON.stringify(body) });
+  const j = await safeJson(r);
+  if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.');
+  return j;
+}
+function showLabelsMsg(m, t) { const el = document.getElementById('msg-labels'); el.textContent = m; el.className = 'msg show msg-' + (t === 'err' ? 'err' : 'ok'); }
+async function loadLabels(quiet) {
+  const list = document.getElementById('labels-list');
+  if (!quiet) list.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu)">Loading…</div>';
+  try {
+    LABEL_ITEMS = (await labelsApi('', 'GET')).items;
+    const b = document.getElementById('labels-badge');
+    b.textContent = LABEL_ITEMS.length; b.style.display = LABEL_ITEMS.length ? 'inline' : 'none';
+    renderLabels();
+  } catch (e) { if (!quiet) { list.innerHTML = ''; showLabelsMsg(e.message, 'err'); } }
+}
+function renderLabels() {
+  const list = document.getElementById('labels-list');
+  if (!LABEL_ITEMS.length) { list.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu2)">Nothing to check. Every event has clear labels.</div>'; return; }
+  const chip = t => `<span class="lb-tag">${esc(t)}</span>`;
+  list.innerHTML = LABEL_ITEMS.map((it, i) => {
+    const ev = it.events, held = !ev.approved, pct = Math.round(it.confidence * 100);
+    const tags = [...TAX.genres(ev.genre).map(g => TAX.nameOf(TAX.GENRES, g)), ...(ev.vibes || []).map(v => TAX.nameOf(TAX.VIBES, v)),
+      ev.dress_code, ev.age_restriction, TAX.nameOf(TAX.SETTINGS, ev.setting), TAX.nameOf(TAX.PRICE_LEVELS, TAX.priceLevel(ev))].filter(Boolean);
+    const guess = (it.labels.genres || []).filter(g => g !== 'other' && !TAX.genres(ev.genre).includes(g)).map(g => TAX.nameOf(TAX.GENRES, g));
+    const editing = _lbEdit && _lbEdit.id === it.event_id;
+    return `<div class="lb-card">
+      <div style="display:flex;gap:12px">
+        ${/^https:\/\//.test(ev.image_url || '') ? `<img src="${esc(ev.image_url)}" alt="" loading="lazy" class="lb-img"/>` : ''}
+        <div style="flex:1;min-width:0">
+          <div style="font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800">${esc(ev.name)}</div>
+          <div class="lb-sub">${esc([ev.venue_name, ev.venue_city, ev.date_local].filter(Boolean).join(' · '))}</div>
+          <div class="lb-sub">${esc(ev.organiser_name || '')}</div>
+        </div>
+        <span class="status-badge ${held ? 's-bad' : 's-warn'}" style="align-self:flex-start;white-space:nowrap">${held ? 'On hold' : 'Live'} · ${pct}%</span>
+      </div>
+      <div class="lb-why">${esc(it.why || '')}${guess.length ? ' (Lumi: ' + esc(guess.join(', ')) + ')' : ''}</div>
+      ${ev.description ? `<div class="lb-desc">${esc(String(ev.description).slice(0, 220))}</div>` : ''}
+      ${editing ? labelEditor(ev) : `<div class="lb-tags">${tags.map(chip).join('')}</div>`}
+      <div style="display:flex;gap:8px;margin-top:12px">
+        ${editing
+          ? `<button class="btn btn-li lb-btn" onclick="decideLabels(${i},'edit',this)">Save labels</button><button class="btn btn-surf lb-btn" onclick="_lbEdit=null;renderLabels()">Cancel</button>`
+          : `<button class="btn btn-li lb-btn" onclick="decideLabels(${i},'approve',this)">Approve</button><button class="btn btn-surf lb-btn" onclick="editLabels(${i})">Edit</button><button class="btn btn-pk lb-btn" onclick="decideLabels(${i},'reject',this)">${held ? 'Reject' : 'Take down'}</button>`}
+      </div>
+    </div>`;
+  }).join('');
+}
+function labelEditor(ev) {
+  const row = (key, L) => `<div class="lb-tags">${TAX[L].map(l => `<button type="button" class="lb-tag lb-pick${_lbEdit[key].has(l.id) ? ' on' : ''}" aria-pressed="${_lbEdit[key].has(l.id)}" title="${esc(l.desc)}" onclick="toggleLb('${key}','${l.id}',this)">${esc(l.name)}</button>`).join('')}</div>`;
+  const sel = (key, L, none) => `<select class="inp" onchange="_lbEdit.${key}=this.value" aria-label="${none}"><option value="">${none}: none</option>${TAX[L].map(l => `<option value="${l.id}"${_lbEdit[key] === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
+  return `<div class="lb-h">Genres (up to 5)</div>${row('genres', 'GENRES')}<div class="lb-h">Vibe (up to 3)</div>${row('vibes', 'VIBES')}
+    <div class="lb-sel">${sel('dress_code', 'DRESS_CODES', 'Dress code')}${sel('age_restriction', 'AGE_LIMITS', 'Age limit')}${sel('setting', 'SETTINGS', 'Setting')}</div>`;
+}
+function editLabels(i) {
+  const it = LABEL_ITEMS[i], ev = it.events;
+  _lbEdit = { id: it.event_id, genres: new Set(TAX.genres(ev.genre)), vibes: new Set(ev.vibes || []),
+    dress_code: TAX.toId(TAX.DRESS_CODES, ev.dress_code) || '', age_restriction: TAX.toId(TAX.AGE_LIMITS, ev.age_restriction) || '', setting: ev.setting || '' };
+  renderLabels();
+}
+function toggleLb(key, id, btn) {
+  const s = _lbEdit[key], max = key === 'genres' ? 5 : 3;
+  if (s.has(id)) s.delete(id); else if (s.size < max) s.add(id); else return showLabelsMsg('Up to ' + max + ' here. Take one off first.', 'err');
+  btn.classList.toggle('on', s.has(id)); btn.setAttribute('aria-pressed', s.has(id));
+}
+async function decideLabels(i, action, btn) {
+  const it = LABEL_ITEMS[i]; if (!it) return;
+  if (action === 'reject' && !confirm(it.events.approved ? 'Take this event off Pulsefy? It moves to Events → Pending.' : 'Keep this event off Pulsefy? It moves to Events → Pending, where Reject tells the organiser.')) return;
+  let labels;
+  if (action === 'edit') {
+    if (!_lbEdit.genres.size) return showLabelsMsg('Pick at least one genre.', 'err');
+    labels = { ..._lbEdit, genres: [..._lbEdit.genres], vibes: [..._lbEdit.vibes] };
+  }
+  btn.disabled = true;
+  try {
+    const r = await labelsApi('/' + encodeURIComponent(it.event_id), 'PATCH', { action, labels });
+    _lbEdit = null;
+    showLabelsMsg(action === 'reject' ? 'Taken off Pulsefy. Finish it under Events → Pending.' : r.live ? 'Saved. The event is live now.' : 'Saved.', 'ok');
+    loadLabels(true); loadPendingEventsCount();
+  } catch (e) { btn.disabled = false; showLabelsMsg(e.message, 'err'); }
+}
+async function runLabels(btn) {
+  btn.disabled = true; btn.textContent = 'Checking…';
+  try {
+    const r = await labelsApi('/run', 'POST');
+    showLabelsMsg(!r.checked && !r.failed ? 'Every upcoming event is already checked.' : `Checked ${r.checked}.${r.failed ? ` ${r.failed} failed, try again.` : ''}${r.more ? ' There are more: tap again.' : ''}`, r.failed ? 'err' : 'ok');
+    loadLabels(true);
+  } catch (e) { showLabelsMsg(e.message, 'err'); }
+  btn.disabled = false; btn.textContent = 'Check unlabelled events';
 }
 
 function showEvtMsg(m, t) { const el=document.getElementById('msg-events'); if(!el) return; el.textContent=m; el.className='msg show msg-'+(t==='err'?'err':'ok'); }

@@ -181,6 +181,8 @@ preview build ("Vercel Deploy" check) has passed and review/security have passed
 **Before touching an area, grep its section in `docs/fixes-log.md`** (`grep -n '^### ' docs/fixes-log.md`).
 New dated notes go there, not here. Keep this list short.
 
+- **Labels (genre, vibe, dress code, age, business type…)** live only in `apps/shared/taxonomy.js` (`docs/taxonomy.md`): never hard-code a
+  label list or genre regex in a page or API. After changing it run `node scripts/taxonomy-sql.js` and apply the block. Never delete `classification_corrections`.
 - **Map markers:** marker element keeps inline `position:absolute;top:0;left:0`; never `transform` it, never
   `position:relative`, rings use explicit width/height (never `inset`); hover via filter/box-shadow only.
   `#map-panel` must be a direct child of `<body>`. GL layers live in `_addMapSourcesAndLayers` (re-added after

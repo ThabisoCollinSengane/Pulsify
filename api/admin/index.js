@@ -6,6 +6,8 @@ const cleanImg = u => {
   u = u.trim().replace(/^\/\//, 'https://').replace(/ /g, '%20');
   return /^https?:\/\/[^"'<>\s]+$/.test(u) ? u : null;
 };
+const T = require('../../apps/shared/taxonomy');
+const { classifyEvent, cleanLabels, toColumns, inputOf } = require('../../lib/classify');
 const { upsertContact, pushLead, hubspotStatus } = require('../../lib/hubspot');
 const { sendLeadEmail, sendThreadEmail, sendMarketingEmail, sendEventApprovedEmail, sendEventRejectedEmail, sendClaimLinkEmail, EMAIL_CONFIGURED } = require('../../lib/email');
 const { queueEmail } = require('../../lib/email-queue');
@@ -1300,6 +1302,89 @@ module.exports = async (req, res) => {
       await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'event_location', eventId, ev.name || eventId,
         { old: pick(ev), new: pick(data), force, town_km: chk && chk.km != null ? chk.km : null });
       return res.status(200).json({ success: true, event: data });
+    }
+
+    /* ─── GET /admin/labels ── events whose labels need a person (22 Dec 2026, lib/classify.js) ── */
+    if (url === '/admin/labels' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const { data, error } = await sb().from('event_label_checks')
+        .select('event_id,labels,confidence,why,status,created_at,events!inner(id,name,description,date_local,venue_name,venue_city,organiser_name,image_url,genre,vibes,setting,dress_code,age_restriction,approved,is_active,price_min,is_free)')
+        .in('status', ['review', 'held']).eq('events.is_active', true).gte('events.date_local', saToday())
+        .order('confidence', { ascending: true }).order('created_at', { ascending: true }).limit(100);
+      if (error) return res.status(400).json({ error: error.message });
+      return res.status(200).json({ items: data || [] });
+    }
+
+    /* ─── POST /admin/labels/run ── label upcoming events that never went through the check
+       (business dashboard, leads, older ones). 5 per tap: each one is a Lumi call. ── */
+    if (url === '/admin/labels/run' && req.method === 'POST') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const { data: evs, error } = await sb().from('events')
+        .select('id,name,description,lineup,venue_name,time_local,price_min,is_free,genre,vibes,setting,dress_code,age_restriction,event_label_checks(event_id)')
+        .eq('is_active', true).gte('date_local', saToday()).is('event_label_checks', null).order('date_local').limit(6);
+      if (error) return res.status(400).json({ error: error.message });
+      const batch = (evs || []).slice(0, 5);
+      const done = await Promise.all(batch.map(async ev => {
+        const c = await classifyEvent({ ...ev, genre: ev.genre === 'other' ? '' : ev.genre });
+        // Live events are never taken down by this: a low score only puts them in the list
+        const status = c.status === 'held' ? 'review' : c.status;
+        const cols = toColumns(c.labels);
+        const patch = {};   // fill gaps only, and only when the labels are good enough to use
+        if (c.confidence >= T.LANES.review) for (const k of Object.keys(cols)) {
+          const empty = k === 'genre' ? (!ev.genre || ev.genre === 'other') : Array.isArray(ev[k]) ? !ev[k].length : !ev[k];
+          if (empty && cols[k] != null && cols[k].length) patch[k] = cols[k];
+        }
+        if (Object.keys(patch).length) {
+          const { error: e } = await sb().from('events').update(patch).eq('id', ev.id);
+          if (e) { console.error('[labels] event:', e.message); return false; }
+        }
+        const { error: e2 } = await sb().from('event_label_checks').insert({ event_id: ev.id, labels: c.labels, confidence: c.confidence, why: c.why, status });
+        if (e2) console.error('[labels] check:', e2.message);
+        return !e2;
+      }));
+      const ok = done.filter(Boolean).length;
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'labels_run', null, null, { checked: ok });
+      return res.status(200).json({ checked: ok, failed: batch.length - ok, more: (evs || []).length > batch.length });
+    }
+
+    /* ─── PATCH /admin/labels/:eventId ── { action: approve | edit | reject, labels? }
+       Every decision is saved to classification_corrections (training data, never deleted).
+       reject = off the public pages, waiting in Events → Pending, where Reject tells the organiser. ── */
+    const labelMatch = url.match(/^\/admin\/labels\/([A-Za-z0-9_.:-]{1,120})$/);
+    if (labelMatch && req.method === 'PATCH') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const eventId = labelMatch[1], { action } = req.body || {};
+      if (!['approve', 'edit', 'reject'].includes(action)) return res.status(400).json({ error: 'Unknown action' });
+      const { data: chk, error: cErr } = await sb().from('event_label_checks').select('labels,confidence,status').eq('event_id', eventId).maybeSingle();
+      if (cErr) return res.status(400).json({ error: cErr.message });
+      if (!chk) return res.status(404).json({ error: 'Not in the list any more' });
+      const { data: ev, error: evErr } = await sb().from('events')
+        .select('id,name,description,genre,vibes,setting,dress_code,age_restriction,approved,pending_reason').eq('id', eventId).maybeSingle();
+      if (evErr) return res.status(400).json({ error: evErr.message });
+      if (!ev) return res.status(404).json({ error: 'Event not found' });
+
+      const now = { genres: T.genres(ev.genre), vibes: ev.vibes || [], setting: ev.setting, dress_code: ev.dress_code, age_restriction: ev.age_restriction };
+      const labels = action === 'edit' ? cleanLabels((req.body && req.body.labels) || {}) : now;
+      const patch = action === 'edit' ? toColumns(labels) : {};
+      if (action === 'reject') { patch.approved = false; patch.pending_reason = 'labels'; }
+      // Only an event held by this check goes live here; one waiting for another reason stays in Events → Pending
+      else if (!ev.approved && ev.pending_reason === 'labels' && chk.status === 'held') patch.approved = true;
+      // The correction first: if it can't be saved, nothing changes and the admin sees the error
+      const { error: corErr } = await sb().from('classification_corrections').insert({
+        kind: 'event', entity_id: eventId, action, input: inputOf(ev), ai_labels: chk.labels,
+        corrected_labels: action === 'reject' ? null : labels, confidence: chk.confidence, admin_id: auth.user.id });
+      if (corErr) return res.status(400).json({ error: corErr.message });
+      if (Object.keys(patch).length) {
+        const { error } = await sb().from('events').update(patch).eq('id', eventId);
+        if (error) return res.status(400).json({ error: error.message });
+      }
+      const { error: dErr } = await sb().from('event_label_checks').update({ status: 'done' }).eq('event_id', eventId);
+      if (dErr) return res.status(400).json({ error: dErr.message });
+      await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'labels_' + action, eventId, ev.name || eventId, { labels });
+      return res.status(200).json({ success: true, live: patch.approved === true });
     }
 
     /* ─── PATCH /admin/events/:id ───────────────────────────── */

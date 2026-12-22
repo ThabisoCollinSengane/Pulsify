@@ -1307,7 +1307,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
     <button class="chip" onclick="setDiscGenre(this,'gqom')"><i class="ic ic-speaker"></i>Gqom</button>
     <button class="chip" onclick="setDiscGenre(this,'afrobeats')"><i class="ic ic-globe"></i>Afrobeats</button>
     <button class="chip" onclick="setDiscGenre(this,'house')"><i class="ic ic-disc"></i>House</button>
-    <button class="chip" onclick="setDiscGenre(this,'hip')"><i class="ic ic-mic"></i>Hip-Hop</button>
+    <button class="chip" onclick="setDiscGenre(this,'hiphop')"><i class="ic ic-mic"></i>Hip-Hop</button>
     <button class="chip" onclick="setDiscGenre(this,'jazz')"><i class="ic ic-music"></i>Jazz</button>
     <button class="chip" onclick="setDiscGenre(this,'maskandi')"><i class="ic ic-music"></i>Maskandi</button>
     <button class="chip" onclick="setDiscGenre(this,'festival')"><i class="ic ic-tent"></i>Festival</button>
@@ -1971,6 +1971,7 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
   </div>
 </div>
 
+<script src="/apps/shared/taxonomy.js"></script>
 <script>
 
 /* ═══════════════════════════════════════════════════════════
@@ -1990,7 +1991,11 @@ let prevTab  = 'home';
 let _exitConfirmed = false;
 let feedPage = 1;
 let feedTotalPages = 1;
+// The stand-in keeps the app working if taxonomy.js didn't load (bad connection): chips then match by their own name.
+const TAX = window.PulsefyTaxonomy || { CHIP_GENRES: {}, VIBE_GENRES: {}, SPORT_NAME: /\bsport/i, genres: v => String(v || '').split(','), genreNames: v => v || '' };
 let feedGenre      = 'all';
+let feedVibe       = '';   // vibe chip that set feedGenre
+function _vibeParam() { return feedVibe && feedGenre === (TAX.VIBE_GENRES[feedVibe] || []).join(',') ? feedVibe : ''; }
 let feedCity       = 'all';
 let feedProvince   = 'KZN'; // default: Durban & KZN (owner, 2 Dec 2026); 'All provinces' in the location sheet still shows all SA
 let feedFrom       = '';
@@ -2805,6 +2810,7 @@ function _feedParams() {
   else if (feedProvince && feedProvince !== 'all') params.set('province', feedProvince);
   if (feedGenre === 'free')             params.set('genre', 'free');
   else if (feedGenre && feedGenre !== 'all') params.set('genre', (CAT_MAP[feedGenre] || [feedGenre]).join(','));
+  if (_vibeParam()) params.set('vibe', feedVibe);
   if (feedFrom) params.set('from_date', feedFrom);
   if (feedTo)   params.set('to_date', feedTo);
   return params;
@@ -3216,6 +3222,7 @@ async function _checkFreshEvents() {
     else if (feedProvince && feedProvince !== 'all') params.set('province', feedProvince);
     if (feedGenre === 'free') params.set('genre', 'free');
     else if (feedGenre && feedGenre !== 'all') params.set('genre', (CAT_MAP[feedGenre] || [feedGenre]).join(','));
+    if (_vibeParam()) params.set('vibe', feedVibe);
     if (feedFrom) params.set('from_date', feedFrom);
     if (feedTo)   params.set('to_date', feedTo);
     const events = (await Api.get('/events?' + params)).events || [];
@@ -3279,26 +3286,10 @@ function setGenre(btn, genre) {
 }
 
 /* ══ HOMEPAGE REDESIGN helpers (experimental) ══ */
-// Friendly category chips → real genre values in the DB. Aggregate chips map to
-// several genres so they never come back empty (sent as a comma list to the API).
-const CAT_MAP = {
-  nightlife: ['gqom', 'amapiano', 'house', 'club', 'festival', 'nightlife'],
-  food:      ['food', 'market', 'cultural', 'social'],
-  student:   ['student', 'social', 'outdoor', 'comedy', 'sport', 'cultural'],
-};
-// Vibes are a UX layer over the existing genres — each maps to a set of real
-// genre tokens the events API already understands (comma-joined into feedGenre,
-// which loadFeed passes through CAT_MAP's fallback). No new backend or DB field.
-// "luxury" has no DB flag yet → best-effort proxy (upscale nightlife/dining)
-// until a proper is_premium tag exists on events/businesses.
-const VIBE_MAP = {
-  party:    ['nightlife','gqom','amapiano','house','club','festival','student'],
-  chill:    ['jazz','wellness','outdoor','comedy','art'],
-  luxury:   ['nightlife','festival','food'],
-  social:   ['food','market','sport','comedy','ceremonies','social'],
-  sport:    ['sport'],
-  cultural: ['cultural','gospel','art','march','charity'],
-};
+// Category and vibe chips → genre labels, from the shared list (apps/shared/taxonomy.js).
+// A vibe chip also asks for events tagged with that vibe (_vibeParam).
+const CAT_MAP = TAX.CHIP_GENRES;
+const VIBE_MAP = TAX.VIBE_GENRES;
 function browseVibe(vibe, btn) {
   const wasActive = btn && btn.classList.contains('active');
   document.querySelectorAll('#vibe-chip-row .vibe-chip').forEach(b => b.classList.remove('active'));
@@ -3310,7 +3301,7 @@ function browseVibe(vibe, btn) {
   feedFrom = ''; feedTo = '';
   if (wasActive) { feedGenre = 'all'; loadFeed(true); return; } // toggle off → show all
   if (btn) btn.classList.add('active');
-  feedGenre = (VIBE_MAP[vibe] || [vibe]).join(',');
+  feedGenre = (VIBE_MAP[vibe] || [vibe]).join(','); feedVibe = vibe;
   loadFeed(true);
 }
 let _homeQuickActive = null;
@@ -6170,8 +6161,8 @@ function _evLiveNow(ev) {
   return now >= start && now < end;
 }
 
-// Sport events: genre/tag, or sport words in the name (keep identical: quicket-proxy NAME_TAGS, index.html _SPORT_NAME, lib/seo-pages.js SPORT_NAME, api/siza SPORT_NAME).
-const _SPORT_NAME = /\b(soccer|football|futsal|psl|rugby(?! club)|cricket(?! club)|netball|hockey(?! club)|basketball|volleyball|tennis(?! club)|padel|squash(?! club)|golf (day|classic|tournament|open)|marathon|parkrun|park run|fun run|trail run|colou?r run|walk ?[\/&] ?run|run ?[\/&] ?walk|run and walk|\d+ ?km|triathlon|duathlon|cycle tour|cycling|mtb|(fun|tube|road|cycle|bike|boat|green|trail|charity|relay|obstacle|horse|motor|drag) race|race ?day|race meeting|racing|durban july|sevens|boxing(?! day)|mma|fight (league|night)|wrestling|karate|jiu.?jitsu|derby)\b/i;
+// Sport events: genre/tag, or sport words in the name
+const _SPORT_NAME = TAX.SPORT_NAME;
 function _isSportEv(e) { return /sport/i.test(e.genre || '') || (e.tags || []).includes('sport') || _SPORT_NAME.test(e.name || ''); }
 
 // Pins are kept between redraws when nothing they show changed (same spot, look, photo, count, tonight/live).
@@ -6211,7 +6202,7 @@ function placeMapMarkers() {
   else if (catF === 'food')      { evs = []; bzs = bzs.filter(b => ['shisanyama', 'restaurant', 'food', 'cafe'].includes((b.category||'').toLowerCase())); }
   else if (catF === 'nightlife') {
     bzs = bzs.filter(b => ['club', 'bar', 'lounge', 'nightclub'].includes((b.category||'').toLowerCase()));
-    evs = evs.filter(e => /\b(gqom|amapiano|house|club|nightlife|hip ?hop|rap|dj)\b/i.test(e.genre || ''));
+    evs = evs.filter(e => TAX.genres(e.genre).some(g => (CAT_MAP.nightlife || ['nightlife']).includes(g) || g === 'hiphop'));
   }
   else if (catF === 'sport')     { bzs = []; evs = evs.filter(_isSportEv); }
   else if (catF === 'outdoors')  { evs = []; bzs = []; }   // beaches/parks/viewpoints are POIs (placePoisOnMap)
@@ -7148,7 +7139,7 @@ function showMapPanel(item, type, s) {
   const live      = tonight && _evLiveNow(item);
   const dateTxt   = isEv && item.date_local ? (typeof fdate === 'function' ? fdate(item.date_local) : item.date_local) : '';
   const area      = isEv ? (item.venue_name || item.venue_city || '') : (item.suburb || item.city || '');
-  const eyebrow   = isEv ? (live ? 'Live now' : tonight ? 'Tonight' : dateTxt || item.genre || 'Event') : (_bizCat(item) || 'Place');
+  const eyebrow   = isEv ? (live ? 'Live now' : tonight ? 'Tonight' : dateTxt || TAX.genreNames(item.genre) || 'Event') : (_bizCat(item) || 'Place');
   const priceLabel = isEv
     ? (item.is_free ? 'FREE' : item.price_min ? `From R${item.price_min}` : '')
     : _bizPrice(item);
