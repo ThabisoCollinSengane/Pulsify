@@ -2289,7 +2289,7 @@ function renderEventsList() {
   const many = document.getElementById('evt-filter').value === 'past';   // ended events can be deleted together
   el.innerHTML = (many ? `<div class="ev-many"><label><input type="checkbox" onchange="evTickAll(this.checked)"/> Tick all ${rows.length}</label><button class="btn btn-pk" id="ev-many-b" onclick="deleteTickedEvents(this)" disabled>Delete ticked</button></div>` : '') + '<div class="ac-g">' + rows.map(([ev, i]) => {
     const l = _evLabels(ev), pin = ev.venue_lat != null && ev.venue_lon != null;
-    return `<div class="ac"><div class="ac-top">${many ? `<label class="ev-tk"><input type="checkbox" class="ev-t" value="${i}" aria-label="Tick ${esc(ev.name)}" onchange="evTicked()"/></label>` : ''}${_acPic(ev.image_url, '🎉')}<div class="ac-tx"><b>${esc(ev.name)}</b>
+    return `<div class="ac"><div class="ac-top">${many ? `<label class="ev-tk"><input type="checkbox" class="ev-t" value="${esc(ev.id)}" aria-label="Tick ${esc(ev.name)}" onchange="evTicked()"/></label>` : ''}${_acPic(ev.image_url, '🎉')}<div class="ac-tx"><b>${esc(ev.name)}</b>
         <small>${esc([_drDay(ev.date_local), ev.venue_name, ev.venue_city].filter(Boolean).join(' · '))}</small>
         <small>By ${esc(ev.organiser_name || 'unknown organiser')}</small></div></div>
       <div class="ac-l">${ev.status === 'cancelled' ? '<span class="no">Cancelled</span>' : !ev.approved ? '<span class="no">⏳ Not approved</span>' : ev.date_local && ev.date_local < _saDay() ? '<span>Ended</span>' : ev.is_active === false ? '<span class="no">Taken down</span>' : '<span class="ok">✓ Live</span>'}${l.has.map(t => `<span>${esc(t)}</span>`).join('')}${l.missing.map(t => `<span class="no">${t}</span>`).join('')}
@@ -2297,15 +2297,16 @@ function renderEventsList() {
       ${!ev.approved ? `<div style="font-size:.78rem;color:#FFC94D;margin-top:10px;line-height:1.45">Why it's waiting: ${esc(PENDING_REASONS[ev.pending_reason] || 'Not recorded (pending before 11 Dec 2026, or rejected)')}</div>
       <div class="ac-b"><button class="btn btn-li" onclick="reviewEvent('${esc(ev.id)}',true,this)">✅ Approve</button><button class="btn btn-pk" onclick="reviewEvent('${esc(ev.id)}',false,this)">❌ Reject</button></div>` : ''}
       <div class="ac-b"><a class="btn btn-surf" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="/?eid=${encodeURIComponent(ev.id)}" target="_blank" rel="noopener">View</a>
-        <button class="btn btn-surf" onclick="openEvEdit(${i})">✏️ Edit</button></div>
-      <div class="ac-b"><button class="btn btn-surf" onclick="openEvLocation(${i})">📍 Location</button>
-        <button class="btn btn-surf" style="color:#FF7BA8" onclick="deleteAdminEvent(${i},this)">🗑 Delete</button></div></div>`;
+        <button class="btn btn-surf" data-id="${esc(ev.id)}" onclick="openEvEdit(this.dataset.id)">✏️ Edit</button></div>
+      <div class="ac-b"><button class="btn btn-surf" data-id="${esc(ev.id)}" onclick="openEvLocation(this.dataset.id)">📍 Location</button>
+        ${ev.status === 'cancelled' ? '' : `<button class="btn btn-surf" style="color:#FF7BA8" data-id="${esc(ev.id)}" onclick="deleteAdminEvent(this.dataset.id,this)">🗑 Delete</button>`}</div></div>`;
   }).join('') + '</div>';
 }
 
+const _evById = id => ALL_EVENTS.find(e => String(e.id) === String(id));   // the list may have reloaded since the button was drawn
 /* ── Edit or delete any event (PATCH / DELETE /api/events/:id as an admin; every change is logged) ── */
-async function deleteAdminEvent(i, btn) {
-  const ev = ALL_EVENTS[i]; if (!ev || btn.disabled) return;
+async function deleteAdminEvent(id, btn) {
+  const ev = _evById(id); if (!ev || btn.disabled) return;
   btn.disabled = true;
   const out = await pulsefyDeleteEvent(ev.id, ev.name, adminToken);
   btn.disabled = false;
@@ -2318,7 +2319,7 @@ function evTicked() {
 }
 function evTickAll(on) { document.querySelectorAll('.ev-t').forEach(t => { t.checked = on; }); evTicked(); }
 async function deleteTickedEvents(btn) {
-  const list = [...document.querySelectorAll('.ev-t:checked')].map(t => ALL_EVENTS[+t.value]).filter(Boolean);
+  const list = [...document.querySelectorAll('.ev-t:checked')].map(t => _evById(t.value)).filter(Boolean);
   if (!list.length || !confirm(`Delete ${list.length} ended event${list.length === 1 ? '' : 's'}?\n\nTheir likes and photos go too. This can't be undone.`)) return;
   btn.disabled = true; document.querySelectorAll('.ev-t').forEach(t => { t.disabled = true; });
   let done = 0; const kept = [];
@@ -2326,18 +2327,20 @@ async function deleteTickedEvents(btn) {
     btn.textContent = `Deleting ${done + kept.length + 1} of ${list.length}…`;
     const out = await pulsefyDeleteEvent(ev.id, ev.name, adminToken, true);
     if (out.done) done++; else kept.push(ev.name + ': ' + out.msg);
+    await new Promise(ok => setTimeout(ok, 350));   // stay under the server's requests-a-minute limit
   }
   await loadPendingEvents();
   showEvtMsg(`Deleted ${done}.` + (kept.length ? ` Not deleted: ${kept.slice(0, 5).join(' ')}${kept.length > 5 ? ` and ${kept.length - 5} more.` : ''}` : ''), kept.length ? 'err' : 'ok');
 }
 let _evEd = null;   // { ev, was, img }: the event being edited, the form as it opened, a new picture's address
 const _eeNow = () => JSON.stringify([[...document.querySelectorAll('#ee-body input:not([type=file]),#ee-body textarea')].map(x => x.type === 'checkbox' ? x.checked : x.value), _lbEdit && _lbEdit.ev ? [[..._lbEdit.genres].sort(), [..._lbEdit.vibes].sort(), _lbEdit.dress_code, _lbEdit.age_restriction, _lbEdit.setting] : 0, _evEd.img]);
-function openEvEdit(i) {
-  const ev = ALL_EVENTS[i]; if (!ev) return;
+function openEvEdit(id) {
+  const ev = _evById(id); if (!ev) return;
   const tiers = (ev.ticket_tiers || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
-  _evEd = { ev, i, img: null, tiers };
+  _evEd = { ev, img: null, tiers };
   _lbEdit = { ev: 1, genres: new Set(TAX.genres(ev.genre)), vibes: new Set(ev.vibes || []),
     dress_code: TAX.toId(TAX.DRESS_CODES, ev.dress_code) || '', age_restriction: TAX.toId(TAX.AGE_LIMITS, ev.age_restriction) || '', setting: ev.setting || '' };
+  Object.assign(_evEd, { dress: _lbEdit.dress_code, age: _lbEdit.age_restriction });
   const f = (id, label, val, more) => `<label class="dp-l">${label}<input class="inp" id="${id}" value="${esc(val == null ? '' : String(val))}" ${more || ''}/></label>`;
   document.getElementById('ee-body').innerHTML = `
     <div style="display:flex;gap:12px;align-items:center"><span id="ee-pic">${_drPic(ev.image_url, '🎉')}</span>
@@ -2352,8 +2355,8 @@ function openEvEdit(i) {
     ${labelEditor(ev)}
     <div id="ee-msg" class="msg" role="status"></div>
     <button type="button" class="btn btn-or" id="ee-save" style="min-height:48px" onclick="saveEvEdit()">Save changes</button>
-    <div style="display:flex;gap:8px"><button type="button" class="btn btn-surf" style="flex:1;min-height:44px" onclick="if(closeEvEdit())openEvLocation(${i})">📍 Venue and map pin</button>
-      <button type="button" class="btn btn-surf" style="flex:1;min-height:44px;color:#FF7BA8" onclick="deleteAdminEvent(${i},this)">🗑 Delete</button></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-surf" style="flex:1;min-height:44px" data-id="${esc(ev.id)}" onclick="if(closeEvEdit())openEvLocation(this.dataset.id)">📍 Venue and map pin</button>
+      <button type="button" class="btn btn-surf" style="flex:1;min-height:44px;color:#FF7BA8" data-id="${esc(ev.id)}" onclick="deleteAdminEvent(this.dataset.id,this)">🗑 Delete</button></div>`;
   const m = document.getElementById('evedit-modal'); m.style.display = 'block'; m.scrollTop = 0;
   _evEd.was = _eeNow();
 }
@@ -2385,7 +2388,10 @@ async function saveEvEdit() {
   if (_eeNow() === ed.was) return _eeMsg('Nothing changed', true);
   const body = { name: v('ee-name'), date_local: v('ee-date'), time_local: v('ee-time') || null, description: v('ee-desc') || null,
     organiser_name: v('ee-org') || undefined, genre: [..._lbEdit.genres].join(','), vibes: [..._lbEdit.vibes],
-    dress_code: _lbEdit.dress_code || null, age_restriction: _lbEdit.age_restriction || null, setting: _lbEdit.setting || null };
+    setting: _lbEdit.setting || null };
+  // Only when changed, so an old value that isn't in the list is kept
+  if (_lbEdit.dress_code !== ed.dress) body.dress_code = _lbEdit.dress_code || null;
+  if (_lbEdit.age_restriction !== ed.age) body.age_restriction = _lbEdit.age_restriction || null;
   if (ed.img) body.image_url = ed.img;
   if (ed.tiers.length) {
     const tiers = ed.tiers.map((t, k) => ({ id: t.id, name: v('ee-tn' + k), price: t.sold ? t.price : Number(v('ee-tp' + k)) || 0, capacity: t.capacity }));
@@ -2594,8 +2600,8 @@ function _loadPinPicker() {
     document.head.appendChild(s);
   });
 }
-async function openEvLocation(i) {
-  const ev = ALL_EVENTS[i];
+async function openEvLocation(id) {
+  const ev = _evById(id);
   if (!ev || String(ev.id).startsWith('qkt_')) return;
   _evLoc = { id: ev.id, name: ev.name, lat: ev.venue_lat, lon: ev.venue_lon };
   document.getElementById('evloc-name').textContent = ev.name || ev.id;

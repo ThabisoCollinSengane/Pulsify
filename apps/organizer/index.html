@@ -2294,6 +2294,7 @@ async function loadDiscoverEvents() {
     const { data, error } = await sb.from('events')
       .select('id,name,date_local,time_local,venue_name,venue_city,price_min,is_free,image_url,genre,organiser_name')
       .gte('date_local', today)
+      .neq('status', 'cancelled')
       .order('date_local', { ascending: true })
       .limit(40);
     if (error) throw error;
@@ -4228,6 +4229,7 @@ async function _loadOrgPromoEvents() {
   const { data } = await sb.from('events')
     .select('id,name,date_local,venue_city,image_url,genre,price_min,is_free,organiser_name')
     .eq('organiser_id', currentUser.id)
+    .neq('status', 'cancelled')
     .order('date_local', { ascending: false })
     .limit(30);
   (data || []).forEach(ev => {

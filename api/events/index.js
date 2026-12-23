@@ -1,5 +1,6 @@
 const { sb, sbAs, corsHeaders, haverBox, geocodeSA, checkPinVsTown, provCode, rateLimit, rateLimited, authUser, captureError, validate, logAdminAction } = require('../../lib/shared');
 const { sendEventCancelledEmail } = require('../../lib/email');
+const { queueEmail } = require('../../lib/email-queue');
 const { groqVision, groqJson } = require('../../lib/groq');
 const { WX_DAYS, metSeries, pickForecast } = require('../../lib/weather');
 const { understand, fold, CITIES } = require('../../lib/query');
@@ -760,33 +761,43 @@ module.exports = async (req, res) => {
       };
 
       if (others.length) {
+        if (ev.status === 'cancelled' && (past || !others.some(t => t.status === 'confirmed')))
+          return res.status(409).json({ error: 'Already cancelled. It stays on record because people had tickets.' });
         if (q.cancel !== '1') return res.status(409).json({ code: 'has_tickets', tickets: others.filter(t => t.status === 'confirmed').length, past,
           error: 'Other people have tickets for this event.' });
-        if (ev.status === 'cancelled') return res.status(200).json({ success: true, cancelled: true });
-        // One request wins, so nobody is told twice
-        const { data: hit, error } = await db.from('events').update({ is_active: false, status: 'cancelled' }).eq('id', editEvId).neq('status', 'cancelled').select('id');
-        if (error) return res.status(400).json({ error: error.message });
-        if (hit?.length && !past) {
-          const { error: bErr } = await db.from('bookings').update({ status: 'cancelled' }).eq('event_id', editEvId).in('status', ['confirmed', 'pending']);
-          if (bErr) console.error('[events] cancel tickets', bErr.message);
-          const held = others.filter(t => t.status === 'confirmed'), ids = [...new Set(held.map(t => t.user_id).filter(Boolean))];
-          if (ids.length) {
-            const { error: nErr } = await db.from('notifications').insert(ids.map(id => ({ user_id: id, type: 'system', title: 'Event cancelled',
+        const was = ev.status === 'cancelled';
+        if (!was) {
+          const { error } = await db.from('events').update({ is_active: false, status: 'cancelled' }).eq('id', editEvId);
+          if (error) return res.status(400).json({ error: error.message });
+          await tellOrganiser();
+        }
+        if (!past) {
+          // Only the tickets this request cancelled come back, so nobody is told twice and a retry finishes the job
+          const { data: off, error } = await db.from('bookings').update({ status: 'cancelled' }).eq('event_id', editEvId).eq('status', 'confirmed').select('id');
+          if (error) return res.status(500).json({ error: 'The event is off Pulsefy, but its tickets were not cancelled. Tap Delete again.' });
+          const ids = new Set((off || []).map(t => t.id)), held = others.filter(t => ids.has(t.id)), people = [...new Set(held.map(t => t.user_id).filter(Boolean))];
+          if (people.length) {
+            const { error: nErr } = await db.from('notifications').insert(people.map(id => ({ user_id: id, type: 'system', title: 'Event cancelled',
               body: `"${ev.name}" won't go ahead. Your free ticket is no longer valid.`, data: {}, read: false })));
             if (nErr) console.error('[events] cancel notify', nErr.message);
           }
-          const mails = [...new Map(held.filter(t => t.buyer_email).map(t => [t.buyer_email.toLowerCase(), t])).values()].slice(0, 100);
-          await Promise.allSettled(mails.map(t => sendEventCancelledEmail(t.buyer_email, t.buyer_name, ev.name, ev.date_local)));
+          // One at a time (the mail service limits how fast), the rest and any that failed go out with the morning queue
+          const mails = [...new Map(held.filter(t => t.buyer_email).map(t => [t.buyer_email.toLowerCase(), t])).values()], stop = Date.now() + 15000;
+          for (const t of mails) {
+            const sent = Date.now() < stop && await sendEventCancelledEmail(t.buyer_email, t.buyer_name, ev.name, ev.date_local);
+            if (!sent) await queueEmail('event_cancelled', t.buyer_email, { name: t.buyer_name, event_name: ev.name, event_date: ev.date_local });
+            else await new Promise(r => setTimeout(r, 500));
+          }
         }
-        if (hit?.length) await tellOrganiser();
         return res.status(200).json({ success: true, cancelled: true });
       }
 
+      const { error: spErr } = await db.from('squad_points').update({ event_id: null }).eq('event_id', editEvId);   // the squad keeps its points
+      if (spErr) return res.status(400).json({ error: spErr.message });
       if (tickets.length) {
         const { error } = await db.from('bookings').delete().in('id', tickets.map(t => t.id));
         if (error) return res.status(400).json({ error: error.message });
       }
-      await db.from('squad_points').update({ event_id: null }).eq('event_id', editEvId);   // the squad keeps its points
       const { error } = await db.from('events').delete().eq('id', editEvId);
       if (error) return res.status(error.code === '23503' ? 409 : 400).json({ error: error.code === '23503' ? 'Someone just got a ticket. Try again.' : error.message });
       await tellOrganiser();

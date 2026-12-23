@@ -11,7 +11,7 @@ async function pulsefyDeleteEvent(id, name, token, sure) {
     if (r.status === 409 && d.code === 'has_tickets') {
       if (sure) return { done: false, tickets: true, msg: 'Other people have tickets.' };   // deleting many: this one is asked on its own
       const n = d.tickets === 1 ? '1 person has a ticket' : d.tickets + ' people have tickets';
-      if (!confirm(d.past ? n + ' for this event.\n\nRemove it from your list? Their tickets stay in their history.'
+      if (!confirm(d.past ? n + ' for this event.\n\nTake it off the list? Their tickets stay in their history.'
         : n + ' for this event.\n\nCancel the event? It comes off Pulsefy and they are told it won\'t happen.')) return { done: false, msg: '' };
       ({ r, d } = await go(true));
     }

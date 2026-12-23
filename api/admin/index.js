@@ -1366,7 +1366,7 @@ module.exports = async (req, res) => {
       let query = sb().from('events').select('id,name,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence,date_local,genre,organiser_id,organiser_name,approved,pending_reason,created_at,image_url,vibes,setting,dress_code,age_restriction,is_active,status,time_local,description,price_min,is_free,ticket_tiers(id,name,price,capacity,sold,sort_order)');
       // ?upcoming=1: from today (SA time) on, soonest first (Drops picker)
       if (req.query?.upcoming === '1') query = query.gte('date_local', new Date(Date.now() + 7200000).toISOString().slice(0, 10)).order('date_local');
-      else if (req.query?.past === '1') query = query.lt('date_local', saToday()).order('date_local', { ascending: false });
+      else if (req.query?.past === '1') query = query.lt('date_local', saToday()).neq('status', 'cancelled').order('date_local', { ascending: false });
       else query = query.order('created_at', { ascending: false });
       if (filter === 'pending') query = query.eq('approved', false);
       // ?q= name search (PostgREST / wildcard characters stripped)
