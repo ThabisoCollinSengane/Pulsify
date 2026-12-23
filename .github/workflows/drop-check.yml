@@ -1,0 +1,36 @@
+name: Drop video check
+
+# Every 12 hours: is each running Drop's TikTok still up, and how is it doing? The admin page starts it for one
+# Drop when a creator sends a video or someone taps "Check now". Free: no Apify, no TikTok account.
+on:
+  schedule:
+    - cron: '23 4,16 * * *'   # 06:23 and 18:23 SAST
+  workflow_dispatch:
+    inputs:
+      drop_id:
+        description: 'Only this Drop (blank = all running ones)'
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drop-check-${{ inputs.drop_id || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      # Uses the Chrome already on the runner (TikTok videos need it), so no browser download
+      - run: npm ci && npm i --no-save --no-package-lock playwright@1.49.1
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: node scripts/drop-check.js
+        env:
+          DROP_ID: ${{ inputs.drop_id }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
