@@ -1131,7 +1131,7 @@ body.as-open .as-sheet{display:flex}
             <b>1. Which event or place?</b>
             <div id="dr-picked"></div>
             <div id="dr-find" class="dp-col">
-              <select class="inp" id="dr-kind" aria-label="Event or place" onchange="document.getElementById('dr-search').value='';searchDropPlace('')"><option value="event">🎉 Event</option><option value="venue">🏪 Place</option></select>
+              <select class="inp" id="dr-kind" aria-label="Event or place" onchange="document.getElementById('dr-search').value='';document.getElementById('dr-results').innerHTML='';searchDropPlace('')"><option value="event">🎉 Event</option><option value="venue">🏪 Place</option></select>
               <input class="inp" id="dr-search" placeholder="Search by name…" oninput="searchDropPlace(this.value)" autocomplete="off"/>
               <div id="dr-results" class="dp-col" style="gap:8px"></div>
             </div>
@@ -3194,7 +3194,7 @@ function searchDropPlace(qv) {
         rows = (data || []).map(b => ({ id: b.id, name: b.name, sub: [b.suburb, b.city].filter(Boolean).join(', '), pic: b.cover_image_url, icon: '🏪' }));
       } else {
         const d = await _drApi('events?filter=all&' + (term ? 'q=' + encodeURIComponent(term) : 'upcoming=1'));
-        rows = (d.events || []).slice(0, 12).map(e => ({ id: e.id, name: e.name, sub: [_drDay(e.date_local), e.venue_name, e.venue_city].filter(Boolean).join(' · '), pic: e.image_url, icon: '🎉' }));
+        rows = (d.events || []).slice(0, 12).map(e => ({ id: e.id, name: e.name, sub: [e.approved ? '' : 'Not approved', _drDay(e.date_local), e.venue_name, e.venue_city].filter(Boolean).join(' · '), pic: e.image_url, icon: '🎉' }));
       }
     } catch (e) { if (seq === _drSeq) out.innerHTML = `<div style="font-size:.8rem;color:var(--pk)">${esc(e.message)}</div>`; return; }
     if (seq !== _drSeq) return;
@@ -3266,6 +3266,7 @@ const _DROP_GROUPS = [
 // Same box as on the map and Discover
 const _DR_CRATE = '<svg viewBox="0 0 48 46" aria-hidden="true"><path d="M4 17l20 9v19L4 35z" fill="#E8590C"/><path d="M44 17l-20 9v19l20-10z" fill="#B93C05"/><path d="M4 26l20 9.5L44 26" fill="none" stroke="#FFC21A" stroke-width="2.6"/><path d="M14 21.5v18.5M34 21.5v18.5" stroke="#FFC21A" stroke-width="2.6"/><path d="M2 14L24 4l22 10-22 10z" fill="#A855F7"/><path d="M2 14l22 10v6L2 19.5z" fill="#7C2FE0"/><path d="M46 14L24 24v6l22-10.5z" fill="#5F1FB8"/><path d="M24 8.5l2.3 3 4.7.6-3.5 2.3.9 3.1-4.4-1.5-4.4 1.5.9-3.1-3.5-2.3 4.7-.6z" fill="#FFD75E"/></svg>';
 async function loadDrops() {
+  const open = _drOpen;   // a page opened while this loads is left alone (you may be typing in it)
   const el = document.getElementById('drops-list');
   try {
     const [d, c] = await Promise.all([_drApi('drops'), _drApi('creators?status=approved')]);
@@ -3279,7 +3280,7 @@ async function loadDrops() {
       return rows.length ? `<div class="db-h">${name} <span>${rows.length}</span></div><div class="db-g">${rows.map(x => `<button class="db ${cls}" data-id="${esc(x.id)}" onclick="openAdminDrop(this.dataset.id)">
         <span class="db-box">${cls === 'end' ? '' : '<span class="db-sm"><i></i><i></i><i></i></span>'}${_DR_CRATE}</span><b>${esc(x.title)}</b><small>${esc(x.place?.name || '')}</small><i class="st">${esc(_DROP_NAME[x.status] || x.status)}</i></button>`).join('')}</div>` : '';
     }).join('') || '<div style="padding:24px;text-align:center;color:var(--mu2)">No drops yet</div>';
-    if (_drOpen) openAdminDrop(_drOpen);
+    if (open && open === _drOpen) openAdminDrop(open);
   } catch (e) { el.innerHTML = `<div style="padding:20px;color:var(--pk)">${esc(e.message)}</div>`; }
 }
 function openAdminDrop(id) {

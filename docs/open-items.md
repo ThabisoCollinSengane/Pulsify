@@ -1,6 +1,6 @@
 # Open items — read at the start of every session, update at the end
 
-_Last updated: 22 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
+_Last updated: 23 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
 History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 
 ## Classification + map + visuals plan (owner's PDF, 22 Dec 2026)
@@ -29,6 +29,7 @@ Asked, no answer yet: show finished Drops to everyone on Discover? Unused files:
 `apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
 ## Waiting on the owner
+- **Admin Drops redesign (23 Dec):** boxes + one page per Drop is live; waiting for the owner's reaction after running the test Drop.
 - **Morning brief (23 Dec):** switch Supabase on at claude.ai/code/routines/trig_01BfYGRnsHp2scGmb396EfYf (can't be done from a session).
 - **Zaba's Shisanyama claim** waiting since 4 Oct in Admin → Businesses.
 - The owner is testing a Drop on their 24 Dec "All White Picnic" (`org_3fdbaa30_1798001154352`) and will delete that event after.
