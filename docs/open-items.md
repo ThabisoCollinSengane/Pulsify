@@ -28,6 +28,9 @@ A 4th, open test Drop (`50036984…`, All White Picnic) was added 23 Dec so the 
 Asked, no answer yet: show finished Drops to everyone on Discover? Unused files: `apps/map/index.html`, `apps/landing-page/storage.js`,
 `apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
+## Next up
+- **Business dashboard (asked 23 Dec):** "some of the forms there need a lot of work, and setting up the profile". Not rebuilt yet; follow the organiser rebuild (21 Dec): short steps, Lumi fills, one task per screen.
+
 ## Waiting on the owner
 - **Admin Drops redesign (23 Dec):** boxes + one page per Drop is live; waiting for the owner's reaction after running the test Drop.
 - **Morning brief (23 Dec):** switch Supabase on at claude.ai/code/routines/trig_01BfYGRnsHp2scGmb396EfYf (can't be done from a session).

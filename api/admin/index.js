@@ -545,6 +545,15 @@ function cleanAssistReply(o, templates, page) {
   return { reply, templates: tpl, actions };
 }
 
+// The stored Quicket list for GET /admin/home, only what it counts. Kept 10 min per instance (the list is 1.4 MB).
+let _homeQkt = null;
+async function homeQuicket() {
+  if (_homeQkt && Date.now() - _homeQkt.read < 600000) return _homeQkt;
+  const { data, error } = await sb().from('quicket_cache').select('events,fetched_at').eq('key', 'all').maybeSingle();
+  if (error) throw new Error(error.message);
+  return _homeQkt = { read: Date.now(), at: data?.fetched_at || null, events: (Array.isArray(data?.events) ? data.events : []).map(e => ({ date_local: e.date_local, genre: e.genre })) };
+}
+
 // Cheap counts for the assistant's context. Each one fails on its own (null).
 async function assistContext() {
   const count = async build => {
@@ -1267,7 +1276,7 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
       const filter = req.query?.filter || 'pending';   // 'pending' | 'all'
-      let query = sb().from('events').select('id,name,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence,date_local,genre,organiser_id,organiser_name,approved,pending_reason,created_at,image_url');
+      let query = sb().from('events').select('id,name,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence,date_local,genre,organiser_id,organiser_name,approved,pending_reason,created_at,image_url,vibes,setting,dress_code,age_restriction');
       // ?upcoming=1: from today (SA time) on, soonest first (Drops picker)
       if (req.query?.upcoming === '1') query = query.gte('date_local', new Date(Date.now() + 7200000).toISOString().slice(0, 10)).order('date_local');
       else query = query.order('created_at', { ascending: false });
@@ -2602,6 +2611,66 @@ module.exports = async (req, res) => {
       const count = src => sb().from('events').select('id', { count: 'exact', head: true }).eq('source', src).then(r => r.count || 0);
       const [quicket, manual] = await Promise.all([count('quicket'), count('manual')]);
       return res.status(200).json({ quicket, manual });
+    }
+
+    /* ─── GET /admin/home ── the admin's first screen: what's waiting (count + oldest one), the last 7 days, and what's
+       listed per label. Every part is null when it fails, so one broken table never empties the page. ── */
+    if (url === '/admin/home' && req.method === 'GET') {
+      const auth = await authUser(req);
+      if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+      const today = saToday(), day = 86400000;
+      const since = new Date(Date.parse(today + 'T00:00:00+02:00') - 6 * day).toISOString();   // same 7 days as the visitor numbers
+      const safe = async (what, f) => { try { return await f(); } catch (e) { console.error('[admin/home]', what, e.message); return null; } };
+      const ok = r => { if (r.error) throw new Error(r.error.message); return r; };
+      const db = sb();
+      // Count + the oldest one
+      const wait = (t, name, build, at = 'created_at') => safe(t, async () => {
+        const r = ok(await build(db.from(t).select(`${name},${at}`, { count: 'exact' })).order(at, { ascending: true }).limit(1));
+        return { n: r.count || 0, name: r.data?.[0]?.[name] || '', since: r.data?.[0]?.[at] || null };
+      });
+      const join = list => list.some(x => !x) ? null : list.reduce((a, b) => ({ n: a.n + b.n, ...(b.n && (!a.n || b.since < a.since) ? { name: b.name, since: b.since } : { name: a.name, since: a.since }) }));
+      const pending = q0 => q0.eq('status', 'pending');
+      const count = (t, build = x => x) => safe(t, async () => ok(await build(db.from(t).select('id', { count: 'exact', head: true }).gte('created_at', since))).count || 0);
+      const labelWait = (t, embed) => safe(t, async () => {
+        const r = ok(await embed(db.from(t))); return { n: r.count || 0, name: '', since: r.data?.[0]?.created_at || null };
+      });
+      const [claims, reports, evWait, checks, drops, creators, labels, pins, promos, deals, posts, followups,
+        stats, signups, eventsNew, leadsNew, postsNew, evs, qkt, places, emailsFailed] = await Promise.all([
+        safe('claims', async () => ok(await db.from('profile_claims').select('business_name,reason,created_at').eq('status', 'pending').order('created_at').limit(500)).data),
+        Promise.all([wait('event_reports', 'event_name', pending), wait('business_reports', 'business_name', pending), wait('post_reports', 'reason', pending)]).then(join),
+        wait('events', 'name', x => x.eq('approved', false).eq('is_active', true).gte('date_local', today)),
+        wait('profiles', 'display_name', x => x.eq('verif_status', 'pending')),
+        wait('drops', 'title', x => x.in('status', ['LEAD', 'ACCEPTED', 'BRIEFED', 'CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED']), 'updated_at'),
+        safe('creators', async () => { const r = ok(await db.from('drop_creators').select('handle_tiktok,handle_instagram,applied_at', { count: 'exact' }).eq('status', 'applied').order('applied_at').limit(1)), x = r.data?.[0]; return { n: r.count || 0, name: x ? '@' + (x.handle_tiktok || x.handle_instagram || 'creator') : '', since: x?.applied_at || null }; }),
+        Promise.all([   // the same rows as GET /admin/labels
+          labelWait('event_label_checks', t => t.select('created_at,events!inner(id)', { count: 'exact' }).in('status', ['review', 'held']).eq('events.is_active', true).gte('events.date_local', today).order('created_at').limit(1)),
+          labelWait('business_label_checks', t => t.select('created_at,businesses!inner(id)', { count: 'exact' }).eq('status', 'review').eq('businesses.is_active', true).order('created_at').limit(1)),
+        ]).then(join),
+        wait('location_requests', 'entity_name', pending),
+        wait('promotions', 'title', x => x.eq('is_active', false).or(`ends_at.is.null,ends_at.gt.${new Date().toISOString()}`)),
+        wait('squad_promos', 'title', x => x.eq('approved', false).not('rejected', 'is', true)),
+        wait('organiser_post_inbox', 'platform', x => x.eq('status', 'new'), 'fetched_at'),
+        safe('followups', async () => { const r = ok(await db.from('lead_followups').select('due_date', { count: 'exact' }).eq('completed', false).lte('due_date', today).order('due_date').limit(1)); return { n: r.count || 0, name: '', since: r.data?.[0]?.due_date || null }; }),
+        safe('visitors', async () => ok(await db.rpc('admin_visitor_stats', { p_days: 7 })).data),
+        count('profiles'), count('events'), count('scraped_leads'), count('posts'),
+        safe('events', async () => ok(await db.from('events').select('genre').eq('is_active', true).eq('approved', true).gte('date_local', today).limit(1000)).data),
+        safe('quicket', homeQuicket),
+        safe('places', async () => ok(await db.from('businesses').select('category,tags,owner_id,cover_image_url').eq('is_active', true).is('merged_into', null).limit(1000)).data),
+        safe('emails', async () => ok(await db.from('pending_emails').select('id', { count: 'exact', head: true }).eq('status', 'failed').gte('created_at', new Date(Date.now() - day).toISOString())).count || 0),
+      ]);
+      const pick = rows => ({ n: rows.length, name: rows[0]?.business_name || '', since: rows[0]?.created_at || null });
+      const removal = c => /^REMOVAL REQUEST:/.test(c.reason || '');
+      const tally = lists => lists.flat().reduce((m, k) => { m[k] = (m[k] || 0) + 1; return m; }, {});
+      const qEvents = (qkt?.events || []).filter(e => e.date_local >= today);
+      return res.status(200).json({
+        name: String(auth.profile.display_name || '').slice(0, 40),
+        waiting: { removals: claims && pick(claims.filter(removal)), claims: claims && pick(claims.filter(c => !removal(c))), reports, events: evWait, checks, drops, creators, labels, pins, promos, deals, posts: posts && { ...posts, name: '' }, followups },
+        visitors: stats && { today: stats.today?.visitors ?? null, week: stats.total?.visitors ?? null, days: (stats.days || []).map(d => ({ day: d.day, visitors: d.visitors })) },
+        signups, events_new: eventsNew, leads_new: leadsNew, posts: postsNew, emails_failed: emailsFailed,
+        events: evs && qkt && { own: evs.length, quicket: qEvents.length, genres: tally([...evs, ...qEvents].map(e => T.genres(e.genre))) },
+        places: places && { total: places.length, claimed: places.filter(b => b.owner_id).length, no_photo: places.filter(b => !b.cover_image_url).length, no_tags: places.filter(b => !(b.tags || []).length).length, types: tally(places.map(b => [b.category])) },
+        quicket_hours: qkt?.at ? Math.round((Date.now() - Date.parse(qkt.at)) / 3600000) : null,
+      });
     }
 
     /* ─── GET /admin/visitors?days=30 ── page-view counts from /api/track (db/page_views.sql) ── */
