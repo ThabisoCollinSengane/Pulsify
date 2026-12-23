@@ -1063,3 +1063,7 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - `loadDiscoverDrops` fills one row of small boxes (`.dt`; your Drops that need you first, then your others, open ones, finished). A tap opens `openDropCard` (`#drop-ov`, in the Back-button list), which holds everything
   the long list had: step bar, next step, brief, night plan, visit code, copy link and the Accept / Check in / Send link button. After an action the open card refreshes itself.
 - Still only for approved creators; fans see Drops on the map.
+
+### Creators see open Drops on the map too (23 Dec 2026)
+- `_setDropPins` adds an approved creator's `_discDrops` (open ones + their own unfinished ones) to the public crates; open ones get a green "Open" tag. "Details" in the map card opens `openDropCard`.
+  Everyone else still gets only GET /drops/live. `dropPlaces` (creator routes only) now returns the place's id and pin. Taps on these aren't counted in Drop results.

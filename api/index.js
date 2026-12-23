@@ -293,12 +293,12 @@ async function checkPhotoLocation(body) {
 async function dropPlaces(rows) {
   const ids = k => [...new Set(rows.map(d => d[k]).filter(Boolean))];
   const [bz, ev] = await Promise.all([
-    ids('business_id').length ? sb().from('businesses').select('id,name,city').in('id', ids('business_id')) : { data: [] },
-    ids('event_id').length ? sb().from('events').select('id,name,date_local,venue_name,venue_city').in('id', ids('event_id')) : { data: [] },
+    ids('business_id').length ? sb().from('businesses').select('id,name,city,lat,lon').in('id', ids('business_id')) : { data: [] },
+    ids('event_id').length ? sb().from('events').select('id,name,date_local,venue_name,venue_city,venue_lat,venue_lon').in('id', ids('event_id')) : { data: [] },
   ]);
   if (bz.error || ev.error) throw new Error((bz.error || ev.error).message);
-  const bm = new Map((bz.data || []).map(b => [b.id, { name: b.name, city: b.city || null }]));
-  const em = new Map((ev.data || []).map(e => [e.id, { name: e.name, date: e.date_local || null, venue: e.venue_name || null, city: e.venue_city || null }]));
+  const bm = new Map((bz.data || []).map(b => [b.id, { id: b.id, name: b.name, city: b.city || null, lat: b.lat, lon: b.lon }]));
+  const em = new Map((ev.data || []).map(e => [e.id, { id: e.id, name: e.name, date: e.date_local || null, venue: e.venue_name || null, city: e.venue_city || null, lat: e.venue_lat, lon: e.venue_lon }]));
   return rows.map(({ business_id, event_id, ...d }) => ({ ...d, place: (business_id ? bm.get(business_id) : em.get(event_id)) || null }));
 }
 
