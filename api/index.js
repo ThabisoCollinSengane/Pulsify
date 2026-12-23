@@ -2,7 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
 const { sendOrderEmail, unsubToken } = require('../lib/email');
 const { queueEmail } = require('../lib/email-queue');
-const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES, DROP_TRACK, dropResults, dropVisitCounts, notifyDropPartner, notifyDropCreator } = require('../lib/shared');
+const { rateLimit, rateLimited, captureError, corsHeaders, signQr, verifyQr, validate, flagEnabled, geocodeSA, geocodeCandidates, DROP_MOVES, DROP_TRACK, dropResults, dropVisitCounts, notifyDropPartner, notifyDropCreator, startWorkflow } = require('../lib/shared');
 const { syncTicketPurchase, syncBusinessRegistration, deleteContact } = require('../lib/hubspot');
 const { seoPages } = require('../lib/seo-pages');
 const TAX = require('../apps/shared/taxonomy');
@@ -3521,6 +3521,7 @@ module.exports = async (req, res) => {
         const d = await move('IN_PROGRESS', 'CONTENT_SUBMITTED', { content_url: link }, true);
         if (!d) return res.status(409).json({ error: 'This drop just changed. Reload and try again.' });
         await notifyAdmins('Drop video sent', `The creator sent the video for "${d.title}". Review it in Drops.`);
+        await startWorkflow('drop-check.yml', { drop_id: d.id });   // Lumi's check is ready when the admin opens it (never fails the send)
         return res.status(200).json({ success: true, status: 'CONTENT_SUBMITTED' });
       } catch (e) { console.error('[drops/' + action + ']', e.message); return res.status(500).json({ error: 'Could not save. Try again.' }); }
     }

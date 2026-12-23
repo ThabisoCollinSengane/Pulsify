@@ -178,6 +178,12 @@ button.hm-b{min-height:44px;cursor:pointer}
 .dp-row{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--border);font-size:.84rem;line-height:1.45}
 .dp-row span:first-child{flex:0 0 96px;color:var(--mu2)}.dp-row span:last-child{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .dp-now{margin:14px 0;padding:14px;border-radius:16px;background:rgba(255,122,47,.1);border:1px solid rgba(255,122,47,.45);font-size:.86rem;line-height:1.5}
+.btn-lumi{background:rgba(176,38,255,.16);border:1px solid rgba(176,38,255,.55);color:#E7C6FF}
+.dl{margin:14px 0;padding:14px;border-radius:16px;background:rgba(176,38,255,.1);border:1px solid rgba(176,38,255,.4);font-size:.86rem;line-height:1.45}
+.dl-h{display:flex;align-items:center;gap:8px}.dl-h b{flex:1}.dl-h small,.dl-m{font-size:.76rem;color:var(--mu2)}
+.dl-r{display:flex;gap:10px;align-items:flex-start}.dl-r>span:first-child{flex:0 0 20px;text-align:center}.dl-r>span:last-child{flex:1;min-width:0;overflow-wrap:anywhere}.dl-r small{display:block;color:var(--mu2);font-size:.76rem}
+.dl-n{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px}.dl-n div{padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.05)}
+.dl-n b{display:block;font-size:1.05rem;font-variant-numeric:tabular-nums}.dl-n small{color:var(--mu2);font-size:.72rem}.dl-n i{font-style:normal;color:#7CF0A5;font-size:.74rem;font-weight:700}
 .pk{display:flex;align-items:center;gap:12px;width:100%;min-height:76px;padding:8px;border-radius:14px;border:1px solid var(--border2);background:var(--surf);color:var(--tx);font:inherit;text-align:left;cursor:pointer}
 .pk-im{position:relative;flex:none;width:60px;height:60px;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,#2A1457,#5F1FB8);display:flex;align-items:center;justify-content:center;font-size:1.5rem}
 .pk-im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -250,6 +256,9 @@ button.hm-b{min-height:44px;cursor:pointer}
    The button sits under pop-ups (790), the chat above them (1010). ── */
 .as-fab{position:fixed;right:16px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:790;width:56px;height:56px;border-radius:50%;border:none;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;font-size:1.4rem;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.1);display:none;align-items:center;justify-content:center}
 body.as-on .as-fab{display:flex}
+body.dp-on .as-fab{z-index:1003;bottom:calc(20px + env(safe-area-inset-bottom))}   /* over an open Drop */
+body.dp-on #dp-body{padding-bottom:92px!important}
+.as-quick.as-drop{display:none}body.dp-on .as-quick.as-drop{display:flex}body.dp-on .as-quick:not(.as-drop){display:none}
 body.as-open .as-fab{display:none}
 .as-scrim{position:fixed;inset:0;z-index:1009;background:rgba(0,0,0,.6);display:none}
 body.as-open .as-scrim{display:block}
@@ -1177,7 +1186,8 @@ body.as-open .as-sheet{display:flex}
             </div>
             <b style="margin-top:8px">2. What should the creator do?</b>
             <label class="dp-l">Title<input class="inp" id="dr-title" maxlength="80" placeholder="e.g. Sunday shisa lunch"/></label>
-            <label class="dp-l">What to film<textarea class="inp" id="dr-brief" maxlength="1000" rows="3" placeholder="e.g. The walk-in, the food and the crowd in one 30 second video"></textarea></label>
+            <label class="dp-l">What to film<textarea class="inp" id="dr-brief" maxlength="1000" rows="4" placeholder="One thing per line, e.g.&#10;Show the entrance&#10;Show the food"></textarea></label>
+            <button type="button" class="btn btn-lumi" onclick="lumiBrief(this)">✦ Lumi: write it as a tick list</button>
             <b style="margin-top:8px">3. What do they get?</b>
             <label class="dp-l">Offer<input class="inp" id="dr-offer" maxlength="200" placeholder="e.g. Lunch for two"/></label>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1495,6 +1505,7 @@ const ADM_WAIT = [
   ['claims', '📋', 'owner claiming their listing', 'owners claiming their listing', () => admOpen('claims', 'claims-filter', 'pending')],
   ['checks', '🏆', 'ID check', 'ID checks', () => admOpen('verifications', 'verif-filter', 'pending')],
   ['drops', '📦', 'Drop waiting for you', 'Drops waiting for you', () => switchTab('drops')],
+  ['video_down', '⚠️', 'Drop video is not on TikTok any more', 'Drop videos are not on TikTok any more', () => switchTab('drops')],
   ['creators', '🎬', 'creator wants to join', 'creators want to join', () => admOpen('drops', 'cr-status', 'applied')],
   ['labels', '🏷', 'label to check', 'labels to check', () => switchTab('labels')],
   ['pins', '📍', 'map pin request', 'map pin requests', () => admOpen('locations', 'loc-filter', 'pending')],
@@ -3366,6 +3377,7 @@ function _drPane(show, title) {
   document.getElementById('dp-new').style.display = show === 'new' ? '' : 'none';
   document.getElementById('dp-title').textContent = title;
   document.getElementById('dp-body').scrollTop = 0;
+  document.body.classList.toggle('dp-on', show === 'one');
   if (p.style.display === 'none') { p.style.display = 'flex'; history.pushState({ tab: 'drops', drop: 1 }, ''); }
 }
 window.addEventListener('popstate', e => {
@@ -3375,8 +3387,9 @@ window.addEventListener('popstate', e => {
     if (adminToken && _admGroup(e.state?.tab)) switchTab(e.state.tab, null, true);   // Back between tools
     return;
   }
-  _drOpen = null; pgClose('drop-pane'); loadDrops();
+  _drClose(); loadDrops();
 });
+function _drClose() { _drOpen = null; document.body.classList.remove('dp-on'); pgClose('drop-pane'); }
 function openNewDrop() {
   document.getElementById('dp-status').textContent = '';
   document.getElementById('dr-search').value = '';
@@ -3443,6 +3456,85 @@ function openAdminDrop(id) {
   document.getElementById('dp-status').textContent = _DROP_NAME[x.status] || x.status;
   _drBase = { [id]: { from: x.status, body: _drBody(id) || {} } };
   _drPane('one', 'Drop');
+  if (x.lumi_due) lumiLook(id);
+}
+
+/* ── Lumi on a Drop: the 12-hour video check (scripts/drop-check.js) + Lumi's notes. Lumi never moves a Drop. ── */
+const _dlWait = {};   // drop id → what is running: 'check' or 'lumi'
+const _drCheck = x => x.video_check && x.video_check.url === x.content_url ? x.video_check : null;
+function _drLumi(x) {
+  if (!x.content_url || !['CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED', 'POSTED', 'COMPLETED'].includes(x.status)) return '';
+  const c = _drCheck(x), l = c && x.video_lumi && x.video_lumi.key.startsWith(x.content_url + '#') ? x.video_lumi : null, wait = _dlWait[x.id];
+  const line = (icon, text, sub) => `<div class="dl-r"><span>${icon}</span><span>${text}${sub ? `<small>${sub}</small>` : ''}</span></div>`;
+  const want = x.creator && x.creator.handle_tiktok;
+  const rows = !c ? [line('👀', 'Lumi hasn\'t looked at this video.')] : {
+    up: () => [
+      line('✅', 'The video is up on TikTok'),
+      c.account_ok === false ? line('⚠️', `It's on @${esc(c.account)}, but this creator is saved as @${esc(want || '')}`, 'Check it\'s the same person.') : line(c.account_ok ? '✅' : '👤', `Posted by @${esc(c.account)}`),
+      c.code_ok ? line('✅', 'The visit code is in the caption') : line('👂', `Listen for the visit code PULSE-${esc(x.visit_code)}`, 'Lumi didn\'t see it in the caption, and can\'t hear the video.'),
+    ],
+    down: () => [line('⚠️', 'This video isn\'t on TikTok now', `It may be private or deleted${c.down_since ? ', since ' + esc(_dlWhen(c.down_since)) : ''}. Ask the creator to put it back.`)],
+    no_video: () => [line('⚠️', 'This link isn\'t a video', 'It goes to a profile or a page. Paste the link of the video itself.')],
+    other: () => [line('👀', 'Lumi can only check TikTok links', 'Open this one yourself.')],
+  }[c.state]?.() || [line('👀', 'TikTok didn\'t give a clear answer', 'Lumi tries again at the next check. Open the video to be sure.')];
+  const pts = l ? l.points.map(p => line(p.seen ? '✅' : '👀', esc(p.text), (p.seen ? 'Seen' : 'Look for this') + (p.why ? ': ' + esc(p.why) : ''))) : [];
+  const h = c && c.hist || [], now = h[h.length - 1], was = h[h.length - 2];
+  const cell = (k, name) => { if (!now || now[k] == null) return ''; const up = was && was[k] != null ? now[k] - was[k] : 0; return `<div><b>${now[k].toLocaleString('en-ZA')}${up > 0 ? ` <i>+${up.toLocaleString('en-ZA')}</i>` : ''}</b><small>${name}</small></div>`; };
+  return `<div class="dl dp-col"><div class="dl-h"><b>✦ Lumi's check</b><small>${c ? esc(_dlWhen(c.at)) : ''}</small></div>
+    ${rows.join('')}
+    ${pts.length ? `<div class="dl-m">What you asked for${l.pics ? ' (from 8 pictures of the video and the caption)' : ' (from the caption)'}</div>${pts.join('')}` : ''}
+    ${now ? `<div class="dl-m">How it's doing${was ? ' (+ since the check before)' : ''}</div><div class="dl-n">${cell('likes', 'TikTok likes') + cell('comments', 'comments') + cell('shares', 'shares') + cell('seen', 'opened it on Pulsefy') + cell('directions', 'directions') + cell('tickets', 'ticket taps') + cell('visits', 'visit codes')}</div>` : ''}
+    ${l && l.review ? `<div>${esc(l.review)}</div>` : ''}
+    ${wait ? `<div class="dl-m" role="status">${wait === 'check' ? 'Opening TikTok… this takes 1 to 2 minutes.' : 'Lumi is looking at the video…'}</div>` : ''}
+    <button type="button" class="btn btn-lumi" data-id="${esc(x.id)}" onclick="checkDropVideo(this.dataset.id)"${wait ? ' disabled' : ''}>${c ? 'Check again now' : 'Check the video now'}</button>
+    ${['COMPLETED'].includes(x.status) ? '' : '<div class="dl-m">Lumi checks by itself every 12 hours. You decide if it\'s approved.</div>'}</div>`;
+}
+const _dlWhen = t => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }); };
+// Only this box is redrawn, so what you are typing in the Drop stays
+function _dlPaint(id) { const x = _drList.find(d => d.id === id), el = document.getElementById('dl-' + id); if (x && el) el.innerHTML = _drLumi(x); }
+async function lumiLook(id) {
+  const x = _drList.find(d => d.id === id); if (!x || _dlWait[id]) return;
+  x.lumi_due = false; _dlWait[id] = 'lumi'; _dlPaint(id);
+  let err = '';
+  try { x.video_lumi = (await _drApi('drops/' + encodeURIComponent(id) + '/lumi', 'POST', {})).video_lumi; } catch (e) { err = e.message; }
+  delete _dlWait[id]; _dlPaint(id);
+  if (err && _drOpen === id) _drMsg(err, false);
+}
+async function checkDropVideo(id) {
+  const x = _drList.find(d => d.id === id); if (!x || _dlWait[id]) return;
+  const u = document.getElementById('du-' + id);
+  if (u && u.value.trim() !== (x.content_url || '')) { _drMsg('Save the new video link first', false); return; }
+  const path = 'drops/' + encodeURIComponent(id) + '/check', before = x.video_check && x.video_check.at;
+  const had = document.activeElement?.closest?.('#dl-' + id);
+  _dlWait[id] = 'check'; _dlPaint(id);
+  let done = false, err = '';
+  try {
+    await _drApi(path, 'POST', {});
+    for (let i = 0; i < 24 && !done; i++) {   // up to 4 minutes
+      await new Promise(ok => setTimeout(ok, 10000));
+      const d = await _drApi(path).catch(() => null);
+      const y = _drList.find(v => v.id === id); if (!y) break;
+      if (d && d.video_check && d.video_check.at !== before) { Object.assign(y, d); done = true; }
+    }
+    if (!done) err = 'The check is taking longer than usual. Open this Drop again in a few minutes.';
+  } catch (e) { err = e.message; }
+  delete _dlWait[id]; _dlPaint(id);
+  if (had) document.querySelector('#dl-' + id + ' button')?.focus({ preventScroll: true });
+  if (err) { if (_drOpen === id) _drMsg(err, false); return; }
+  if (_drList.find(v => v.id === id)?.lumi_due) lumiLook(id);
+}
+// A tick list to edit: nothing is saved until you save or send the brief
+async function lumiBrief(btn, id) {
+  const g = k => document.getElementById(k), x = id && _drList.find(d => d.id === id), box = g(id ? 'dbr-' + id : 'dr-brief');
+  const title = g(id ? 'dti-' + id : 'dr-title').value.trim();
+  if (!title && !box.value.trim()) { _drMsg('Add a title first, so Lumi knows what it\'s about', false); return; }
+  const text = btn.textContent; btn.disabled = true; btn.textContent = 'Lumi is writing…';
+  const was = box.value;
+  try {
+    const d = await _drApi('drops/lumi-brief', 'POST', { title, place: x ? x.place?.name : _drPick?.name, kind: x ? x.kind : g('dr-kind').value, notes: was });
+    if (box.value === was) { box.value = d.brief; _drMsg('Check the list and change what you like', true); }
+  } catch (e) { _drMsg(e.message, false); }
+  btn.disabled = false; btn.textContent = text;
 }
 // What the admin does at each step, and plain names for the steps and buttons
 const _DROP_NAME = { LEAD: 'Draft', PITCHED: 'Open to creators', ACCEPTED: 'Creator found', BRIEFED: 'Brief sent', SCHEDULED: 'Booked', IN_PROGRESS: 'Creator is filming', CONTENT_SUBMITTED: 'Video received', IN_REVIEW: 'Checking the video', APPROVED: 'Approved', POSTED: 'Live', COMPLETED: 'Done', REJECTED: 'Cancelled', SKIP_ATTEMPT: 'Skipped', NO_SHOW: 'No-show' };
@@ -3469,7 +3561,7 @@ function _drRender(x) {
     + (x.creator_id && !_drCreators.some(c => c.user_id === x.creator_id) ? `<option value="${esc(x.creator_id)}" selected>${esc(x.creator ? _drHandles(x.creator) : 'Creator')} (not approved)</option>` : '');
   const F = {
     title: `<label class="dp-l">Title<input class="inp" id="dti-${id}" maxlength="80" value="${esc(x.title || '')}"/></label>`,
-    brief: `<label class="dp-l">What to film<textarea class="inp" id="dbr-${id}" maxlength="1000" rows="4">${esc(x.brief || '')}</textarea></label>`,
+    brief: `<label class="dp-l">What to film (one thing per line, so Lumi can check each one)<textarea class="inp" id="dbr-${id}" maxlength="1000" rows="5">${esc(x.brief || '')}</textarea></label><button type="button" class="btn btn-lumi" data-id="${id}" onclick="lumiBrief(this, this.dataset.id)">✦ Lumi: write it as a tick list</button>`,
     offer: `<label class="dp-l">What the creator gets<input class="inp" id="dof-${id}" maxlength="200" placeholder="e.g. Lunch for two" value="${esc(x.offer_text || '')}"/></label>
       <label class="dp-l">Offer provided by<select class="inp" id="dfu-${id}" onchange="document.getElementById('dbw-${id}').style.display=this.value==='pulsefy'?'':'none'"><option value="business"${x.funded_by === 'pulsefy' ? '' : ' selected'}>The business</option><option value="pulsefy"${x.funded_by === 'pulsefy' ? ' selected' : ''}>Pulsefy</option></select></label>
       <label class="dp-l" id="dbw-${id}"${x.funded_by === 'pulsefy' ? '' : ' style="display:none"'}>Pulsefy budget (R, max 1500)<input class="inp" id="dbu-${id}" type="number" min="0" max="1500" step="1" value="${x.pulsefy_budget_zar != null ? esc(String(x.pulsefy_budget_zar)) : ''}"/></label>`,
@@ -3492,6 +3584,7 @@ function _drRender(x) {
     ${_DROP_DO[x.status] ? `<div class="dp-now dp-col"><div><b>What to do now</b><br>${esc(_DROP_DO[x.status])}</div>
       ${x.content_url && ['CONTENT_SUBMITTED', 'IN_REVIEW', 'APPROVED'].includes(x.status) ? `<a class="btn btn-cy" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(x.content_url)}" target="_blank" rel="noopener noreferrer">▶ Open the video</a>` : ''}
       ${now.map(k => F[k]).join('')}${moves.filter(m => !_DROP_BAD.includes(m)).map(btn).join('')}</div>` : ''}
+    <div id="dl-${id}">${_drLumi(x)}</div>
     ${row('Creator', x.creator ? `<span style="color:var(--cy)">${esc(_drHandles(x.creator))}</span>` : 'No creator yet')}
     ${row('To film', esc(x.brief || ''))}
     ${row('They get', esc(x.offer_text || '') + `${x.offer_text ? '\n' : ''}<span style="color:var(--mu2)">${x.funded_by === 'pulsefy' ? 'Pulsefy provides it' + (x.pulsefy_budget_zar != null ? ' (R' + esc(String(x.pulsefy_budget_zar)) + ')' : '') : 'The business provides it'}</span>`)}
@@ -4235,7 +4328,8 @@ async function adminSqpFeature(promoId, on) {
     { label: 'Weekly summary', type: 'weekly_summary' },
     { label: 'Find new leads', type: 'instagram_scan' },
   ];
-  const INTENTS = ['attention', 'weekly_summary', 'post_event'];
+  const INTENTS = ['attention', 'weekly_summary', 'post_event', 'drop_brief', 'drop_check'];
+  const DROP_ASK = ['What do I do next?', 'How is this Drop doing?'];   // shown while a Drop is open
   // "Post an event", "please create an event", "upload a poster": the poster card straight away, no model call.
   const POST_ASK = /^\s*(please\s+|pls\s+|can you\s+|could you\s+|i want to\s+|help me\s+)?((post|create|add|publish)\s+(an?\s+|new\s+|an?\s+new\s+|this\s+|my\s+)?(events?|poster)|upload\s+(an?\s+|this\s+)?poster)\b[^?]{0,60}[.!]?\s*$/i;
   // "Find new leads", "generate leads", "run the scan": the scan card straight away, no model call (same as /leads).
@@ -4341,7 +4435,10 @@ async function adminSqpFeature(promoId, on) {
         });
         quick.appendChild(b);
       });
-      sheet.append(hdr, list, quick, form);
+      const dq = el('div', quick.className + ' as-drop');
+      DROP_ASK.forEach(q => { const b = btn('as-chip', q); b.addEventListener('click', () => ask(q)); dq.appendChild(b); });
+      [['Write the tick list', 'drop_brief'], ['Check the video now', 'drop_check']].forEach(([t, k]) => { const b = btn('as-chip', t); b.addEventListener('click', () => runIntent(k)); dq.appendChild(b); });
+      sheet.append(hdr, list, quick, dq, form);
       document.body.append(fab, scrim, sheet);
       renderEmpty();
     }
@@ -4411,7 +4508,7 @@ async function adminSqpFeature(promoId, on) {
     if (POST_ASK.test(q)) { await runIntent('post_event'); return; }
     const wait = line('muted', 'Thinking…');
     setBusy(true);
-    const res = await postRetry('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: null, templates: [] });
+    const res = await postRetry('/admin/assistant', { page: PAGE, message: q, history: hist.slice(-4), lead: null, drop: _drOpen, templates: [] });
     wait.remove();
     setBusy(false);
     if (!res.r || !res.r.ok || typeof res.j.reply !== 'string') { line('muted', failText(res, 'the assistant')); return; }
@@ -4470,6 +4567,13 @@ async function adminSqpFeature(promoId, on) {
 
   // ── Intents: data from the admin GET routes, ids kept in closures, text only via textContent ──
   async function runIntent(type) {
+    if (type === 'drop_brief' || type === 'drop_check') {   // the open Drop's own buttons
+      const id = _drOpen, b = id && (type === 'drop_brief' ? document.querySelector('#dbr-' + id)?.closest('label')?.nextElementSibling : document.querySelector('#dl-' + id + ' button'));
+      if (!b) { line('muted', id ? 'There is no video to check at this step.' : 'Open a Drop first.'); return; }
+      const d = b.closest('details'); if (d) d.open = true;
+      close(); b.scrollIntoView({ block: 'center' }); b.click();
+      return;
+    }
     const build = type === 'attention' ? attentionCard : type === 'weekly_summary' ? summaryCard : type === 'post_event' ? postEventCard
       : type === 'instagram_scan' ? turn => {
         turn.appendChild(el('div', 'as-msg', 'The Instagram scan looks for new Durban organisers, venues, events and food places. It takes a few minutes; the new leads then show on /leads.'));
@@ -4518,6 +4622,7 @@ async function adminSqpFeature(promoId, on) {
   // Opens an admin tab (with its filter set, Pending by default, if it has one). Phones: close the sheet so the tab is visible.
   function openTab(tab, filterId, filterValue) {
     try {
+      if (_drOpen) _drClose();
       if (filterId) { const f = document.getElementById(filterId); if (f) f.value = filterValue || 'pending'; }
       const b = Array.from(document.querySelectorAll('.tab-btn')).find(x => (x.getAttribute('onclick') || '').indexOf("switchTab('" + tab + "'") !== -1);
       switchTab(tab, b || null);
@@ -4799,6 +4904,11 @@ async function adminSqpFeature(promoId, on) {
       str(r.name) || 'Unnamed lead',
       join([str(r.category), str(r.status), str(r.city), count(r.follower_count, 'followers'), r.event_date ? '📅 ' + evDay(r.event_date) : '']),
       ['Open in Leads', () => { window.open('/leads', '_blank', 'noopener'); }],
+    ],
+    drops: r => [
+      str(r.title) || 'Drop',
+      join([_DROP_NAME[r.status] || '', str(r.place), r.visit ? saWhen(r.visit) : '', r.video === 'no link yet' ? '' : 'video ' + str(r.video), count(r.likes, 'likes')]),
+      ['Open the Drop', async () => { if (_drOpen) close(); else openTab('drops'); if (!_drList.some(d => d.id === r.id)) await loadDrops(); openAdminDrop(r.id); }],
     ],
     find_business: r => [
       str(r.name) || 'Unnamed listing',

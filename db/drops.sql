@@ -108,3 +108,11 @@ alter table public.drop_visits enable row level security;   -- no policies: serv
 revoke all on public.drop_visits from anon, authenticated;
 grant all on public.drop_visits to service_role;
 grant usage, select on sequence public.drop_visits_id_seq to service_role;
+
+-- Lumi in Drops (23 Dec 2026): what the 12-hour video check saw (scripts/drop-check.js) and Lumi's notes on it
+-- (api/admin/index.js). Admin only, like the rest of the table. 'drop-checks' = one sheet of pictures per
+-- running Drop, private, deleted once the Drop is finished.
+alter table public.drops add column if not exists video_check jsonb;
+alter table public.drops add column if not exists video_lumi jsonb;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('drop-checks', 'drop-checks', false, 3145728, array['image/jpeg']) on conflict (id) do nothing;

@@ -1099,3 +1099,12 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - **WhatsApp and Instagram are typed once** and saved to both `businesses` and `profiles.social_links`. If the links can't load (`_bizLinks` null) they are not saved, so they are never wiped.
 - **Event form:** poster first → `/events/draft` (now allows role `business`) fills empty boxes only, orange = check. A blank price used to be saved as Free; now price or "Free entry" is required. Every new event asks the admins for a map pin.
 - **Menu form:** one photo box (only the first photo was ever saved), name, price, part of menu, "Show it to customers".
+
+### Lumi in Drops + the 12-hour video check (23 Dec 2026)
+- **`scripts/drop-check.js`** (`drop-check.yml`: 06:23 and 18:23 SAST, or one Drop via `drop_id`) opens each running Drop's TikTok in TikTok's own embed player (`tiktok.com/player/v1/<id>`) with the runner's Chrome (Chromium can't play the videos). Free. Saves `drops.video_check`: `state` up / down / unknown / no_video (profile link) / other (Instagram), account, caption, likes, comments, shares, visit code in caption, and for live Drops `hist` (with `dropResults` numbers, 60 kept).
+- **Don't use TikTok's `/oembed`**: it answers 200 even for a video that doesn't exist. "Down" = player error 1001, twice in a row. A run where every video is "unknown" fails, so GitHub emails the owner.
+- 8 pictures per video in one sheet, private bucket `drop-checks`, once per link, deleted when the Drop is finished.
+- **Lumi** (`dropLumi`, `POST /admin/drops/:id/lumi`, asked by the page once per new check, `lumi_due`): compares each line of the brief with the pictures and caption → "seen" or "look for this" (never "missing"), and 2 sentences on the numbers for live Drops. Saved in `drops.video_lumi`. Lumi never moves a Drop. `video_check.url` must equal `content_url`, else it is ignored.
+- **Check now:** `POST /admin/drops/:id/check` starts the workflow (`startWorkflow`, lib/shared.js); it also starts when a creator sends a video or an admin changes the link.
+- **Tick list:** `POST /admin/drops/lumi-brief` writes the brief one thing per line; nothing is saved until the admin saves.
+- **Assistant:** its button sits above an open Drop (`body.dp-on`), it gets that Drop's facts (never the creator, safety plan or visit code) and has a `drops` lookup. Home shows "Drop video is not on TikTok any more".
