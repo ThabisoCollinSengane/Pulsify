@@ -14,6 +14,7 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=optional" onload="this.onload=null;this.rel='stylesheet'"/>
 <noscript><link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=optional" rel="stylesheet"/></noscript>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/apps/shared/slide.js"></script>
 <!-- jsQR is loaded on demand (loadScript) when the scanner opens -->
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -98,7 +99,7 @@ html,body{height:100%;overflow:hidden;max-width:100%;background:var(--bg);color:
 select.ff{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238575AE' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:34px}
 select.ff option{background:#1C1140}
 .ff-label{font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mu2);margin-bottom:5px;display:block}
-.ff-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ff-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
 
 /* ── POST CARDS ── */
@@ -191,12 +192,14 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
 
 /* ── PICKUP HOURS ── */
 .hour-row{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)}
-.hour-day{font-family:'Syne',sans-serif;font-weight:700;font-size:.76rem;width:80px;flex-shrink:0}
+.hour-day{font-family:'Syne',sans-serif;font-weight:700;font-size:.8rem;width:34px;flex-shrink:0}
 .hour-toggle{width:40px;height:22px;border-radius:11px;background:var(--mu);border:none;cursor:pointer;position:relative;transition:background .2s;flex-shrink:0}
 .hour-toggle.on{background:var(--or)}
 .hour-toggle::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
 .hour-toggle.on::after{transform:translateX(18px)}
-.hour-times{display:flex;align-items:center;gap:6px;flex:1;flex-wrap:wrap}
+.hour-times{display:flex;align-items:center;gap:5px;flex:1;min-width:0}
+.hour-times .time-input{flex:1;min-width:0;width:auto;min-height:44px;padding:6px 7px;font-size:.8rem}
+.hour-times .time-input::-webkit-calendar-picker-indicator{display:none}
 .time-input{background:var(--surf);border:1px solid var(--border2);border-radius:8px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.8rem;padding:5px 8px;outline:none;width:90px}
 .time-input:focus{border-color:var(--or)}
 
@@ -219,6 +222,25 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
 .pf-busy::after{content:'';position:absolute;top:50%;left:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:pf-spin .8s linear infinite}
 .pf-busy img{opacity:.45}
 @keyframes pf-spin{to{transform:rotate(360deg)}}
+
+/* ── SETUP: checklist on Home, rows on Profile, one page per part (#pf-page) ── */
+.m-list{border:1px solid var(--border2);border-radius:20px;background:var(--surf);overflow:hidden}
+.m-row{display:flex;align-items:center;gap:14px;width:100%;min-height:68px;padding:11px 14px;border:none;border-bottom:1px solid var(--border);background:none;color:var(--tx);font:inherit;text-align:left;cursor:pointer}
+.m-row:last-child{border-bottom:none}
+.m-i{flex:none;width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:1.15rem;background:rgba(176,38,255,.2)}
+.m-tw{flex:1;min-width:0}.m-tw b,.m-tw small{display:block;overflow-wrap:anywhere}.m-tw b{font-size:.94rem}.m-tw small{font-size:.78rem;color:var(--mu2);margin-top:2px;line-height:1.4}
+.m-st{flex:none;font-size:.74rem;font-weight:700;padding:6px 11px;border-radius:50px;background:rgba(255,107,0,.16);color:#FFA25C}.m-st.ok{background:rgba(110,255,71,.12);color:var(--li)}
+.su-card{margin:4px 14px 18px}.su-h{font:700 1.1rem 'DM Sans',sans-serif}.su-s{font-size:.82rem;color:var(--mu2);margin:3px 0 12px}
+#pf-page .ff,#event-sheet .ff,#menu-sheet .ff{font-size:16px}
+@media(max-width:360px){#event-sheet .ff-row .ff{padding:12px 8px;font-size:15px}}
+#pf-page .ff-label,#event-sheet .ff-label,#menu-sheet .ff-label{font:700 .8rem 'DM Sans',sans-serif;letter-spacing:0;text-transform:none;color:var(--tx);margin-bottom:6px}
+.pf-s{display:none}.pf-s.on{display:block}
+.ff.chk{border-color:#FF8A3D;background:rgba(255,138,61,.1)}
+.ev-post{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:120px;margin-bottom:8px;padding:12px;border:1.5px dashed var(--border2);border-radius:16px;background:rgba(176,38,255,.08);color:var(--tx);font:inherit;cursor:pointer;overflow:hidden}
+.ev-post b{font-size:.94rem}.ev-post small{font-size:.78rem;color:var(--mu2)}
+.ev-post img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ev-more{border-top:1px solid var(--border);margin:6px 0 14px}.ev-more summary{min-height:48px;display:flex;align-items:center;font-weight:700;font-size:.88rem;cursor:pointer}
+.tick{display:flex;align-items:center;gap:10px;min-height:44px;font-size:.9rem;cursor:pointer}.tick input{width:20px;height:20px;accent-color:var(--or);flex:none}
 
 /* ── MENU LINK CARD ── */
 .menu-link-card{background:linear-gradient(135deg,rgba(176,38,255,.15),rgba(255,92,0,.1));border:1px solid rgba(176,38,255,.3);border-radius:18px;margin:14px;padding:16px 18px;display:flex;align-items:center;gap:14px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
@@ -301,12 +323,13 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
   <div class="sec-head">
     <div><div class="sec-title" id="home-greeting">Welcome!</div><div class="sec-sub" id="home-date"></div></div>
   </div>
+  <div class="su-card" id="su-card" style="display:none"></div>
   <div class="stats-row" id="stats-row"></div>
   <div style="padding:4px 14px 10px">
     <div class="section-label">Quick Actions</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <button class="btn-primary" onclick="openPostSheet()">+ New Post</button>
-      <button class="btn-primary" onclick="openSheet('event-sheet')">+ New Event</button>
+      <button class="btn-primary" onclick="newBizEvent()">+ New Event</button>
       <button class="btn-sec" onclick="tryAddMenuItem()">+ Menu Item</button>
       <button class="btn-sec" onclick="showTab('orders')">View Orders</button>
     </div>
@@ -338,7 +361,7 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
 <div class="panel" id="tab-events">
   <div class="sec-head">
     <div><div class="sec-title">Your Events</div><div class="sec-sub">Visible on the Pulsefy home feed</div></div>
-    <button class="btn-primary" onclick="openSheet('event-sheet')">+ Event</button>
+    <button class="btn-primary" onclick="newBizEvent()">+ Event</button>
   </div>
   <div id="events-filter-pills" style="display:flex;gap:8px;padding:0 14px 12px;overflow-x:auto;scrollbar-width:none">
     <button class="chip active" id="ev-pill-upcoming" onclick="renderEvents('upcoming')">Upcoming</button>
@@ -361,11 +384,6 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
   </div>
   <div class="info-box" style="margin:0 14px 12px">🍽 <b>Your menu is for information.</b> Customers can see your menu and prices on Pulsefy. Ordering isn't available on Pulsefy yet.</div>
   <div id="menu-list"></div>
-  <div style="margin:4px 14px 20px">
-    <div class="section-label" style="margin-top:10px">Pickup Hours</div>
-    <div style="background:var(--surf);border:1px solid var(--border);border-radius:18px;overflow:hidden" id="hours-editor"></div>
-    <button class="btn-primary" style="width:100%;margin-top:10px" onclick="saveHours()">Save Pickup Hours</button>
-  </div>
 </div>
 
 <!-- ══ ORDERS ══ -->
@@ -611,41 +629,9 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
     <div><div class="sec-title">Profile</div><div class="sec-sub">How customers see you</div></div>
   </div>
   <div style="padding:0 14px 20px">
-    <div class="section-label" style="margin-top:6px">Edit Profile</div>
+    <div class="su-s" style="margin-top:0">Tap a part to change it.</div>
     <div class="info-box" id="pf-status">Loading your listing…</div>
-    <div id="pf-form" style="display:none">
-      <label class="ff-label">Cover photo</label>
-      <div class="pf-cover" id="pf-cover"></div>
-      <input type="file" id="pf-cover-file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="pfPickCover(this)"/>
-      <label class="ff-label">Business Name</label>
-      <input class="ff" type="text" id="pf-name" maxlength="80" placeholder="Business Name"/>
-      <label class="ff-label">Tagline</label>
-      <input class="ff" type="text" id="pf-tagline" maxlength="120" placeholder="e.g. Durban's best shisanyama"/>
-      <label class="ff-label">Description</label>
-      <textarea class="ff" id="pf-desc" maxlength="1000" placeholder="Describe your business…" rows="3"></textarea>
-      <label class="ff-label">Address</label>
-      <input class="ff" type="text" id="pf-address" maxlength="200" placeholder="Full street address"/>
-      <div class="ff-row">
-        <div><label class="ff-label">Phone</label><input class="ff" type="tel" id="pf-phone" maxlength="20" placeholder="+27 xx xxx xxxx"/></div>
-        <div><label class="ff-label">City</label><input class="ff" type="text" id="pf-city" maxlength="60" placeholder="e.g. Durban"/></div>
-      </div>
-      <label class="ff-label" for="pf-type">Type of place</label>
-      <select class="ff" id="pf-type"></select>
-      <label class="ff-label">What it's like (up to 5)</label>
-      <div class="pf-tags" id="pf-tags"></div>
-      <label class="ff-label">Price range</label>
-      <select class="ff" id="pf-price"><option value="">Not set</option><option value="R">R — budget</option><option value="RR">RR — moderate</option><option value="RRR">RRR — pricey</option><option value="RRRR">RRRR — luxury</option></select>
-      <label class="ff-label">Website</label>
-      <input class="ff" type="url" id="pf-website" maxlength="300" placeholder="https://…"/>
-      <label class="ff-label">Instagram</label>
-      <input class="ff" type="text" id="pf-instagram" maxlength="300" placeholder="@yourhandle or https://instagram.com/…"/>
-      <label class="ff-label">WhatsApp Number</label>
-      <input class="ff" type="tel" id="pf-wa" maxlength="20" placeholder="+27 82 xxx xxxx"/>
-      <label class="ff-label" style="display:flex;justify-content:space-between">Photos <span id="pf-gal-count">0/12</span></label>
-      <div class="pf-gal" id="pf-gal"></div>
-      <input type="file" id="pf-gal-file" accept="image/jpeg,image/png,image/webp" multiple style="display:none" onchange="pfPickGallery(this)"/>
-      <button class="btn-primary" id="pf-save-btn" style="width:100%;margin-top:4px;min-height:44px" onclick="saveProfile()">Save Profile</button>
-    </div>
+    <div id="pf-form" class="m-list" style="display:none"></div>
     <div class="info-box" style="margin-top:12px">🌐 Your public menu page: <span id="profile-menu-url" style="font-weight:700"></span></div>
   </div>
 
@@ -668,28 +654,6 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
       <div style="margin-top:8px;font-size:.71rem;color:var(--mu);line-height:1.5">Get a ✅ verified badge. Takes <strong>1–3 business days</strong> after submission.</div>
     </div>
 
-    <!-- Location -->
-    <div class="setting-card">
-      <div class="setting-card-row">
-        <div style="display:flex;align-items:center;gap:10px">
-          <div class="setting-card-icon" style="background:linear-gradient(135deg,rgba(0,229,255,.15),rgba(198,255,74,.1));border:1px solid rgba(0,229,255,.2)">📍</div>
-          <div>
-            <div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">Business Location</div>
-            <div id="biz-loc-status" style="font-size:.68rem;color:var(--mu)">Loading…</div>
-          </div>
-        </div>
-        <button class="btn-sec" style="padding:6px 12px;font-size:.72rem" onclick="openBizLocationSheet()">Set →</button>
-      </div>
-      <div style="margin-top:8px;font-size:.71rem;color:var(--mu);line-height:1.5">Your pin on the map. Admin approves changes before they go live.</div>
-    </div>
-
-    <!-- Social Links -->
-    <div class="section-label" style="margin-top:14px">Social Links</div>
-    <div class="setting-card" id="biz-social-card">
-      <div id="biz-social-inputs"></div>
-      <button onclick="saveBizSocialLinks()" style="width:100%;padding:11px;background:linear-gradient(135deg,#B026FF,#FF5C00);border:none;border-radius:50px;color:#fff;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;margin-top:6px">Save Social Links</button>
-      <div id="biz-social-status" style="font-size:.7rem;color:var(--mu);text-align:center;margin-top:6px"></div>
-    </div>
   </div>
 
   <!-- FAQ -->
@@ -699,6 +663,65 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
     <div style="margin-top:14px;text-align:center">
       <a href="mailto:hello@pulsefy.co.za" style="font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;color:var(--or);text-decoration:none">✉️ Contact Support</a>
     </div>
+  </div>
+</div>
+
+<!-- ONE PART OF THE PROFILE (slides in; all fields stay in the page, one part shows) -->
+<div id="pf-page" class="slide-pg" style="display:none;position:fixed;inset:0;z-index:1900;background:rgba(0,0,0,.7);align-items:center;justify-content:center">
+  <div style="width:100%;max-width:560px;height:100%;max-height:90vh;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--border2);border-radius:20px;overflow:hidden">
+    <div style="flex:none;display:flex;align-items:center;gap:6px;padding:8px 16px;border-bottom:1px solid var(--border)"><button type="button" class="pg-x" onclick="history.back()" aria-label="Back">←</button><b id="pf-page-t" style="font-size:1.05rem"></b></div>
+    <div id="pf-page-b" style="flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 16px">
+      <div class="pf-s" data-s="look">
+        <label class="ff-label">Main picture</label>
+        <div class="pf-cover" id="pf-cover"></div>
+        <input type="file" id="pf-cover-file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="pfPickCover(this)"/>
+        <label class="ff-label" style="display:flex;justify-content:space-between">More photos <span id="pf-gal-count">0/12</span></label>
+        <div class="su-s">Food, drinks, the inside, the view.</div>
+        <div class="pf-gal" id="pf-gal"></div>
+        <input type="file" id="pf-gal-file" accept="image/jpeg,image/png,image/webp" multiple style="display:none" onchange="pfPickGallery(this)"/>
+      </div>
+      <div class="pf-s" data-s="about">
+        <label class="ff-label" for="pf-name">Name</label>
+        <input class="ff" type="text" id="pf-name" maxlength="80"/>
+        <label class="ff-label" for="pf-type">Type of place</label>
+        <select class="ff" id="pf-type"></select>
+        <label class="ff-label">What it's like (pick up to 5)</label>
+        <div class="pf-tags" id="pf-tags"></div>
+        <label class="ff-label" for="pf-tagline">In one line</label>
+        <input class="ff" type="text" id="pf-tagline" maxlength="120" placeholder="e.g. Durban's best shisanyama"/>
+        <label class="ff-label" for="pf-desc">Tell people more</label>
+        <textarea class="ff" id="pf-desc" maxlength="1000" placeholder="What you serve, the music, the crowd…" rows="4"></textarea>
+        <label class="ff-label" for="pf-price">Prices</label>
+        <select class="ff" id="pf-price"><option value="">Not set</option><option value="R">R: budget</option><option value="RR">RR: moderate</option><option value="RRR">RRR: pricey</option><option value="RRRR">RRRR: luxury</option></select>
+      </div>
+      <div class="pf-s" data-s="place">
+        <label class="ff-label" for="pf-address">Street address</label>
+        <input class="ff" type="text" id="pf-address" maxlength="200" placeholder="e.g. 14 Mahatma Gandhi Road, Point"/>
+        <label class="ff-label" for="pf-city">Town or city</label>
+        <input class="ff" type="text" id="pf-city" maxlength="60" list="sa-cities" placeholder="e.g. Durban"/>
+        <label class="ff-label" style="margin-top:8px">Your pin on the map</label>
+        <div class="su-s" id="biz-loc-status">Loading…</div>
+        <button type="button" class="btn-sec" style="width:100%;min-height:48px" onclick="openBizLocationSheet()">📍 Place or move my pin</button>
+      </div>
+      <div class="pf-s" data-s="hours">
+        <div class="su-s">Turn a day off when you're closed.</div>
+        <div style="background:var(--surf);border:1px solid var(--border);border-radius:18px;overflow:hidden" id="hours-editor"></div>
+      </div>
+      <div class="pf-s" data-s="contact">
+        <label class="ff-label" for="pf-phone">Phone</label>
+        <input class="ff" type="tel" id="pf-phone" maxlength="20" placeholder="+27 31 123 4567"/>
+        <label class="ff-label" for="pf-wa">WhatsApp</label>
+        <input class="ff" type="tel" id="pf-wa" maxlength="20" placeholder="+27 82 123 4567"/>
+        <label class="ff-label" for="pf-instagram">Instagram</label>
+        <input class="ff" type="text" id="pf-instagram" maxlength="300" placeholder="@yourhandle"/>
+        <label class="ff-label" for="pf-website">Website</label>
+        <input class="ff" type="url" id="pf-website" maxlength="300" placeholder="yourplace.co.za"/>
+        <label class="ff-label" style="margin-top:10px">Other links</label>
+        <div id="biz-social-inputs"></div>
+        <div id="biz-social-status" style="font-size:.8rem;color:var(--pk)"></div>
+      </div>
+    </div>
+    <div style="flex:none;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--border)"><button type="button" class="btn-primary" id="pf-save-btn" style="width:100%;min-height:50px" onclick="pfSave()">Save</button></div>
   </div>
 </div>
 
@@ -736,49 +759,39 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
     <div class="sheet-head"><div class="sheet-title" id="ev-sheet-title">New Event</div><button class="sheet-close" aria-label="Close" onclick="closeSheet('event-sheet')">✕</button></div>
     <div class="sheet-body">
       <input type="hidden" id="ev-edit-id"/>
-      <div class="info-box">Events appear on the shared Pulsefy discover feed for all users.</div>
-      <label class="ff-label">Event Name *</label>
-      <input class="ff" type="text" id="ev-name" placeholder="e.g. Gqom Friday Night"/>
-      <div class="ff-row">
-        <div><label class="ff-label">Date *</label><input class="ff" type="date" id="ev-date"/></div>
-        <div><label class="ff-label">Time</label><div style="display:flex;gap:4px"><select class="ff" id="ev-time-h" style="flex:1;padding-right:14px"></select><select class="ff" id="ev-time-m" style="flex:1;padding-right:14px"></select><select class="ff" id="ev-time-ap" style="flex:1;padding-right:14px"><option value="AM">AM</option><option value="PM">PM</option></select></div></div>
-      </div>
-      <label class="ff-label">Venue / Location</label>
-      <input class="ff" type="text" id="ev-venue" placeholder="e.g. 123 Main Rd, Durban"/>
-      <div class="ff-row">
-        <div><label class="ff-label">City</label><input class="ff" type="text" id="ev-city" list="sa-cities" placeholder="e.g. Durban"/><datalist id="sa-cities"></datalist></div>
-        <div><label class="ff-label">Genre</label><select class="ff" id="ev-genre"></select></div>
-      </div>
-      <div class="ff-row">
-        <div><label class="ff-label">Ticket Price (R)</label><input class="ff" type="number" id="ev-price" placeholder="0 = Free" min="0"/></div>
-      </div>
-      <div style="font-size:.7rem;color:var(--mu);margin:-4px 0 10px">Shown on your event page. Pulsefy doesn't sell tickets yet.</div>
-      <label class="ff-label">Description</label>
-      <textarea class="ff" id="ev-desc" placeholder="Describe the event…" rows="3"></textarea>
-      <label class="ff-label">Lineup (comma separated)</label>
-      <input class="ff" type="text" id="ev-lineup" placeholder="DJ Lag, Bello No Gallo"/>
-      <label class="ff-label">Banner Image (optional)</label>
-      <div id="ev-img-preview" style="display:none;border-radius:10px;overflow:hidden;height:90px;background:#111;margin-bottom:8px"><img id="ev-img-thumb" alt="Event image preview" style="width:100%;height:100%;object-fit:cover"/></div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <button type="button" class="btn-primary" style="padding:8px 14px;font-size:.78rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:var(--tx)" onclick="document.getElementById('ev-img-file').click()">📷 Choose Image</button>
-        <span id="ev-img-name" style="font-size:.72rem;color:var(--mu2)">No file chosen</span>
-      </div>
-      <input type="file" id="ev-img-file" accept="image/*" style="display:none" onchange="previewEvImg(this)"/>
+      <button type="button" class="ev-post" id="ev-post" onclick="document.getElementById('ev-img-file').click()">
+        <span style="font-size:1.6rem">📷</span><b>Add your poster</b><small>Lumi reads it and fills the form ✦</small>
+        <span id="ev-img-preview" style="display:none"><img id="ev-img-thumb" alt="Your poster"/></span>
+      </button>
+      <input type="file" id="ev-img-file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="previewEvImg(this)"/>
       <input type="hidden" id="ev-img"/>
-      <label class="ff-label" style="margin-top:6px">Exact location on the map</label>
-      <div id="ev-pin-box" style="margin-bottom:6px"><button type="button" class="btn-sec" style="width:100%;min-height:44px;font-size:.76rem" onclick="openBizEvPin()">📍 Place the pin on the venue</button></div>
-      <div id="ev-loc-msg" style="font-size:.68rem;color:var(--mu);margin-bottom:10px">Fans use this pin to find you — drag it onto the exact building.</div>
+      <div class="su-s" id="ev-lumi-msg" role="status" style="margin-bottom:14px">No poster? Just fill in the form.</div>
+      <label class="ff-label" for="ev-name">Event name</label>
+      <input class="ff" type="text" id="ev-name" maxlength="120" placeholder="e.g. Gqom Friday Night"/>
+      <div class="ff-row">
+        <div><label class="ff-label" for="ev-date">Date</label><input class="ff" type="date" id="ev-date" style="color-scheme:dark"/></div>
+        <div><label class="ff-label" for="ev-time">Start time</label><input class="ff" type="time" id="ev-time" style="color-scheme:dark"/></div>
+      </div>
+      <label class="ff-label" for="ev-venue">Venue</label>
+      <input class="ff" type="text" id="ev-venue" placeholder="e.g. Eyadini Lounge"/>
+      <label class="ff-label" for="ev-city">Town or city</label>
+      <input class="ff" type="text" id="ev-city" list="sa-cities" placeholder="e.g. Durban"/><datalist id="sa-cities"></datalist>
+      <div id="ev-pin-box" style="margin-bottom:12px"><button type="button" class="btn-sec" style="width:100%;min-height:48px" onclick="openBizEvPin()">📍 Place the pin on the venue</button></div>
       <input type="hidden" id="ev-lat"/><input type="hidden" id="ev-lon"/>
-      <label style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin-bottom:12px;cursor:pointer">
-        <div>
-          <div style="font-family:'Syne',sans-serif;font-size:.82rem;font-weight:700">📍 Request Map Pin</div>
-          <div style="font-size:.66rem;color:var(--mu);margin-top:2px">Submit for admin review — usually approved within 24h</div>
-        </div>
-        <input type="checkbox" id="ev-show-on-map" style="width:20px;height:20px;accent-color:var(--or);cursor:pointer;flex-shrink:0"/>
-      </label>
+      <label class="ff-label" for="ev-genre">Kind of event</label>
+      <select class="ff" id="ev-genre"></select>
+      <label class="ff-label" for="ev-price">Entry price</label>
+      <label class="tick"><input type="checkbox" id="ev-free" onchange="bizFreeChanged()"/> Free entry</label>
+      <input class="ff" type="number" id="ev-price" placeholder="From R…" min="0" inputmode="numeric"/>
+      <details class="ev-more" id="ev-more"><summary>Add more details ▾</summary>
+        <label class="ff-label" for="ev-desc">Description</label>
+        <textarea class="ff" id="ev-desc" placeholder="What people can expect" rows="4"></textarea>
+        <label class="ff-label" for="ev-lineup">Line-up (put a comma between names)</label>
+        <input class="ff" type="text" id="ev-lineup" placeholder="DJ Lag, Bello No Gallo"/>
+      </details>
       <div style="display:flex;gap:8px">
         <button class="btn-sec" style="flex:1" onclick="previewBizEvent()">👁 Preview</button>
-        <button class="btn-primary" style="flex:2" onclick="submitEvent()">Save Event 🎟</button>
+        <button class="btn-primary" style="flex:2" onclick="submitEvent()">Post event</button>
       </div>
     </div>
   </div>
@@ -792,39 +805,23 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
     <div class="sheet-body">
       <input type="hidden" id="mi-edit-id"/>
       <input type="hidden" id="mi-existing-img"/>
-      <label class="ff-label">Item Name *</label>
+      <button type="button" class="ev-post" id="mi-img-drop" onclick="document.getElementById('mi-img-file').click()">
+        <span style="font-size:1.6rem">🍽️</span><b>Add a photo</b><small>Items with a photo get noticed first</small>
+        <span id="mi-img-preview" style="display:none"><img id="mi-img-thumb" alt="Photo of the item"/></span>
+      </button>
+      <input type="file" id="mi-img-file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="handleMenuImgs(this)"/>
+      <label class="ff-label" for="mi-name">Name</label>
       <input class="ff" type="text" id="mi-name" placeholder="e.g. Braai Mixed Platter"/>
-      <label class="ff-label">Description</label>
-      <input class="ff" type="text" id="mi-desc" placeholder="Brief description…"/>
       <div class="ff-row">
-        <div><label class="ff-label">Price (R) *</label><input class="ff" type="number" id="mi-price" placeholder="0.00" min="0"/></div>
+        <div><label class="ff-label" for="mi-price">Price (R)</label><input class="ff" type="number" id="mi-price" placeholder="120" min="0" inputmode="decimal"/></div>
+        <div><label class="ff-label" for="mi-cat">Part of the menu</label><select class="ff" id="mi-cat">
+          <option value="General">General</option><option value="Mains">Mains</option><option value="Starters">Starters</option><option value="Sides">Sides</option><option value="Grill">Grill</option><option value="Drinks">Drinks</option><option value="Cocktails">Cocktails</option><option value="Desserts">Desserts</option><option value="Specials">Specials</option><option value="Other">Other</option>
+        </select></div>
       </div>
-      <label class="ff-label">Category</label>
-      <select class="ff" id="mi-cat">
-        <option value="General">Category…</option>
-        <option value="Mains">Mains</option>
-        <option value="Starters">Starters</option>
-        <option value="Sides">Sides</option>
-        <option value="Grill">Grill</option>
-        <option value="Drinks">Drinks</option>
-        <option value="Cocktails">Cocktails</option>
-        <option value="Desserts">Desserts</option>
-        <option value="Specials">Specials</option>
-        <option value="Other">Other</option>
-      </select>
-      <label class="ff-label">Photos (up to 10)</label>
-      <div id="mi-img-drop" onclick="document.getElementById('mi-img-file').click()" style="height:70px;background:rgba(255,255,255,.03);border:1.5px dashed rgba(0,229,255,.3);border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-bottom:8px;flex-direction:column;gap:4px">
-        <span style="font-size:1.2rem">🍽️</span>
-        <span style="font-size:.7rem;color:var(--mu)">Tap to add up to 10 photos</span>
-      </div>
-      <input type="file" id="mi-img-file" accept="image/*" multiple style="display:none" onchange="handleMenuImgs(this)"/>
-      <div id="mi-img-grid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:10px"></div>
-      <label class="ff-label">Availability</label>
-      <select class="ff" id="mi-avail">
-        <option value="1">✅ Available</option>
-        <option value="0">❌ Unavailable (hidden from customers)</option>
-      </select>
-      <button class="btn-primary" style="width:100%" onclick="submitMenuItem()">Save Item ✅</button>
+      <label class="ff-label" for="mi-desc">What's in it (optional)</label>
+      <input class="ff" type="text" id="mi-desc" placeholder="e.g. Wors, chops, pap and chakalaka"/>
+      <label class="tick" style="margin-bottom:12px"><input type="checkbox" id="mi-avail" checked/> Show it to customers</label>
+      <button class="btn-primary" style="width:100%" onclick="submitMenuItem()">Save item</button>
     </div>
   </div>
 </div>
@@ -1022,10 +1019,10 @@ function save(k, v)   { localStorage.setItem(key(k), JSON.stringify(v)); }
 // ── FAQ ──────────────────────────────────────────────────────
 const BIZ_FAQ = [
   { q: 'Can customers order from my menu?', a: 'Not yet. Ordering isn\'t available on Pulsefy for now, so your menu is there for information: customers see your items and prices and come to you. 🍔' },
-  { q: 'How do I add and update my menu?', a: 'Tap <b>🍽 Menu</b> in the bottom nav → tap <b>+ Add Item</b>. Fill in the item name, description, price, emoji, and category (food, drink, cocktail, special). To edit an existing item, tap <b>Edit</b> on any card. To delete, tap <b>Delete</b> (requires a second tap to confirm). Free accounts can list up to 10 items. 🍔' },
+  { q: 'How do I add and update my menu?', a: 'Tap <b>Menu</b> → <b>+ Add Item</b>. Add a photo, the name, the price and which part of the menu it goes under. Untick <b>Show it to customers</b> when it is sold out. To change something, tap <b>Edit</b> on the item.' },
   { q: 'How do I post to the social feed?', a: 'Tap <b>📸 Posts</b> in the bottom nav → tap <b>+ Post</b>. Add up to 5 photos, write your caption, then tap <b>👁 Preview</b> to see how it\'ll look before publishing. Your post appears in the feeds of everyone who follows your business. Free accounts get 5 posts per month — the counter shows how many you\'ve used. 📸' },
-  { q: 'How do I post an event from my business?', a: 'Tap <b>🎉 Events</b> in the bottom nav → tap <b>+ Event</b>. Fill in the event name, date, time, venue, city, genre, ticket price, description, and lineup. Tap <b>📍 Use My Location</b> to pin the venue on the map, or enter coordinates manually. Tap <b>👁 Preview</b> to review, then <b>Save Event</b> to publish. It goes out to the feed and appears on the map for all users to discover. The ticket price is shown as information only: Pulsefy doesn\'t sell tickets or take payments. 🎉' },
-  { q: 'How do I update my business profile?', a: 'Tap <b>⚙️ Profile</b> in the bottom nav. From there you can update your business name, bio, city, category, social links, and profile photo. You can also set your map location (tap <b>📍 Set Location</b>) and submit a verification request. Changes go live immediately. ⚙️' },
+  { q: 'How do I post an event from my business?', a: 'Tap <b>Events</b> → <b>+ Event</b> and add your poster. Lumi reads it and fills in the form; check the orange boxes, then tap <b>Post event</b>. No poster? Just fill in the form. It goes live after a quick check by our team. The price is shown as information only: Pulsefy doesn\'t sell tickets or take payments.' },
+  { q: 'How do I update my business profile?', a: 'Tap <b>⚙️</b> at the top. Your page has five parts: Pictures, About, Where you are, Opening hours and Contact. Tap one, change it, tap <b>Save</b>. Anything still missing also shows on Home under <b>Finish your page</b>.' },
   { q: 'How do I view my analytics?', a: 'Tap <b>📊 Analytics</b> in the bottom nav. You\'ll see profile views, saves, follower growth, menu clicks, and pickup order counts — broken down by day for the last 7 days. Analytics isn\'t switched on for every account; if you can\'t see it, email support@pulsefy.co.za. 📊' },
   { q: 'How do I run a promotion?', a: 'Tap <b>🚀 Promote</b> in the bottom nav. Pick a template (Club Night, Shisanyama Sunday, BnB Weekend, or Custom), fill in your details and upload a cover photo, then submit. After admin approval (usually within a few hours), your promo appears in user discovery feeds and the homepage featured section. Tap your active promo to edit or remove it. 📣' },
   { q: 'How do Squad Deals work?', a: 'Tap <b>🎁 Deals</b> in the bottom nav to create a group discount. Examples: "Table for 8 — 15% off", "Buy 4 get 1 free platter", "Ladies get in free before 10pm". Deals appear directly in the planning feeds of squads deciding where to go. Groups book immediately, spend more, and bring their friends back. Fill in the deal name, description, and validity period to create one. 💰' },
@@ -1262,20 +1259,20 @@ function previewBizEvent() {
   const name = document.getElementById('ev-name').value.trim();
   if (!name) { toast('Add an event name first', 'err'); return; }
   const date   = document.getElementById('ev-date').value;
-  const time   = readBizEvTime();
+  const time   = document.getElementById('ev-time').value;
   const venue  = document.getElementById('ev-venue').value.trim();
   const city   = document.getElementById('ev-city').value.trim();
   const genre  = document.getElementById('ev-genre').value.trim();
-  const price  = parseFloat(document.getElementById('ev-price').value) || 0;
+  const price  = document.getElementById('ev-free').checked ? 0 : parseFloat(document.getElementById('ev-price').value) || 0;
   const thumb  = document.getElementById('ev-img-thumb');
   const banner = document.getElementById('biz-ev-preview-banner');
   const bannerImg = document.getElementById('biz-ev-preview-banner-img');
-  if (thumb?.src && !thumb.src.endsWith('/') && document.getElementById('ev-img-preview').style.display !== 'none') {
+  if (thumb?.src && document.getElementById('ev-img-preview').style.display !== 'none') {
     bannerImg.src = thumb.src; banner.style.display = 'block';
   } else { banner.style.display = 'none'; }
   document.getElementById('biz-ev-preview-name').textContent = name;
   document.getElementById('biz-ev-preview-genre').textContent = TAX.genreNames(genre) || 'Event';
-  document.getElementById('biz-ev-preview-price').textContent = price === 0 ? 'FREE' : 'R' + price;
+  document.getElementById('biz-ev-preview-price').textContent = document.getElementById('ev-free').checked ? 'FREE' : price ? 'R' + price : 'No price';
   const parts = [];
   if (date) parts.push('📅 ' + new Date(date).toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short', year:'numeric' }));
   if (time) parts.push('🕐 ' + time.slice(0,5));
@@ -1374,6 +1371,7 @@ function initDashboard() {
   renderHoursEditor();
   renderBizFAQ();
   loadVerifStatus();
+  renderSetup();
   renderHomeOrdersPreview();
   const url = `${location.origin}/business-menu?id=${getBizId()}`;
   document.getElementById('menu-url-display').textContent = url;
@@ -1412,8 +1410,7 @@ function showTab(name, _noPush) {
   if (name === 'sqpromos') { loadMyMissions(); loadMyOffers(); loadMyBizSquadPromos(); }
   if (name === 'profile')   renderProfile();
   if (name === 'profile')   renderBizFAQ();
-  if (name === 'profile')   loadBizSocialLinks();
-  if (name === 'profile')   loadBizLocationStatus();
+  if (name === 'home')      renderSetup();
 }
 
 // ═══════════ DISCOVER (public events catalog) ═══════════
@@ -1508,6 +1505,12 @@ async function doLogoutInline(dest) {
 }
 
 window.addEventListener('popstate', e => {
+  const pg = document.getElementById('pf-page');
+  if (pg.style.display !== 'none' && document.getElementById('biz-location-sheet').classList.contains('open')) { closeSheet('biz-location-sheet'); history.pushState({ tab: 'profile', part: 1 }, ''); return; }
+  if (pg.style.display !== 'none' && !pg.classList.contains('out')) {   // Back closes the open part of the profile first
+    if (_pfDirty() && !confirm('Leave without saving your changes?')) { history.pushState({ tab: 'profile', part: 1 }, ''); return; }
+    pgClose('pf-page'); renderProfile(); return;
+  }
   const tab = e.state?.tab;
   if (tab) { showTab(tab, true); return; }
   window.location.href = '/business';
@@ -1536,10 +1539,10 @@ async function loadBizLocationStatus() {
   const row = await _bizRow();
   if (row?.lat && row?.lon) {
     const txt = `Current: ${parseFloat(row.lat).toFixed(5)}, ${parseFloat(row.lon).toFixed(5)}`;
-    if (statusEl) statusEl.textContent = txt;
+    if (statusEl) statusEl.textContent = "✓ You're on the map";
     if (coordsEl) coordsEl.textContent = txt + ' · View on map: maps.google.com/?q=' + row.lat + ',' + row.lon;
   } else {
-    if (statusEl) statusEl.textContent = 'No location set';
+    if (statusEl) statusEl.textContent = 'Not on the map';
     if (coordsEl) coordsEl.textContent = 'No location set yet';
   }
   // Check for pending request
@@ -1643,7 +1646,8 @@ async function renderStats() {
       }
     }
   } catch(err) { console.error('[renderStats]', err); }
-  document.getElementById('stats-row').innerHTML =
+  // A new place has nothing to count: no row of zeros
+  document.getElementById('stats-row').innerHTML = !(menuCnt || postsCnt || eventsCnt || pending || todayRevenue || followersCnt) ? '' :
     stat(menuCnt, 'Menu Items', '', 'menu') + stat(postsCnt, 'Posts', '', 'posts') + stat(eventsCnt, 'Events', '', 'events') +
     stat(pending, 'Pending', 'var(--pk)', 'orders') + stat('R' + todayRevenue.toFixed(0), 'Revenue', 'var(--li)', 'analytics') +
     `<div class="stat-card" onclick="openBizFollowersSheet()" style="cursor:pointer"><div class="stat-num">${followersCnt}</div><div class="stat-lbl">Followers</div></div>`;
@@ -1900,12 +1904,14 @@ function handleBizImgs(input) {
   if (hint) hint.textContent = _bizImgFiles.length ? `${_bizImgFiles.length} photo${_bizImgFiles.length>1?'s':''} selected` : 'Tap to add up to 5 photos';
 }
 
-function handleMenuImgs(input) {
-  _menuImgFiles = Array.from(input.files || []).slice(0, 10);
-  _buildImgGrid(_menuImgFiles, 'mi-img-grid', i => {
-    _menuImgFiles.splice(i, 1);
-    _buildImgGrid(_menuImgFiles, 'mi-img-grid', arguments.callee);
-  });
+function _miPhoto(src) {
+  document.getElementById('mi-img-preview').style.display = src ? 'block' : 'none';
+  if (src) document.getElementById('mi-img-thumb').src = src; else document.getElementById('mi-img-thumb').removeAttribute('src');
+}
+async function handleMenuImgs(input) {
+  if (!input.files[0]) return;
+  _menuImgFiles = [input.files[0]];   // an item has one photo
+  _miPhoto(await _fileToDataUrl(input.files[0]));
 }
 
 async function renderPosts() {
@@ -2125,15 +2131,60 @@ async function renderEvents(filter = 'upcoming') {
   }
 }
 
-function previewEvImg(input) {
+function _evPoster(src) {
+  document.getElementById('ev-img-preview').style.display = src ? 'block' : 'none';
+  if (src) document.getElementById('ev-img-thumb').src = src; else document.getElementById('ev-img-thumb').removeAttribute('src');
+}
+const _evLumi = m => { document.getElementById('ev-lumi-msg').textContent = m; };
+const _fileToDataUrl = f => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(f); });
+let _evSeq = 0;   // a newer poster, a reset or an edit drops an answer that is still on its way
+async function previewEvImg(input) {
   const file = input.files[0]; if (!file) return;
-  document.getElementById('ev-img-name').textContent = file.name;
-  const reader = new FileReader();
-  reader.onload = e => {
-    document.getElementById('ev-img-thumb').src = e.target.result;
-    document.getElementById('ev-img-preview').style.display = 'block';
-  };
-  reader.readAsDataURL(file);
+  const seq = ++_evSeq;
+  _evPoster(await _fileToDataUrl(file));
+  if (document.getElementById('ev-edit-id').value) return;   // editing: only the picture changes
+  _evLumi('Lumi is reading your poster…');
+  try {
+    const up = await compressImage(file, 1280, 0.75), image = await _fileToDataUrl(up);
+    if (image.length > 3 * 1024 * 1024) throw new Error('That poster is too big for Lumi. Fill in the form yourself.');
+    const { data: { session } } = await getSB().auth.getSession();
+    if (!session) throw new Error('Please sign in again');
+    const r = await fetch('/api/events/draft', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ image }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.message || "Lumi couldn't read that. Fill in the form yourself.");
+    if (seq === _evSeq) _evFill(d.draft || {});
+  } catch (e) { if (seq === _evSeq) _evLumi(e.message || "Lumi couldn't read that. Fill in the form yourself."); }
+}
+// Fills only what you left empty; orange = Lumi didn't find it or wasn't sure
+function _evFill(d) {
+  const el = k => document.getElementById('ev-' + k), unsure = new Set(Array.isArray(d.unsure) ? d.unsure : []);
+  const put = (k, v, key) => { if (v && !el(k).value.trim()) { el(k).value = v; el(k).classList.toggle('chk', unsure.has(key)); } };
+  put('name', d.name, 'name'); put('date', d.date_local, 'date_local'); put('time', /^\d{2}:\d{2}$/.test(d.time_local || '') ? d.time_local : '', 'time_local');
+  put('venue', d.venue_name, 'venue_name'); put('city', d.venue_city, 'venue_city');
+  put('desc', d.description, 'description'); put('lineup', (Array.isArray(d.lineup) ? d.lineup : []).join(', '), 'lineup');
+  if (!el('genre').value && (d.genres || []).length) _evGenre(d.genres.join(','));
+  if (Array.isArray(d.tiers) && d.tiers.length && !el('price').value && !el('free').checked) {
+    const paid = d.tiers.map(t => +t.price || 0).filter(v => v > 0);
+    // Not sure it's free: leave it open for the owner, never tick Free for them
+    el('free').checked = !paid.length && !unsure.has('price'); el('price').value = paid.length ? Math.min(...paid) : ''; bizFreeChanged();
+    if (unsure.has('price')) el('price').classList.add('chk');
+  }
+  ['name', 'date', 'venue', 'city', 'genre'].forEach(k => { if (!el(k).value) el(k).classList.add('chk'); });
+  if (!el('free').checked && !el('price').value) el('price').classList.add('chk');
+  if (document.querySelector('#ev-more .ff.chk')) el('more').open = true;
+  _evLumi(document.querySelector('#event-sheet .ff.chk') ? 'Lumi filled it in. Check the orange boxes.' : 'Lumi filled it in. Check it, then post.');
+}
+function _evGenre(v) {
+  const sel = document.getElementById('ev-genre'), gs = TAX.genres(v);
+  sel.querySelector('[data-multi]')?.remove();
+  if (gs.length > 1) { const o = new Option(TAX.genreNames(v), gs.join(',')); o.dataset.multi = '1'; sel.add(o); }   // several genres: keep them
+  sel.value = gs.join(',');
+}
+function bizFreeChanged() { const p = document.getElementById('ev-price'); p.style.display = document.getElementById('ev-free').checked ? 'none' : ''; p.classList.remove('chk'); }
+document.getElementById('event-sheet').addEventListener('input', e => e.target.classList.remove('chk'));
+function newBizEvent() {
+  if (document.getElementById('ev-edit-id').value) resetEventForm();   // an unfinished new event stays; a half-edited one doesn't
+  openSheet('event-sheet');
 }
 
 async function uploadToUploads(file, folder) {
@@ -2150,11 +2201,14 @@ async function uploadToUploads(file, folder) {
 async function submitEvent() {
   const id   = document.getElementById('ev-edit-id').value;
   const name = document.getElementById('ev-name').value.trim();
-  if (!name) { toast('Event name is required', 'err'); return; }
-  const price = parseFloat(document.getElementById('ev-price').value) || 0;
+  const free = document.getElementById('ev-free').checked;
+  const price = free ? 0 : parseFloat(document.getElementById('ev-price').value) || 0;
+  const need = [['name', name, 'Add the event name'], ['date', document.getElementById('ev-date').value, 'Pick the date'], ['venue', document.getElementById('ev-venue').value.trim(), 'Add the venue'],
+    ['city', document.getElementById('ev-city').value.trim(), 'Add the town or city'], ['genre', document.getElementById('ev-genre').value, 'Pick the kind of event'], ['price', free || price > 0, 'Add the price, or tick Free entry']].find(f => !f[1]);
+  if (need) { const el = document.getElementById('ev-' + need[0]); el.classList.add('chk'); el.scrollIntoView({ block: 'center' }); toast(need[2], 'err'); return; }
   const lineupRaw = document.getElementById('ev-lineup').value.trim();
   const date  = document.getElementById('ev-date').value;
-  const time  = readBizEvTime();
+  const time  = document.getElementById('ev-time').value;
   const venue = document.getElementById('ev-venue').value.trim();
   const city  = document.getElementById('ev-city').value.trim();
   const genre = document.getElementById('ev-genre').value.trim();
@@ -2183,8 +2237,7 @@ async function submitEvent() {
 
     const eventId = id || 'biz_' + session.user.id.slice(0,8) + '_' + Date.now();
     const lineup  = lineupRaw ? lineupRaw.split(',').map(s => s.trim()) : [];
-    const showOnMap = !id && (document.getElementById('ev-show-on-map')?.checked || false);
-    let postRes = null, mapAsked = false;
+    let postRes = null;
 
     // Auto-geocode from venue + city when no coords were entered, so the event
     // can land on the map without manual lat/lon. /api/geocode validates SA
@@ -2268,24 +2321,18 @@ async function submitEvent() {
         setTimeout(() => toast('Event saved, but the feed post didn\'t go out: ' + (pj.message || pj.error || 'network error'), 'err'), 2600);
       }
 
-      if (showOnMap) {
-        const mr = await fetch('/api/events/' + eventId + '/request-map', {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + session.access_token },
-        }).catch(() => null);
-        mapAsked = !!mr?.ok;
-        if (!mapAsked) setTimeout(() => toast('Event saved, but the map pin request didn\'t go through', 'err'), 5200);
-      }
+      // Tells the admins there's an event to check
+      fetch('/api/events/' + eventId + '/request-map', { method: 'POST', headers: { Authorization: 'Bearer ' + session.access_token } }).catch(() => {});
     }
 
     closeSheet('event-sheet');
     resetEventForm();
-    toast(showOnMap && mapAsked ? '🎉 Event live! Map pin submitted for admin approval.' : (id ? 'Event updated ✅' : '🎉 Event saved!'), 'ok');
+    toast(id ? 'Event updated ✅' : '🎉 Sent! It goes live after a quick check', 'ok');
     renderEvents(); renderStats();
   } catch(e) {
     toast('Error: ' + e.message, 'err');
   }
-  btn.disabled = false; btn.textContent = 'Save Event 🎟';
+  btn.disabled = false; btn.textContent = 'Post event';
 }
 
 async function editEvent(id) {
@@ -2294,28 +2341,25 @@ async function editEvent(id) {
     .select('id,name,date_local,time_local,venue_name,venue_city,venue_lat,venue_lon,genre,price_min,description,image_url,lineup')
     .eq('id', id).maybeSingle();
   if (error || !ev) { toast('Could not load event', 'err'); return; }
+  resetEventForm();
   document.getElementById('ev-edit-id').value = ev.id;
+  _evLumi('Tap the picture to change it.');
   document.getElementById('ev-sheet-title').textContent = 'Edit Event';
   document.getElementById('ev-name').value  = ev.name || '';
   document.getElementById('ev-date').value  = ev.date_local || '';
-  setBizEvTime(ev.time_local || '');
+  document.getElementById('ev-time').value = (ev.time_local || '').slice(0, 5);
   document.getElementById('ev-venue').value = ev.venue_name || '';
   document.getElementById('ev-city').value  = ev.venue_city || '';
-  const gSel = document.getElementById('ev-genre'), gs = TAX.genres(ev.genre);
-  gSel.querySelector('[data-multi]')?.remove();
-  if (gs.length > 1) { const o = new Option(TAX.genreNames(ev.genre), gs.join(',')); o.dataset.multi = '1'; gSel.add(o); }   // several genres: keep them
-  gSel.value = gs.join(',');
-  document.getElementById('ev-price').value = ev.price_min || 0;
+  _evGenre(ev.genre);
+  document.getElementById('ev-free').checked = !(ev.price_min > 0);
+  document.getElementById('ev-price').value = ev.price_min > 0 ? ev.price_min : ''; bizFreeChanged();
+  document.getElementById('ev-more').open = true;
   document.getElementById('ev-desc').value  = ev.description || '';
   document.getElementById('ev-img').value   = ev.image_url || '';
   document.getElementById('ev-lineup').value = Array.isArray(ev.lineup) ? ev.lineup.join(', ') : (ev.lineup || '');
   document.getElementById('ev-lat').value = ev.venue_lat || ''; document.getElementById('ev-lon').value = ev.venue_lon || ''; _bizEvPinSource = null;
-  document.getElementById('ev-pin-box').innerHTML = '<button type="button" class="btn-sec" style="width:100%;min-height:44px;font-size:.76rem" onclick="openBizEvPin()">📍 Check / move the pin</button>';
-  if (ev.image_url) {
-    document.getElementById('ev-img-thumb').src = ev.image_url;
-    document.getElementById('ev-img-preview').style.display = 'block';
-    document.getElementById('ev-img-name').textContent = 'Current image';
-  }
+  document.getElementById('ev-pin-box').innerHTML = '<button type="button" class="btn-sec" style="width:100%;min-height:48px" onclick="openBizEvPin()">📍 Check / move the pin</button>';
+  if (ev.image_url) _evPoster(ev.image_url);
   openSheet('event-sheet');
 }
 
@@ -2372,46 +2416,16 @@ const SA_CITIES = [...new Set(Object.values(PROV_CITY).flat())].sort();
   if (dl && !dl.children.length) dl.innerHTML = SA_CITIES.map(c => `<option value="${c}"></option>`).join('');
 })();
 
-// ── AM/PM time picker (business event form) ──
-function populateBizTimePickers() {
-  const h = document.getElementById('ev-time-h');
-  const m = document.getElementById('ev-time-m');
-  if (h && !h.options.length) { h.add(new Option('Hr','')); for (let i = 1; i <= 12; i++) h.add(new Option(String(i), String(i))); }
-  if (m && !m.options.length) { m.add(new Option('Min','')); for (let i = 0; i < 60; i++) { const s = String(i).padStart(2,'0'); m.add(new Option(s, s)); } }
-}
-function readBizEvTime() {
-  const h = document.getElementById('ev-time-h')?.value;
-  const m = document.getElementById('ev-time-m')?.value;
-  const ap = document.getElementById('ev-time-ap')?.value;
-  if (!h || !m) return '';
-  let hr = parseInt(h, 10);
-  if (ap === 'PM' && hr !== 12) hr += 12;
-  if (ap === 'AM' && hr === 12) hr = 0;
-  return String(hr).padStart(2,'0') + ':' + m;
-}
-function setBizEvTime(hhmm) {
-  const h = document.getElementById('ev-time-h');
-  const m = document.getElementById('ev-time-m');
-  const ap = document.getElementById('ev-time-ap');
-  if (!h || !m || !ap) return;
-  if (!hhmm) { h.selectedIndex = 0; m.selectedIndex = 0; ap.selectedIndex = 0; return; }
-  let [H, M] = hhmm.split(':').map(n => parseInt(n, 10));
-  const period = H >= 12 ? 'PM' : 'AM';
-  let hr12 = H % 12; if (hr12 === 0) hr12 = 12;
-  h.value = String(hr12);
-  m.value = String(M).padStart(2,'0');
-  ap.value = period;
-}
-populateBizTimePickers();
-
 function resetEventForm() {
   document.getElementById('ev-edit-id').value = '';
   document.getElementById('ev-sheet-title').textContent = 'New Event';
-  ['name','date','venue','city','genre','price','desc','img','lineup','lat','lon'].forEach(f => { const el = document.getElementById('ev-' + f); if (el) el.value = ''; });
-  setBizEvTime('');
+  _evSeq++;
+  ['name','date','time','venue','city','genre','price','desc','img','lineup','lat','lon','img-file'].forEach(f => { const el = document.getElementById('ev-' + f); el.value = ''; el.classList.remove('chk'); });
+  document.getElementById('ev-free').checked = false; bizFreeChanged();
+  document.getElementById('ev-more').open = false;
+  _evPoster(''); _evLumi('No poster? Just fill in the form.');
   _bizEvPinSource = null;
-  document.getElementById('ev-pin-box').innerHTML = '<button type="button" class="btn-sec" style="width:100%;min-height:44px;font-size:.76rem" onclick="openBizEvPin()">📍 Place the pin on the venue</button>';
-  const mapToggle = document.getElementById('ev-show-on-map'); if (mapToggle) mapToggle.checked = false;
+  document.getElementById('ev-pin-box').innerHTML = '<button type="button" class="btn-sec" style="width:100%;min-height:48px" onclick="openBizEvPin()">📍 Place the pin on the venue</button>';
 }
 
 async function deleteEvent(id, btn) {
@@ -2439,6 +2453,7 @@ async function deleteEvent(id, btn) {
 //  MENU ITEMS
 // ════════════════════════════════════════════════════════════
 async function tryAddMenuItem() {
+  if (document.getElementById('mi-edit-id').value) resetMenuForm();   // was editing another item
   const sb = getSB();
   const bizId = getBizId();
   if (!sb || !bizId) { openSheet('menu-sheet'); return; }
@@ -2478,7 +2493,7 @@ async function renderMenu() {
       addBtn.setAttribute('onclick', "toast('Free plan: max 10 menu items', 'err')");
     } else {
       addBtn.textContent = '+ Item';
-      addBtn.setAttribute('onclick', "openSheet('menu-sheet')");
+      addBtn.setAttribute('onclick', 'tryAddMenuItem()');
     }
   }
   // Free account cap warning
@@ -2558,7 +2573,7 @@ async function submitMenuItem() {
     price,
     category:     document.getElementById('mi-cat').value.trim() || 'General',
     image_url:    photos[0] || null,
-    is_available: document.getElementById('mi-avail').value !== '0',
+    is_available: document.getElementById('mi-avail').checked,
   };
 
   const { data: { session } } = await sb.auth.getSession();
@@ -2592,24 +2607,22 @@ async function editMenuItem(id) {
     miCatSel.add(new Option(item.category, item.category)); // preserve a legacy/custom category
   }
   miCatSel.value = item.category || 'General';
-  document.getElementById('mi-avail').value = item.is_available !== false ? '1' : '0';
+  document.getElementById('mi-avail').checked = item.is_available !== false;
   _menuImgFiles = [];
-  const grid = document.getElementById('mi-img-grid');
-  if (grid) {
-    grid.innerHTML = item.image_url ? `<div style="aspect-ratio:1;border-radius:8px;overflow:hidden;background:#111"><img src="${xe(item.image_url)}" alt="" style="width:100%;height:100%;object-fit:cover" loading="lazy" decoding="async"/></div>` : '';
-  }
+  document.getElementById('mi-img-file').value = '';
+  _miPhoto(/^https:\/\//.test(item.image_url || '') ? item.image_url : '');
   openSheet('menu-sheet');
 }
 
 function resetMenuForm() {
   document.getElementById('mi-edit-id').value = '';
   document.getElementById('mi-sheet-title').textContent = 'Add Menu Item';
-  ['mi-name','mi-desc','mi-price','mi-cat'].forEach(id => { document.getElementById(id).value = ''; });
+  ['mi-name','mi-desc','mi-price','mi-img-file'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('mi-cat').value = 'General';
   document.getElementById('mi-existing-img').value = '';
-  document.getElementById('mi-avail').value = '1';
+  document.getElementById('mi-avail').checked = true;
   _menuImgFiles = [];
-  const grid = document.getElementById('mi-img-grid');
-  if (grid) grid.innerHTML = '';
+  _miPhoto('');
 }
 
 async function deleteMenuItem(id, btn) {
@@ -2715,7 +2728,8 @@ async function saveHours() {
     body: JSON.stringify({ hours }),
   });
   if (!r.ok) { const d = await r.json().catch(()=>({})); return toast('Could not save: ' + (d.error || 'unknown error'), 'err'); }
-  toast('Pickup hours saved ✅', 'ok');
+  if (_pfBiz) _pfBiz.hours = hours;
+  return true;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -2845,7 +2859,7 @@ async function renderProfile() {
     st.textContent = failed ? 'Could not load your listing — check your connection and try again.' : "Your public listing isn't set up yet — contact support.";
     return;
   }
-  st.style.display = 'none'; form.style.display = '';
+  st.style.display = 'none'; form.style.display = ''; pfRows();
   const priceSel = document.getElementById('pf-price'); // keep an old non-R value selectable so saving doesn't wipe it
   if (row.price_range && ![...priceSel.options].some(o => o.value === row.price_range)) priceSel.add(new Option(row.price_range, row.price_range));
   Object.entries(PF_FIELDS).forEach(([f, col]) => { const el = document.getElementById('pf-' + f); if (el) el.value = row[col] || ''; });
@@ -2855,6 +2869,62 @@ async function renderProfile() {
   _pfCover   = row.cover_image_url || '';
   _pfGallery = Array.isArray(row.gallery_urls) ? row.gallery_urls.slice() : [];
   pfRenderCover(); pfRenderGallery();
+}
+
+// The parts of the page: [id, icon, name, why it helps, done?, what's filled in]
+const _pfHoursOk = b => Array.isArray(b.hours) && b.hours.length > 0;
+const PF_PARTS = [
+  ['look', '📷', 'Pictures', 'People choose with their eyes', b => b.cover_image_url, b => { const n = (b.gallery_urls || []).length; return n ? `Main picture and ${n} more` : 'Main picture is on'; }],
+  ['about', '✏️', 'About', 'What kind of place it is', b => (b.tagline || b.description) && (b.tags || []).length, b => [TAX.nameOf(TAX.BUSINESS_TYPES, b.category), ...TAX.businessTags(b.tags).map(t => TAX.nameOf(TAX.BUSINESS_TAGS, t))].filter(Boolean).join(', ')],
+  ['place', '📍', 'Where you are', 'So people can get to you', b => b.address && b.lat && b.lon, b => [b.address, b.city].filter(Boolean).join(', ')],
+  ['hours', '🕐', 'Opening hours', 'So nobody comes when you\'re closed', _pfHoursOk, b => { const o = b.hours.filter(h => h && h.open); return o.length === 7 ? 'Open every day' : o.length ? 'Open ' + o.map(h => String(h.day).slice(0, 3)).join(', ') : 'Set'; }],
+  ['contact', '📞', 'Contact', 'Phone, WhatsApp and links', b => b.phone || b.whatsapp, b => [b.phone, b.whatsapp && b.whatsapp !== b.phone ? 'WhatsApp ' + b.whatsapp : ''].filter(Boolean).join(' · ')],
+];
+const _pfRowHtml = (go, icon, name, sub, ok) => `<button type="button" class="m-row" onclick="${go}"><span class="m-i">${icon}</span><span class="m-tw"><b>${name}</b><small>${xe(sub)}</small></span><span class="m-st${ok ? ' ok' : ''}">${ok ? '✓' : 'Add'}</span></button>`;
+function pfRows() {
+  document.getElementById('pf-form').innerHTML = PF_PARTS.map(([id, icon, name, why, done, now]) => { const ok = !!done(_pfBiz); return _pfRowHtml(`pfOpen('${id}')`, icon, name, ok ? now(_pfBiz) || why : why, ok); }).join('');
+}
+// Home: what's still missing on the page. Gone once everything is in.
+async function renderSetup() {
+  const el = document.getElementById('su-card'), row = await _bizRow();
+  if (!row) return;
+  const { count, error } = await getSB().from('menu_items').select('id', { count: 'exact', head: true }).eq('business_id', row.id);
+  const left = PF_PARTS.filter(p => !p[4](row)).map(([id, icon, name, why]) => _pfRowHtml(`showTab('profile');pfOpen('${id}')`, icon, name, why, false));
+  if (!error && !count) left.push(_pfRowHtml("showTab('menu-mgr');tryAddMenuItem()", '🍽', 'Menu', 'Your food, drinks and prices', false));
+  el.style.display = left.length ? '' : 'none';
+  el.innerHTML = `<div class="su-h">Finish your page</div><div class="su-s">This is what people see before they visit. ${left.length} thing${left.length === 1 ? '' : 's'} to add.</div><div class="m-list">${left.join('')}</div>`;
+}
+let _bizLinks = null;   // the saved links; null = not loaded, so they are never saved over
+let _pfPart = '', _pfWas = '';   // _pfWas = the part's values when it opened
+const _pfNow = () => JSON.stringify([[...document.querySelectorAll('#pf-page input:not([type=file]):not([id^=biz-loc]),#pf-page select,#pf-page textarea')].map(i => i.value), [...document.querySelectorAll('#pf-page .hour-toggle')].map(b => b.classList.contains('on')), _pfTags, _pfCover, _pfGallery]);
+const _pfDirty = () => _pfPending.length > 0 || _pfCoverBusy || (!!_pfWas && _pfNow() !== _pfWas);
+async function pfOpen(id) {
+  await renderProfile();
+  if (!_pfBiz) return;
+  _pfPart = id; _pfWas = '';
+  document.querySelectorAll('.pf-s').forEach(d => d.classList.toggle('on', d.dataset.s === id));
+  document.getElementById('pf-page-t').textContent = PF_PARTS.find(p => p[0] === id)[2];
+  document.getElementById('pf-page-b').scrollTop = 0;
+  const pg = document.getElementById('pf-page');
+  if (pg.style.display === 'none') { pg.style.display = 'flex'; history.pushState({ tab: 'profile', part: 1 }, ''); }
+  if (id === 'place') loadBizLocationStatus();
+  const save = document.getElementById('pf-save-btn'); save.disabled = true;   // nothing to save until it has loaded
+  try { if (id === 'hours') await renderHoursEditor(); if (id === 'contact') await loadBizSocialLinks(); } finally { save.disabled = false; }
+  _pfWas = _pfNow();
+}
+async function pfSave() {
+  const part = _pfPart, pg = document.getElementById('pf-page');
+  const btn = document.getElementById('pf-save-btn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  let ok = false;
+  try { ok = _pfPart === 'hours' ? await saveHours() : await saveProfile() && (_pfPart !== 'contact' || await saveBizSocialLinks()); }
+  catch (e) { toast('Could not save. Check your signal and try again.', 'err'); }
+  btn.disabled = false; btn.textContent = 'Save';
+  if (!ok) return;
+  if (pg.style.display === 'none' || pg.classList.contains('out') || _pfPart !== part) return renderProfile();   // left while it was saving
+  _pfWas = '';
+  toast('Saved. People can see it now ✅', 'ok');
+  history.back();   // closes the part and refreshes the list
 }
 
 // Labels fans can filter and search by (apps/shared/taxonomy.js)
@@ -2931,7 +3001,7 @@ function pfLink(v, ig) {
 }
 
 async function saveProfile() {
-  if (!_pfBiz) return;
+  if (!_pfBiz) return false;
   if (_pfPending.length || _pfCoverBusy) return toast('Wait for your photos to finish uploading', 'err');
   const val = f => document.getElementById('pf-' + f).value.trim();
   if (!val('name')) return toast('Business name is required', 'err');
@@ -2948,9 +3018,7 @@ async function saveProfile() {
     const isList = Array.isArray(v), was = isList ? JSON.stringify(_pfBiz[col] || []) : (_pfBiz[col] || '');
     if ((isList ? JSON.stringify(v) : v) !== was) body[col] = v;
   });
-  if (!Object.keys(body).length) return toast('No changes to save');
-  const btn = document.getElementById('pf-save-btn');
-  btn.disabled = true; btn.textContent = 'Saving…';
+  if (!Object.keys(body).length) return true;
   try {
     const sb = getSB();
     const { data: { session } } = sb ? await sb.auth.getSession() : { data: { session: null } };
@@ -2967,9 +3035,8 @@ async function saveProfile() {
     BIZ ={ ...BIZ, name: all.name, city: all.city || BIZ.city, phone: all.phone };
     localStorage.setItem('biz_session', JSON.stringify(BIZ));
     document.getElementById('tb-biz-name').textContent = BIZ.name;
-    toast('Saved — customers can see it now ✅', 'ok');
-  } catch (e) { toast(e.message, 'err'); }
-  btn.disabled = false; btn.textContent = 'Save Profile';
+    return true;
+  } catch (e) { toast(e.message, 'err'); return false; }
 }
 
 // ════════════════════════════════════════════════════════════
@@ -3369,36 +3436,43 @@ async function loadBizSocialLinks() {
   const el = document.getElementById('biz-social-inputs');
   if (!el) return;
   const sb = getSB(); if (!sb) return;
-  let current = {};
+  _bizLinks = null; el.innerHTML = '';
   try {
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
-      const { data: prof } = await sb.from('profiles').select('social_links').eq('id', session.user.id).single();
-      current = prof?.social_links || {};
+      const { data: prof, error } = await sb.from('profiles').select('social_links').eq('id', session.user.id).single();
+      if (!error) _bizLinks = prof?.social_links || {};
     }
   } catch(e) {}
-  el.innerHTML = _BIZ_SOCIALS.map(s => `
+  const current = _bizLinks;
+  if (!current) { el.innerHTML = '<div class="su-s">Your links could not load. Go back and open this again.</div>'; return; }
+  // WhatsApp and Instagram are typed once, above, and also shown on the profile
+  [['wa', 'whatsapp'], ['instagram', 'instagram']].forEach(([f, k]) => { const i = document.getElementById('pf-' + f); if (!i.value && current[k]) i.value = current[k]; });
+  el.innerHTML = _BIZ_SOCIALS.filter(s => !['whatsapp', 'instagram'].includes(s.key)).map(s => `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:9px">
       <div style="width:34px;height:34px;border-radius:50%;background:${s.bg};border:1.5px solid ${s.border};display:flex;align-items:center;justify-content:center;color:${s.color};flex-shrink:0">${s.svg}</div>
-      <input id="bsl-${s.key}" class="inp" style="flex:1;margin:0" placeholder="${s.label}: ${s.ph}" value="${current[s.key]||''}"/>
+      <input id="bsl-${s.key}" class="ff" style="flex:1;margin:0" placeholder="${s.label}: ${s.ph}" value="${xe(current[s.key]||'')}"/>
     </div>`).join('');
 }
 
 async function saveBizSocialLinks() {
-  const sb = getSB(); if (!sb) return;
+  if (!_bizLinks) return true;
+  const sb = getSB(); if (!sb) return false;
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) return;
+  if (!session) return false;
   const links = {};
   _BIZ_SOCIALS.forEach(s => { links[s.key] = (document.getElementById('bsl-'+s.key)?.value||'').trim(); });
+  links.whatsapp = document.getElementById('pf-wa').value.trim(); links.instagram = document.getElementById('pf-instagram').value.trim();
   const st = document.getElementById('biz-social-status');
   try {
     const r = await fetch('/api/profile/socials', {
       method:'PATCH', headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
       body: JSON.stringify({ social_links: links })
     });
-    if (r.ok) { toast('Social links saved!'); if (st) st.textContent=''; }
+    if (r.ok) { if (st) st.textContent=''; return true; }
     else { const d=await r.json(); if (st) st.textContent='❌ '+(d.error||'Save failed'); }
   } catch(e) { if (st) st.textContent='❌ Error'; }
+  return false;
 }
 
 /* ─── Squad Deals ─── */

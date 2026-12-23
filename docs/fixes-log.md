@@ -1092,3 +1092,10 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   "Nothing coming up for…" = music genres (the ones before `music` in the taxonomy) with no upcoming event. All label names come from `taxonomy.js`.
 - Events: cards with picture and every label, "No genre / No vibe / No pin" marked, filter by label, opens on Coming up. Places: cards instead of the coordinates table, chips per type plus No pin / No picture / No tags / Run by owner / Taken down.
 - `switchTab` pushes history (phone Back works between tools; a reload stays on the tool). `/leads?heat=hot|warm|cold` opens that filter.
+
+### Business dashboard: profile setup and forms (23 Dec 2026)
+- **Home → "Finish your page"** (`renderSetup`): lists only what is missing (pictures, about, place, hours, contact, menu); gone when all are in. The number tiles are hidden while everything is 0.
+- **Profile = five parts** (`PF_PARTS`, `pfRows`): each opens `#pf-page` (slides in, z-index 1900, under the pin sheet at 2000) with one Save (`pfSave`). Back closes it and asks first if something changed. Opening hours moved here from the Menu tab.
+- **WhatsApp and Instagram are typed once** and saved to both `businesses` and `profiles.social_links`. If the links can't load (`_bizLinks` null) they are not saved, so they are never wiped.
+- **Event form:** poster first → `/events/draft` (now allows role `business`) fills empty boxes only, orange = check. A blank price used to be saved as Free; now price or "Free entry" is required. Every new event asks the admins for a map pin.
+- **Menu form:** one photo box (only the first photo was ever saved), name, price, part of menu, "Show it to customers".

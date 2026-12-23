@@ -442,7 +442,7 @@ module.exports = async (req, res) => {
     if (url === '/events/draft' && req.method === 'POST') {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
-      if (!['organizer', 'admin'].includes(auth.profile.role)) return res.status(403).json({ error: 'Organizer role required' }); // admins can post events too
+      if (!['organizer', 'business', 'admin'].includes(auth.profile.role)) return res.status(403).json({ error: 'Organizer role required' }); // businesses and admins can post events too
       if (rateLimited(req, res, { limit: 6, windowMs: 60000, key: 'draft' })) return;
       const MAX_BODY = 3 * 1024 * 1024;
       const b = req.body || {};
