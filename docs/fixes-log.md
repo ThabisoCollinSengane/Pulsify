@@ -1108,3 +1108,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - **Check now:** `POST /admin/drops/:id/check` starts the workflow (`startWorkflow`, lib/shared.js); it also starts when a creator sends a video or an admin changes the link.
 - **Tick list:** `POST /admin/drops/lumi-brief` writes the brief one thing per line; nothing is saved until the admin saves.
 - **Assistant:** its button sits above an open Drop (`body.dp-on`), it gets that Drop's facts (never the creator, safety plan or visit code) and has a `drops` lookup. Home shows "Drop video is not on TikTok any more".
+
+### Deleting and editing events (23 Dec 2026)
+- **"Delete failed" on the organiser dashboard:** the event had one free ticket, the organiser's own RSVP, and any booking blocked the delete; the page hid the reason. After a failed try the button stayed "confirmed", so the next tap deleted without asking.
+- **`DELETE /api/events/:id`** (organiser's own, or any event for an admin): your own free tickets go with the event. Other people's free tickets → 409 `has_tickets`, then `?cancel=1` = `status 'cancelled'`, `is_active false`, tickets cancelled, holders told in the app and by email (past events: nobody is told, tickets untouched). Paid tickets or a payout → never deleted. Drops keep their record.
+- All three dashboards use `apps/shared/event-delete.js` (`pulsefyDeleteEvent`): always asks first and shows the real reason. Organiser and business lists leave out `cancelled` events.
+- **Admin → Events:** Edit (picture, name, date, time, prices, organiser name, description, labels) through `PATCH /api/events/:id`, Delete, and an "Ended" filter with tick boxes to delete many. Logged as `event_edit`, `event_delete`, `event_cancel`. The organiser is told when an admin removes an upcoming event.

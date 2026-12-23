@@ -1,4 +1,5 @@
-const { sb, sbAs, corsHeaders, haverBox, geocodeSA, checkPinVsTown, provCode, rateLimit, rateLimited, authUser, captureError, validate } = require('../../lib/shared');
+const { sb, sbAs, corsHeaders, haverBox, geocodeSA, checkPinVsTown, provCode, rateLimit, rateLimited, authUser, captureError, validate, logAdminAction } = require('../../lib/shared');
+const { sendEventCancelledEmail } = require('../../lib/email');
 const { groqVision, groqJson } = require('../../lib/groq');
 const { WX_DAYS, metSeries, pickForecast } = require('../../lib/weather');
 const { understand, fold, CITIES } = require('../../lib/query');
@@ -554,7 +555,7 @@ module.exports = async (req, res) => {
       return res.status(200).json({ description });
     }
 
-    /* ─── PATCH /events/:id (organizer edits own event) ──── */
+    /* ─── PATCH /events/:id (the organiser's own event, or any event for an admin) ──── */
     const editEvId = url.match(/^\/events\/([^/]+)$/)?.[1];
     if (editEvId && req.method === 'PATCH') {
       if (rateLimited(req, res, { limit: 10, windowMs: 60000, key: 'evwrite' })) return;
@@ -563,7 +564,8 @@ module.exports = async (req, res) => {
 
       const { data: existing } = await sb().from('events').select('organiser_id,name,description,genre,vibes,setting,dress_code,age_restriction,lineup,approved,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence').eq('id', editEvId).single();
       if (!existing) return res.status(404).json({ error: 'Event not found' });
-      if (existing.organiser_id !== auth.user.id) return res.status(403).json({ error: 'Not your event' });
+      const byAdmin = auth.profile.role === 'admin' && existing.organiser_id !== auth.user.id;
+      if (existing.organiser_id !== auth.user.id && !byAdmin) return res.status(403).json({ error: 'Not your event' });
 
       const b = req.body || {};
       if (b.image_url && !(typeof b.image_url === 'string' && /^https?:\/\/[^"'<>\s]+$/.test(b.image_url))) return res.status(400).json({ error: 'Banner image must be a full web address starting with https://' });
@@ -665,6 +667,13 @@ module.exports = async (req, res) => {
         patch.price_min = Math.min(...prices); patch.price_max = Math.max(...prices);
         patch.is_free = prices.every(p => p === 0);
       }
+      // Events added without ticket types only have a "from" price
+      if (!tierOps && b.price_min !== undefined) {
+        const { count: hasTiers } = await sb().from('ticket_tiers').select('id', { count: 'exact', head: true }).eq('event_id', editEvId);
+        const p = Number(b.price_min);
+        if (!(p >= 0 && p <= 100000)) return res.status(400).json({ error: 'Price: a number from 0' });
+        if (hasTiers === 0) { patch.price_min = p; patch.price_max = p; patch.is_free = p === 0; }
+      }
       if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to update' });
 
       // New name or description → check the event again, so it can't be published clean and edited into spam
@@ -700,6 +709,7 @@ module.exports = async (req, res) => {
         const { error: chkErr } = await sb().from('event_label_checks').upsert({ event_id: editEvId, labels: recheck.labels, confidence: recheck.confidence, why: recheck.why, status: recheck.status });
         if (chkErr) console.error('[labels] recheck:', chkErr.message);
       }
+      if (byAdmin) await logAdminAction(auth.user.id, auth.profile.display_name || 'Admin', 'event_edit', editEvId, patch.name || existing.name, { changed: Object.keys(patch) });
       return res.status(200).json({ success: true, location_review, label_review });
     }
 
@@ -722,19 +732,64 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true });
     }
 
-    /* ─── DELETE /events/:id (organizer deletes own event) ── */
+    /* ─── DELETE /events/:id (the organiser's own event, or any event for an admin) ──
+       Your own free tickets go with it. Other people's free tickets: 409 has_tickets, then ?cancel=1 cancels the
+       event instead (off the site and the organiser's list, tickets cancelled, holders told). Paid: never here. */
     if (editEvId && req.method === 'DELETE') {
       const auth = await authUser(req);
       if (!auth) return res.status(401).json({ error: 'Unauthorized' });
+      const isAdmin = auth.profile.role === 'admin', db = sb();
 
-      const { data: existing } = await sb().from('events').select('organiser_id').eq('id', editEvId).single();
-      if (!existing) return res.status(404).json({ error: 'Event not found' });
-      if (existing.organiser_id !== auth.user.id) return res.status(403).json({ error: 'Not your event' });
-      const { count: booked } = await sb().from('bookings').select('id', { count: 'exact', head: true }).eq('event_id', editEvId);
-      if (booked) return res.status(409).json({ error: 'This event has tickets booked, so it can\'t be deleted. Contact support to cancel it.' });
+      const { data: ev } = await db.from('events').select('organiser_id,name,date_local,status').eq('id', editEvId).maybeSingle();
+      if (!ev) return res.status(404).json({ error: 'This event is already gone. Reload the page.' });
+      if (ev.organiser_id !== auth.user.id && !isAdmin) return res.status(403).json({ error: 'Not your event' });
+      const [{ data: tickets, error: tErr }, { count: payouts, error: pErr }] = await Promise.all([
+        db.from('bookings').select('id,user_id,buyer_name,buyer_email,status,total_paid,paystack_ref').eq('event_id', editEvId).limit(1000),
+        db.from('organiser_payouts').select('id', { count: 'exact', head: true }).eq('event_id', editEvId),
+      ]);
+      if (tErr || pErr) return res.status(400).json({ error: "Couldn't check this event's tickets. Try again." });
+      if (payouts || tickets.some(t => Number(t.total_paid) > 0 || t.paystack_ref))
+        return res.status(409).json({ error: "This event has paid tickets, so it can't be deleted. Contact support to cancel it." });
+      const mine = t => t.user_id && (t.user_id === auth.user.id || t.user_id === ev.organiser_id);
+      const others = tickets.filter(t => !mine(t)), past = String(ev.date_local || '') < saToday();
+      const who = auth.profile.display_name || 'Admin', byAdmin = isAdmin && ev.organiser_id !== auth.user.id;
+      const tellOrganiser = async () => {
+        if (isAdmin) await logAdminAction(auth.user.id, who, others.length ? 'event_cancel' : 'event_delete', editEvId, ev.name, { date: ev.date_local, tickets: tickets.length });
+        if (byAdmin && ev.organiser_id && !past) await db.from('notifications').insert({ user_id: ev.organiser_id, type: 'system', title: 'Your event was taken off Pulsefy',
+          body: `"${ev.name}" was removed by the Pulsefy team. Questions? Email support@pulsefy.co.za.`, data: {}, read: false });
+      };
 
-      const { error } = await sb().from('events').delete().eq('id', editEvId);
-      if (error) return res.status(400).json({ error: error.message });
+      if (others.length) {
+        if (q.cancel !== '1') return res.status(409).json({ code: 'has_tickets', tickets: others.filter(t => t.status === 'confirmed').length, past,
+          error: 'Other people have tickets for this event.' });
+        if (ev.status === 'cancelled') return res.status(200).json({ success: true, cancelled: true });
+        // One request wins, so nobody is told twice
+        const { data: hit, error } = await db.from('events').update({ is_active: false, status: 'cancelled' }).eq('id', editEvId).neq('status', 'cancelled').select('id');
+        if (error) return res.status(400).json({ error: error.message });
+        if (hit?.length && !past) {
+          const { error: bErr } = await db.from('bookings').update({ status: 'cancelled' }).eq('event_id', editEvId).in('status', ['confirmed', 'pending']);
+          if (bErr) console.error('[events] cancel tickets', bErr.message);
+          const held = others.filter(t => t.status === 'confirmed'), ids = [...new Set(held.map(t => t.user_id).filter(Boolean))];
+          if (ids.length) {
+            const { error: nErr } = await db.from('notifications').insert(ids.map(id => ({ user_id: id, type: 'system', title: 'Event cancelled',
+              body: `"${ev.name}" won't go ahead. Your free ticket is no longer valid.`, data: {}, read: false })));
+            if (nErr) console.error('[events] cancel notify', nErr.message);
+          }
+          const mails = [...new Map(held.filter(t => t.buyer_email).map(t => [t.buyer_email.toLowerCase(), t])).values()].slice(0, 100);
+          await Promise.allSettled(mails.map(t => sendEventCancelledEmail(t.buyer_email, t.buyer_name, ev.name, ev.date_local)));
+        }
+        if (hit?.length) await tellOrganiser();
+        return res.status(200).json({ success: true, cancelled: true });
+      }
+
+      if (tickets.length) {
+        const { error } = await db.from('bookings').delete().in('id', tickets.map(t => t.id));
+        if (error) return res.status(400).json({ error: error.message });
+      }
+      await db.from('squad_points').update({ event_id: null }).eq('event_id', editEvId);   // the squad keeps its points
+      const { error } = await db.from('events').delete().eq('id', editEvId);
+      if (error) return res.status(error.code === '23503' ? 409 : 400).json({ error: error.code === '23503' ? 'Someone just got a ticket. Try again.' : error.message });
+      await tellOrganiser();
       return res.status(200).json({ success: true });
     }
 

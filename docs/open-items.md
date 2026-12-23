@@ -29,6 +29,7 @@ Asked, no answer yet: show finished Drops to everyone on Discover? Unused files:
 `apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
 ## Next up
+- **Old events:** 98 of 102 events have ended, most are old examples. The owner can now clear them in Admin → Events → Ended. The older "Delete Mock Events" button deletes every `source='manual'` event, which includes real ones: ask the owner whether to remove it.
 - **Lumi in Drops (owner said yes 23 Dec): BUILT 23 Dec** (fixes-log). Not testable from the sandbox: Lumi's real answers on a video, a signed-in admin. Owner: fix the creator's TikTok name (@plusefysa is saved, the video is on @pulsefyzn); the All White Picnic test Drop links to a profile, not a video. Not built: views (the TikTok player doesn't show them), Instagram checks, Lumi hearing the video, Lumi on other admin tools.
 - **Business dashboard (asked 23 Dec): BUILT 23 Dec** (fixes-log): setup list on Home, Profile in five parts, poster-first event form, simpler menu form. Not tested signed in on the live site; the owner should post one real poster from a business account.
 

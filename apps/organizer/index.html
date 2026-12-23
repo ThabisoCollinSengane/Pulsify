@@ -1218,6 +1218,7 @@ body.ce-form .sub-back{display:none}
 <div class="toast" id="toast"></div>
 
 <script src="/apps/shared/taxonomy.js"></script>
+<script src="/apps/shared/event-delete.js"></script>
 <script>
 // On-demand third-party script loader (cached per src) — jsQR is only
 // needed when the QR scanner opens, so it stays off the critical path.
@@ -2025,7 +2026,7 @@ let _orgEvP = null, _orgEvAt = 0;
 function _loadOrgEvents(force) {
   if (!_orgEvP || force || Date.now() - _orgEvAt > 30000) {
     _orgEvAt = Date.now();
-    _orgEvP = sb.from('events').select(ORG_EV_COLS).eq('organiser_id', currentUser.id).order('created_at', { ascending: false }).limit(50)
+    _orgEvP = sb.from('events').select(ORG_EV_COLS).eq('organiser_id', currentUser.id).neq('status', 'cancelled').order('created_at', { ascending: false }).limit(50)
       .then(({ data, error }) => { if (error) { _orgEvP = null; throw error; } (data || []).forEach(e => { _evMap[e.id] = e; }); return data || []; });
   }
   return _orgEvP;
@@ -2413,7 +2414,7 @@ async function init() {
     sb.from('posts').select('*', {count:'exact',head:true}).eq('user_id', currentUser.id),
     sb.from('follows').select('*', {count:'exact',head:true}).eq('following_id', currentUser.id),
     sb.from('follows').select('*', {count:'exact',head:true}).eq('follower_id', currentUser.id),
-    sb.from('events').select('*', {count:'exact',head:true}).eq('organiser_id', currentUser.id),
+    sb.from('events').select('*', {count:'exact',head:true}).eq('organiser_id', currentUser.id).neq('status', 'cancelled'),
   ]);
 
   document.getElementById('stat-posts').textContent = postsCount || 0;
@@ -3643,33 +3644,20 @@ async function saveEventEdit() {
 }
 
 async function deleteEvent(evId, btn) {
-  if (btn.dataset.confirm !== '1') {
-    btn.dataset.confirm = '1';
-    btn.textContent = '🗑 Delete?';
-    btn.style.cssText = 'background:#FF2D78;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:.72rem;font-weight:700;cursor:pointer';
-    setTimeout(() => {
-      if (btn.dataset.confirm === '1') {
-        btn.dataset.confirm = '';
-        btn.textContent = 'Delete';
-        btn.style.cssText = '';
-      }
-    }, 4000);
-    return;
-  }
-  btn.textContent = '…';
+  if (btn.disabled) return;
+  btn.disabled = true;
   const { data: { session: delSess } } = await sb.auth.getSession();
-  const delRes = await fetch('/api/events/' + evId, {
-    method: 'DELETE',
-    headers: { 'Authorization': 'Bearer ' + delSess?.access_token },
-  });
-  if (!delRes.ok) { toast('Delete failed', 'err'); btn.textContent = 'Delete'; return; }
+  const out = await pulsefyDeleteEvent(evId, _evMap[evId]?.name || 'this event', delSess?.access_token);
+  btn.disabled = false;
+  if (!out.done) { if (out.msg) toast(out.msg, 'err'); return; }
   // the same event can be on Home and on the Events tab
   document.querySelectorAll('.evc[data-id]').forEach(el => { if (el.dataset.id === evId) el.remove(); });
   delete _evMap[evId];
   _orgEvP = null;
   const n = parseInt(document.getElementById('stat-events').textContent||0)-1;
   document.getElementById('stat-events').textContent = Math.max(0,n);
-  toast('Event deleted', 'ok');
+  toast(out.msg, 'ok');
+  loadHome();   // the next event takes its place
 }
 
 // ── PRICELIST / MENU ─────────────────────────────────────────

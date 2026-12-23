@@ -144,6 +144,10 @@ button.hm-b{min-height:44px;cursor:pointer}
 .ac-l span{padding:5px 10px;border-radius:50px;background:rgba(176,38,255,.18);border:1px solid var(--border2);font-size:.72rem;line-height:1.2}
 .ac-l .ok{background:rgba(110,255,71,.1);border-color:rgba(110,255,71,.3);color:var(--li)}.ac-l .no{background:rgba(255,184,0,.1);border-color:rgba(255,184,0,.35);color:#FFC94D}
 .ac-b{display:flex;gap:8px;margin-top:10px}.ac-b .btn{flex:1;min-height:44px;background-color:var(--bg2)}
+.ee-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}#ee-body .inp{width:100%;min-width:0;max-width:100%;font-size:16px;min-height:44px}#ee-body .lb-sel{flex-wrap:wrap;display:grid;grid-template-columns:minmax(0,1fr)}
+@media(max-width:360px){#ee-body .ee-2 .inp{padding:8px;font-size:15px}}
+.ev-many{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;z-index:5;background:var(--bg2);border:1px solid var(--border2);border-radius:14px;padding:8px 8px 8px 14px;margin-bottom:12px;font-size:.84rem}.ev-many label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.ev-many .btn{min-height:44px}
+.ev-many input,.ev-tk input{width:22px;height:22px;accent-color:var(--or)}.ev-tk{flex:none;display:flex;align-items:center;justify-content:center;width:44px;min-height:44px;margin-left:-10px;cursor:pointer}
 .ac-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px;margin-bottom:24px}.ac-g .ac{margin:0}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 16px;padding:0 16px}.chips::-webkit-scrollbar{display:none}
 .chips .fchip{flex:none;min-height:40px;display:flex;align-items:center;color:var(--mu2);font-size:.74rem}
@@ -610,6 +614,7 @@ body.as-open .as-sheet{display:flex}
       <select class="inp" id="evt-filter" onchange="loadPendingEvents()" style="max-width:180px">
         <option value="upcoming">Coming up</option>
         <option value="pending">⏳ To approve</option>
+        <option value="past">Ended</option>
         <option value="all">All events</option>
       </select>
       <select class="inp" id="evt-genre" aria-label="Label" onchange="renderEventsList()" style="max-width:180px"><option value="">Every label</option></select>
@@ -881,6 +886,14 @@ body.as-open .as-sheet{display:flex}
   </div>
 
   <!-- Event location editor (Events tab → 📍 Location). Above the ✨ assistant button (1000). -->
+  <div id="evedit-modal" role="dialog" aria-modal="true" aria-label="Edit event" style="display:none;position:fixed;inset:0;background:rgba(14,7,34,.92);z-index:1005;overflow-y:auto;padding:12px">
+    <div style="max-width:560px;margin:0 auto;background:var(--bg2);border:1px solid var(--border2);border-radius:20px;padding:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px"><b style="font-size:1.15rem">Edit event</b>
+        <button class="btn btn-surf" onclick="closeEvEdit()" style="min-height:44px">✕ Close</button></div>
+      <div id="ee-body" class="dp-col"></div>
+    </div>
+  </div>
+
   <div id="evloc-modal" style="display:none;position:fixed;inset:0;background:rgba(14,7,34,.92);z-index:1005;overflow-y:auto;padding:12px">
     <div style="max-width:560px;margin:0 auto;background:var(--bg2);border:1px solid var(--border2);border-radius:20px;padding:16px">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px">
@@ -1313,6 +1326,7 @@ body.as-open .as-sheet{display:flex}
 
 <script src="/admin/posters.js"></script>
 <script src="/apps/shared/taxonomy.js"></script>
+<script src="/apps/shared/event-delete.js"></script>
 <script src="/apps/shared/event-handoff.js" defer></script>
 <script>
 /* ── Supabase client ── */
@@ -2243,7 +2257,7 @@ async function loadPendingEvents() {
   const filter = document.getElementById('evt-filter')?.value || 'upcoming';
   try {
     const q = (document.getElementById('evt-q')?.value || '').trim();
-    const r = await fetch('/api/admin/events?filter=' + ({ upcoming: 'all&upcoming=1', pending: 'pending&upcoming=1' }[filter] || 'all') + (q ? '&q=' + encodeURIComponent(q) : ''), { headers: { Authorization: 'Bearer ' + adminToken } });
+    const r = await fetch('/api/admin/events?filter=' + ({ upcoming: 'all&upcoming=1', pending: 'pending&upcoming=1', past: 'all&past=1' }[filter] || 'all') + (q ? '&q=' + encodeURIComponent(q) : ''), { headers: { Authorization: 'Bearer ' + adminToken } });
     const json = await safeJson(r);
     if (!r.ok) { showEvtMsg(json.error || 'Failed to load events', 'err'); return; }
     ALL_EVENTS = json.events || [];
@@ -2272,18 +2286,121 @@ function renderEventsList() {
   const g = document.getElementById('evt-genre').value, el = document.getElementById('events-list');
   const rows = ALL_EVENTS.map((ev, i) => [ev, i]).filter(([ev]) => !g || TAX.genres(ev.genre).includes(g));
   if (!rows.length) { el.innerHTML = '<div style="padding:40px;text-align:center;color:var(--mu2)">No events to show.</div>'; return; }
-  el.innerHTML = '<div class="ac-g">' + rows.map(([ev, i]) => {
+  const many = document.getElementById('evt-filter').value === 'past';   // ended events can be deleted together
+  el.innerHTML = (many ? `<div class="ev-many"><label><input type="checkbox" onchange="evTickAll(this.checked)"/> Tick all ${rows.length}</label><button class="btn btn-pk" id="ev-many-b" onclick="deleteTickedEvents(this)" disabled>Delete ticked</button></div>` : '') + '<div class="ac-g">' + rows.map(([ev, i]) => {
     const l = _evLabels(ev), pin = ev.venue_lat != null && ev.venue_lon != null;
-    return `<div class="ac"><div class="ac-top">${_acPic(ev.image_url, '🎉')}<div class="ac-tx"><b>${esc(ev.name)}</b>
+    return `<div class="ac"><div class="ac-top">${many ? `<label class="ev-tk"><input type="checkbox" class="ev-t" value="${i}" aria-label="Tick ${esc(ev.name)}" onchange="evTicked()"/></label>` : ''}${_acPic(ev.image_url, '🎉')}<div class="ac-tx"><b>${esc(ev.name)}</b>
         <small>${esc([_drDay(ev.date_local), ev.venue_name, ev.venue_city].filter(Boolean).join(' · '))}</small>
         <small>By ${esc(ev.organiser_name || 'unknown organiser')}</small></div></div>
-      <div class="ac-l">${!ev.approved ? '<span class="no">⏳ Not approved</span>' : ev.date_local && ev.date_local < _saDay() ? '<span>Ended</span>' : ev.is_active === false ? '<span class="no">Taken down</span>' : '<span class="ok">✓ Live</span>'}${l.has.map(t => `<span>${esc(t)}</span>`).join('')}${l.missing.map(t => `<span class="no">${t}</span>`).join('')}
+      <div class="ac-l">${ev.status === 'cancelled' ? '<span class="no">Cancelled</span>' : !ev.approved ? '<span class="no">⏳ Not approved</span>' : ev.date_local && ev.date_local < _saDay() ? '<span>Ended</span>' : ev.is_active === false ? '<span class="no">Taken down</span>' : '<span class="ok">✓ Live</span>'}${l.has.map(t => `<span>${esc(t)}</span>`).join('')}${l.missing.map(t => `<span class="no">${t}</span>`).join('')}
         <span class="${pin ? 'ok' : 'no'}">📍 ${pin ? esc(EVLOC_CONF[ev.location_confidence] || 'pin confidence ' + (ev.location_confidence ?? '–')) : 'No pin'}</span></div>
       ${!ev.approved ? `<div style="font-size:.78rem;color:#FFC94D;margin-top:10px;line-height:1.45">Why it's waiting: ${esc(PENDING_REASONS[ev.pending_reason] || 'Not recorded (pending before 11 Dec 2026, or rejected)')}</div>
       <div class="ac-b"><button class="btn btn-li" onclick="reviewEvent('${esc(ev.id)}',true,this)">✅ Approve</button><button class="btn btn-pk" onclick="reviewEvent('${esc(ev.id)}',false,this)">❌ Reject</button></div>` : ''}
       <div class="ac-b"><a class="btn btn-surf" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="/?eid=${encodeURIComponent(ev.id)}" target="_blank" rel="noopener">View</a>
-        ${String(ev.id).startsWith('qkt_') ? '' : `<button class="btn btn-surf" onclick="openEvLocation(${i})">📍 Location</button>`}</div></div>`;
+        <button class="btn btn-surf" onclick="openEvEdit(${i})">✏️ Edit</button></div>
+      <div class="ac-b"><button class="btn btn-surf" onclick="openEvLocation(${i})">📍 Location</button>
+        <button class="btn btn-surf" style="color:#FF7BA8" onclick="deleteAdminEvent(${i},this)">🗑 Delete</button></div></div>`;
   }).join('') + '</div>';
+}
+
+/* ── Edit or delete any event (PATCH / DELETE /api/events/:id as an admin; every change is logged) ── */
+async function deleteAdminEvent(i, btn) {
+  const ev = ALL_EVENTS[i]; if (!ev || btn.disabled) return;
+  btn.disabled = true;
+  const out = await pulsefyDeleteEvent(ev.id, ev.name, adminToken);
+  btn.disabled = false;
+  if (out.msg) { showEvtMsg(out.msg, out.done ? 'ok' : 'err'); document.getElementById('msg-events').scrollIntoView({ block: 'center' }); }
+  if (out.done) { closeEvEdit(true); await loadPendingEvents(); loadPendingEventsCount(); }
+}
+function evTicked() {
+  const n = document.querySelectorAll('.ev-t:checked').length, b = document.getElementById('ev-many-b');
+  b.disabled = !n; b.textContent = n ? 'Delete ' + n : 'Delete ticked';
+}
+function evTickAll(on) { document.querySelectorAll('.ev-t').forEach(t => { t.checked = on; }); evTicked(); }
+async function deleteTickedEvents(btn) {
+  const list = [...document.querySelectorAll('.ev-t:checked')].map(t => ALL_EVENTS[+t.value]).filter(Boolean);
+  if (!list.length || !confirm(`Delete ${list.length} ended event${list.length === 1 ? '' : 's'}?\n\nTheir likes and photos go too. This can't be undone.`)) return;
+  btn.disabled = true; document.querySelectorAll('.ev-t').forEach(t => { t.disabled = true; });
+  let done = 0; const kept = [];
+  for (const ev of list) {
+    btn.textContent = `Deleting ${done + kept.length + 1} of ${list.length}…`;
+    const out = await pulsefyDeleteEvent(ev.id, ev.name, adminToken, true);
+    if (out.done) done++; else kept.push(ev.name + ': ' + out.msg);
+  }
+  await loadPendingEvents();
+  showEvtMsg(`Deleted ${done}.` + (kept.length ? ` Not deleted: ${kept.slice(0, 5).join(' ')}${kept.length > 5 ? ` and ${kept.length - 5} more.` : ''}` : ''), kept.length ? 'err' : 'ok');
+}
+let _evEd = null;   // { ev, was, img }: the event being edited, the form as it opened, a new picture's address
+const _eeNow = () => JSON.stringify([[...document.querySelectorAll('#ee-body input:not([type=file]),#ee-body textarea')].map(x => x.type === 'checkbox' ? x.checked : x.value), _lbEdit && _lbEdit.ev ? [[..._lbEdit.genres].sort(), [..._lbEdit.vibes].sort(), _lbEdit.dress_code, _lbEdit.age_restriction, _lbEdit.setting] : 0, _evEd.img]);
+function openEvEdit(i) {
+  const ev = ALL_EVENTS[i]; if (!ev) return;
+  const tiers = (ev.ticket_tiers || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+  _evEd = { ev, i, img: null, tiers };
+  _lbEdit = { ev: 1, genres: new Set(TAX.genres(ev.genre)), vibes: new Set(ev.vibes || []),
+    dress_code: TAX.toId(TAX.DRESS_CODES, ev.dress_code) || '', age_restriction: TAX.toId(TAX.AGE_LIMITS, ev.age_restriction) || '', setting: ev.setting || '' };
+  const f = (id, label, val, more) => `<label class="dp-l">${label}<input class="inp" id="${id}" value="${esc(val == null ? '' : String(val))}" ${more || ''}/></label>`;
+  document.getElementById('ee-body').innerHTML = `
+    <div style="display:flex;gap:12px;align-items:center"><span id="ee-pic">${_drPic(ev.image_url, '🎉')}</span>
+      <button type="button" class="btn btn-surf" style="min-height:44px" onclick="document.getElementById('ee-file').click()">Change picture</button>
+      <input type="file" id="ee-file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="evEditPic(this)"/></div>
+    ${f('ee-name', 'Name', ev.name, 'maxlength="120"')}
+    <div class="ee-2">${f('ee-date', 'Date', ev.date_local, 'type="date" style="color-scheme:dark"')}${f('ee-time', 'Start time', (ev.time_local || '').slice(0, 5), 'type="time" style="color-scheme:dark"')}</div>
+    ${tiers.length ? tiers.map((t, k) => `<div class="ee-2">${f('ee-tn' + k, 'Ticket type', t.name, 'maxlength="80"')}${f('ee-tp' + k, 'Price (R, 0 = free)' + (t.sold ? ' · ' + t.sold + ' taken' : ''), t.price, 'type="number" min="0" step="1"' + (t.sold ? ' disabled' : ''))}</div>`).join('')
+      : f('ee-price', 'Price from (R, 0 = free)', ev.price_min == null ? 0 : ev.price_min, 'type="number" min="0" step="1"')}
+    ${f('ee-org', 'Organiser name', ev.organiser_name, 'maxlength="80"')}
+    <label class="dp-l">Description<textarea class="inp" id="ee-desc" rows="5" maxlength="5000">${esc(ev.description || '')}</textarea></label>
+    ${labelEditor(ev)}
+    <div id="ee-msg" class="msg" role="status"></div>
+    <button type="button" class="btn btn-or" id="ee-save" style="min-height:48px" onclick="saveEvEdit()">Save changes</button>
+    <div style="display:flex;gap:8px"><button type="button" class="btn btn-surf" style="flex:1;min-height:44px" onclick="if(closeEvEdit())openEvLocation(${i})">📍 Venue and map pin</button>
+      <button type="button" class="btn btn-surf" style="flex:1;min-height:44px;color:#FF7BA8" onclick="deleteAdminEvent(${i},this)">🗑 Delete</button></div>`;
+  const m = document.getElementById('evedit-modal'); m.style.display = 'block'; m.scrollTop = 0;
+  _evEd.was = _eeNow();
+}
+// false = there are unsaved changes and the person wants to stay
+function closeEvEdit(force) {
+  const m = document.getElementById('evedit-modal');
+  if (m.style.display === 'none') return true;
+  if (!force && _evEd && _eeNow() !== _evEd.was && !confirm('Leave without saving your changes?')) return false;
+  m.style.display = 'none'; _evEd = null; if (_lbEdit && _lbEdit.ev) _lbEdit = null;
+  return true;
+}
+function _eeMsg(t, ok) { ok = ok === true; const m = document.getElementById('ee-msg'); if (!m) return; m.textContent = t; m.className = 'msg show msg-' + (ok ? 'ok' : 'err'); m.scrollIntoView({ block: 'nearest' }); }
+async function evEditPic(input) {
+  const file = input.files[0], ed = _evEd, save = document.getElementById('ee-save'); input.value = '';
+  if (!file || !ed) return;
+  save.disabled = true; _eeMsg('Adding the picture…', true);
+  try {
+    const url = await uploadToStorage(file, 'events');
+    if (_evEd !== ed) return;
+    ed.img = url; document.getElementById('ee-pic').innerHTML = _drPic(url, '🎉'); _eeMsg('Picture added. Tap Save changes.', true);
+  } catch (e) { if (_evEd === ed) _eeMsg('The picture did not upload: ' + e.message); }
+  save.disabled = false;
+}
+async function saveEvEdit() {
+  const ed = _evEd, v = id => document.getElementById(id).value.trim(), btn = document.getElementById('ee-save');
+  if (!v('ee-name')) return _eeMsg('Add a name');
+  if (!v('ee-date')) return _eeMsg('Add a date');
+  if (!_lbEdit.genres.size) return _eeMsg('Pick at least one genre');
+  if (_eeNow() === ed.was) return _eeMsg('Nothing changed', true);
+  const body = { name: v('ee-name'), date_local: v('ee-date'), time_local: v('ee-time') || null, description: v('ee-desc') || null,
+    organiser_name: v('ee-org') || undefined, genre: [..._lbEdit.genres].join(','), vibes: [..._lbEdit.vibes],
+    dress_code: _lbEdit.dress_code || null, age_restriction: _lbEdit.age_restriction || null, setting: _lbEdit.setting || null };
+  if (ed.img) body.image_url = ed.img;
+  if (ed.tiers.length) {
+    const tiers = ed.tiers.map((t, k) => ({ id: t.id, name: v('ee-tn' + k), price: t.sold ? t.price : Number(v('ee-tp' + k)) || 0, capacity: t.capacity }));
+    if (tiers.some((t, k) => t.name !== ed.tiers[k].name || Number(t.price) !== Number(ed.tiers[k].price))) body.tiers = tiers;
+  } else if (Number(v('ee-price')) !== Number(ed.ev.price_min || 0)) body.price_min = Number(v('ee-price')) || 0;
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const r = await fetch('/api/events/' + encodeURIComponent(ed.ev.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken }, body: JSON.stringify(body) });
+    const d = await safeJson(r);
+    if (!r.ok) throw new Error(d.error || 'Could not save. Try again.');
+    if (_evEd === ed) closeEvEdit(true);
+    showEvtMsg('Saved "' + body.name + '"', 'ok');
+    loadPendingEvents();
+  } catch (e) { if (_evEd === ed) _eeMsg(e.message); }
+  btn.disabled = false; btn.textContent = 'Save changes';
 }
 
 async function reviewEvent(eventId, approve, btn) {
@@ -2433,7 +2550,7 @@ function toggleLb(key, id, btn) {
   const s = _lbEdit[key], max = key === 'vibes' ? 3 : 5;
   const other = key === 'tags' && { loud: 'quiet', quiet: 'loud' }[id];
   if (other && s.has(other)) return showLabelsMsg('A place is either loud or quiet. Take the other one off first.', 'err');
-  if (s.has(id)) s.delete(id); else if (s.size < max) s.add(id); else return showLabelsMsg('Up to ' + max + ' here. Take one off first.', 'err');
+  if (s.has(id)) s.delete(id); else if (s.size < max) s.add(id); else return (_lbEdit.ev ? _eeMsg : showLabelsMsg)('Up to ' + max + ' here. Take one off first.', 'err');
   btn.classList.toggle('on', s.has(id)); btn.setAttribute('aria-pressed', s.has(id));
 }
 async function decideLabels(i, action, btn) {
@@ -3382,7 +3499,8 @@ function _drPane(show, title) {
 }
 window.addEventListener('popstate', e => {
   if (document.getElementById('drop-pane').style.display === 'none' || document.getElementById('drop-pane').classList.contains('out')) {
-    const pop = ['evloc-modal', 'user-notif-modal'].map(id => document.getElementById(id)).find(m => m.style.display !== 'none');
+    const pop = ['evedit-modal', 'evloc-modal', 'user-notif-modal'].map(id => document.getElementById(id)).find(m => m.style.display !== 'none');
+    if (pop && pop.id === 'evedit-modal' && !closeEvEdit()) { history.pushState({ tab: currentTab }, ''); return; }
     if (pop) { pop.style.display = 'none'; history.pushState({ tab: currentTab }, ''); return; }   // Back closes a pop-up first
     if (adminToken && _admGroup(e.state?.tab)) switchTab(e.state.tab, null, true);   // Back between tools
     return;
