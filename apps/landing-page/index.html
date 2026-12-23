@@ -938,7 +938,8 @@ html[data-tab="discover"] .tbd-city{display:inline-flex}
 .mpc-drop{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:14px;background:#FFF1E6;border:1px solid #FFD3B0;font-size:.8rem;color:#160C32}
 .mpc-drop+.mpc-drop{margin-top:8px}
 .mpc-drop b,.mpc-drop small{display:block;overflow-wrap:anywhere}.mpc-drop small{color:#8A3A08;margin-top:2px}
-.mpc-drop a{flex-shrink:0;display:flex;align-items:center;min-height:44px;padding:0 16px;border-radius:50px;background:#C2410C;color:#fff;font-weight:700;text-decoration:none}
+.cr-tag{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:3px;padding:3px 8px;border-radius:50px;background:#15803D;color:#fff;font:700 .6rem/1 'DM Sans',sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.mpc-drop :is(a,button){flex-shrink:0;border:none;font:inherit;cursor:pointer;display:flex;align-items:center;min-height:44px;padding:0 16px;border-radius:50px;background:#C2410C;color:#fff;font-weight:700;text-decoration:none}
 /* Discover: Drops as small boxes (.dt) and the card a tap opens (#drop-ov) */
 .dt{flex:0 0 104px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:34px 8px 10px;border-radius:16px;border:1px solid var(--border);background:var(--surf);color:var(--tx);cursor:pointer;font:inherit;text-align:center;overflow:hidden}
 .dt b{font:700 .68rem/1.25 'DM Sans',sans-serif;height:2.5em;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -5551,6 +5552,7 @@ async function loadDiscoverDrops() {
         <span class="dt-box mv"><span class="cr-smoke"><i></i><i></i><i></i></span>${_CRATE_SVG}</span>
         <b>${x(d.title)}</b><small>${d.status === 'OPEN' ? 'Open' : x(_dropStep(d.status))}</small></button>`).join('')
       || `<div style="font-size:.7rem;color:var(--mu)">No open Drops right now. Check back soon.</div>`;
+    _setDropPins();   // creators also see open Drops and their own on the map
     if (_dropCardId) _discDrops.some(d => d.id === _dropCardId) ? openDropCard(_dropCardId) : closeDropCard();   // refresh the card after an action
     wrap.style.display = 'block';
   } catch (e) { wrap.style.display = 'none'; closeDropCard(); }
@@ -5994,20 +5996,27 @@ function _clusterPinImage() {
 let _dropPins = null, _activeDrop = null;
 try { _activeDrop = JSON.parse(sessionStorage.getItem('p_drop') || 'null'); } catch (_) {}
 async function _loadDropPins() {
+  loadDiscoverDrops();   // approved creators: adds their boxes
   if (_dropPins) return _setDropPins();
   try { const r = await fetch('/api/drops/live'); const j = await r.json(); _dropPins = Array.isArray(j.drops) ? j.drops : []; } catch (_) { _dropPins = []; }
   _setDropPins();
 }
 // Drop crates: one supply box per place, left of its pin, with smoke. They parachute in the first time they're in view.
-let _crates = [];
+let _crates = [], _cratesSig = '';
 const _CRATE_SVG = '<svg viewBox="0 0 48 46" aria-hidden="true"><path d="M4 17l20 9v19L4 35z" fill="#E8590C"/><path d="M44 17l-20 9v19l20-10z" fill="#B93C05"/><path d="M4 26l20 9.5L44 26" fill="none" stroke="#FFC21A" stroke-width="2.6"/><path d="M14 21.5v18.5M34 21.5v18.5" stroke="#FFC21A" stroke-width="2.6"/>'
   + '<g class="cr-lid"><path d="M2 14L24 4l22 10-22 10z" fill="#A855F7"/><path d="M2 14l22 10v6L2 19.5z" fill="#7C2FE0"/><path d="M46 14L24 24v6l22-10.500z" fill="#5F1FB8"/><path d="M24 8.500l2.300 3 4.700.6-3.500 2.300.9 3.100-4.400-1.500-4.400 1.500.9-3.100-3.500-2.300 4.700-.6z" fill="#FFD75E"/></g></svg>';
 const _CHUTE_SVG = '<svg class="cr-chute" viewBox="0 0 60 56" aria-hidden="true"><path d="M3 26C3 8 17 2 30 2s27 6 27 24c-5-4-9-4-13.500 0-4.500-4-9-4-13.500 0-4.500-4-9-4-13.500 0C12 22 8 22 3 26z" fill="#FF6B00" stroke="#fff" stroke-width="1.500"/><path d="M3 26l27 29L57 26M16.500 26L30 55l13.500-29" fill="none" stroke="#fff" stroke-width="1.200" opacity=".85"/></svg>';
 function _setDropPins() {
   if (!mapObj || !_dropPins) return;
+  const live = new Set(_dropPins.map(d => d.id)), today = _sastDate(0);
+  const own = _discDrops.filter(d => d.place && !live.has(d.id) && d.status !== 'COMPLETED' && !(d.place.date && String(d.place.date).slice(0, 10) < today))
+    .map(d => ({ id: d.id, own: true, status: d.status, kind: d.kind, place_id: d.place.id, name: d.place.name, title: d.title, date_local: d.place.date, lat: Number(d.place.lat), lon: Number(d.place.lon) }));
+  const all = [..._dropPins, ...own], sig = JSON.stringify(all);
+  if (sig === _cratesSig) return;
+  _cratesSig = sig;
   _crates.forEach(m => m.remove());
   const byPlace = new Map();
-  _dropPins.forEach(d => {
+  all.forEach(d => {
     if (!(d.lat >= -35 && d.lat <= -22 && d.lon >= 16 && d.lon <= 33)) return;
     if (!byPlace.has(d.place_id)) byPlace.set(d.place_id, []);
     byPlace.get(d.place_id).push(d);
@@ -6017,7 +6026,7 @@ function _setDropPins() {
     el.className = 'pf-crate';
     el.style.cssText = 'position:absolute;top:0;left:0;';   // inline, like every marker (Mapbox positions it)
     el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-label', 'Creator Drop: ' + (ds[0].name || ''));
-    el.innerHTML = `<div class="cr-smoke">${'<i></i>'.repeat(6)}</div><div class="cr-box">${_CHUTE_SVG}${_CRATE_SVG}</div>`;
+    el.innerHTML = `<div class="cr-smoke">${'<i></i>'.repeat(6)}</div><div class="cr-box">${_CHUTE_SVG}${_CRATE_SVG}</div>${ds.some(d => d.status === 'OPEN') ? '<span class="cr-tag">Open</span>' : ''}`;
     const open = e => { e.stopPropagation(); if (window._mapMarkerTapped) window._mapMarkerTapped(); showDropPanel(ds, el); };
     el.addEventListener('click', open);
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); } });
@@ -6035,7 +6044,7 @@ function _useDrop(d, via) {
 function showDropPanel(ds, el) {
   const mp = document.getElementById('mp-content'), d = ds[0], isEv = d.kind === 'event';
   if (!mp) return;
-  _useDrop(d, 'pin');
+  if (!d.own) _useDrop(d, 'pin');
   const pl = (isEv ? eventsForMap : bizForMap).find(p => String(p.id) === String(d.place_id)) || { id: d.place_id, category: d.category };
   const img = pl.image_url || pl.cover_image_url || d.image_url, s = _ms(pl, isEv ? 'event' : 'biz'), dist = _mpDist(d.lat, d.lon);
   const meta = [d.date_local ? `<span>📅 ${x(fdate(d.date_local))}${d.time_local ? ' • ' + x(String(d.time_local).slice(0, 5)) : ''}</span>` : '', dist ? `<span id="mp-dist">📍 ${dist}</span>` : ''].join('');
@@ -6052,7 +6061,7 @@ function showDropPanel(ds, el) {
           ${meta ? `<div class="mpc-meta">${meta}</div>` : ''}
         </div>
       </div>
-      <div class="mpc-list">${ds.map(p => { const v = _httpUrl(p.video_url); return `<div class="mpc-drop"><span><b>${x(p.title || 'Creator Drop')}</b><small>${v ? 'A Pulsefy creator filmed here' : 'Filmed by a Pulsefy creator, video coming soon'}</small></span>${v ? `<a href="${x(v)}" target="_blank" rel="noopener noreferrer">▶ Watch</a>` : ''}</div>`; }).join('')}</div>
+      <div class="mpc-list">${ds.map(p => { const v = _httpUrl(p.video_url); return p.own ? `<div class="mpc-drop"><span><b>${x(p.title)}</b><small>${p.status === 'OPEN' ? 'Open: you can accept it (only creators see this)' : 'Your Drop · ' + x(_dropStep(p.status)) + ' (only you see this)'}</small></span><button onclick="closeMapPanel();openDropCard(${jsStr(p.id)})">Details</button></div>` : `<div class="mpc-drop"><span><b>${x(p.title || 'Creator Drop')}</b><small>${v ? 'A Pulsefy creator filmed here' : 'Filmed by a Pulsefy creator, video coming soon'}</small></span>${v ? `<a href="${x(v)}" target="_blank" rel="noopener noreferrer">▶ Watch</a>` : ''}</div>`; }).join('')}</div>
       <div class="mpc-btns">
         <button class="mpc-go" onclick="${isEv ? 'openEv' : 'openBiz'}(${jsStr(d.place_id)});closeMapPanel()">${isEv ? 'View event' : 'View place'} →</button>
         ${_mpDirLink(d.lat, d.lon, 'mpc-dir')}
@@ -9985,6 +9994,7 @@ window.addEventListener('DOMContentLoaded', () => {
     sb.auth.getUser().then(async ({ data: { user } }) => {
       if (user) {
         currentUser = user; renderProfile();
+        if (mapObj) loadDiscoverDrops();   // the map opened before sign-in was known: add a creator's boxes
         // Show notification count badge if unread notifications exist
         const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('read', false);
         _setNotifBadge(count || 0);
