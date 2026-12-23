@@ -1,0 +1,13 @@
+name: TikTok probe
+on: { push: { branches: ['claude/**'], paths: ['.github/workflows/tmp-probe.yml'] } }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          for u in https://www.tiktok.com/@scout2015/video/6718335390845095173 https://www.tiktok.com/@scout2015/video/6718335390845095999 https://www.tiktok.com/@wrongname/video/6718335390845095173 "https://www.tiktok.com/@scout2015/video/6718335390845095173?_r=1&_t=x"; do
+            echo "== $u"; curl -sG -m 15 -w '\n%{http_code}\n' --data-urlencode "url=$u" https://www.tiktok.com/oembed | sed -E 's/"html":"[^>]*>[^"]*"//' | cut -c1-900
+          done
+          echo "== short"; curl -s -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' https://vm.tiktok.com/ZMabcdef1/
+          curl -s -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' https://www.tiktok.com/t/ZTabcdef1/
