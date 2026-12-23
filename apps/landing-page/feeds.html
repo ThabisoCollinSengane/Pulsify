@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#160C32"/>
 <!-- Moving between Pulsefy pages: fade instead of a blank flash, and start fetching the next page as soon as a finger touches its link or button -->
 <style>@view-transition{navigation:auto}::view-transition-group(root){animation-duration:.18s}@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}</style>
+<script src="/apps/shared/slide.js"></script>
 <script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/api/*"}}]},"eagerness":"moderate"}]}</script>
 <script>(function(){ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'))) return;
   var seen = {};   // buttons that navigate in JS, e.g. onclick="location.href='/feeds'"
@@ -343,7 +344,7 @@ textarea.ff-c{resize:none;height:80px;line-height:1.55}
 
 <div class="toast" id="toast"></div>
 
-<div id="prof-overlay" style="display:none;position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.7);backdrop-filter:blur(12px);align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeProfOverlay()">
+<div id="prof-overlay" class="slide-pg" style="display:none;position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.7);backdrop-filter:blur(12px);align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeProfOverlay()">
   <div style="width:100%;max-width:520px;background:var(--bg2);border-radius:22px 22px 0 0;border:1px solid rgba(255,255,255,.1);border-bottom:none;max-height:85vh;display:flex;flex-direction:column;animation:su .25s ease">
     <div style="width:40px;height:4px;border-radius:2px;background:var(--border2);margin:12px auto 0;flex-shrink:0"></div>
     <button onclick="closeProfOverlay()" style="position:absolute;top:18px;right:18px;background:var(--surf);border:none;color:var(--mu2);width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:.9rem;display:flex;align-items:center;justify-content:center;z-index:1">✕</button>
@@ -352,12 +353,12 @@ textarea.ff-c{resize:none;height:80px;line-height:1.55}
 </div>
 
 <!-- Followers/Following list overlay -->
-<div id="fl-overlay" style="display:none;position:fixed;inset:0;z-index:2700;background:rgba(0,0,0,.78);backdrop-filter:blur(12px);align-items:flex-end;justify-content:center" onclick="if(event.target===this)document.getElementById('fl-overlay').style.display='none'">
+<div id="fl-overlay" class="slide-pg" style="display:none;position:fixed;inset:0;z-index:2700;background:rgba(0,0,0,.78);backdrop-filter:blur(12px);align-items:flex-end;justify-content:center" onclick="if(event.target===this)pgClose('fl-overlay')">
   <div style="width:100%;max-width:520px;max-height:80vh;background:var(--bg2);border:1px solid var(--border2);border-bottom:none;border-radius:22px 22px 0 0;display:flex;flex-direction:column;animation:su .25s ease">
-    <div style="width:40px;height:4px;border-radius:2px;background:var(--border2);margin:10px auto 0;flex-shrink:0"></div>
+    <div class="pg-grip" style="width:40px;height:4px;border-radius:2px;background:var(--border2);margin:10px auto 0;flex-shrink:0"></div>
     <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 8px;flex-shrink:0">
       <div id="fl-title" style="font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800">Followers</div>
-      <button onclick="document.getElementById('fl-overlay').style.display='none'" style="background:var(--surf);border:none;color:var(--mu2);width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:.9rem">✕</button>
+      <button onclick="pgClose('fl-overlay')" style="background:var(--surf);border:none;color:var(--mu2);width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:.9rem">✕</button>
     </div>
     <div id="fl-body" style="flex:1;overflow-y:auto;padding:4px 14px 22px"></div>
   </div>
@@ -1174,7 +1175,7 @@ function doShare(postId) {
   else manual();
 }
 
-function closeProfOverlay() { document.getElementById('prof-overlay').style.display = 'none'; }
+function closeProfOverlay() { pgClose('prof-overlay'); }
 
 async function openFlList(userId, type) {
   const ov = document.getElementById('fl-overlay');

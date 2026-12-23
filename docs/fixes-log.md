@@ -1067,3 +1067,13 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 ### Creators see open Drops on the map too (23 Dec 2026)
 - `_setDropPins` adds an approved creator's `_discDrops` (open ones + their own unfinished ones) to the public crates; open ones get a green "Open" tag. "Details" in the map card opens `openDropCard`.
   Everyone else still gets only GET /drops/live. `dropPlaces` (creator routes only) now returns the place's id and pin. Taps on these aren't counted in Drop results.
+
+### Owner's feedback: Drop steps, vibe meter, Friends, page slides (23 Dec 2026)
+- Drop card (`openDropCard`): 7 numbered steps (`_DROP_STEPS`, `_dropSteps`) with "Your turn" / "Waiting for Pulsefy". The box for the video link (`#dc-link`) is inside step 5, open after check-in (it was a pop-up prompt).
+  Creator emails and bell rows link to `/?drops=mine&d=<id>`, which opens that card (`openMyDrops(id)`).
+- Admin → Drops: plain names (`_DROP_NAME`, `_DROP_GO`) and "What to do now" (`_DROP_DO`) on every card. A move button also saves what's typed in the edit fields. `#msg-drops` is fixed on screen (it was far above the list).
+- Vibe Meter removed from the event page: low scores discouraged organisers. Don't bring back a score that can look bad.
+- Friends page lists who you follow when it opens (`loadFriendList`), Followers is the other tab; the old list pop-up is gone.
+- `apps/shared/slide.js` (in <head>, not deferred): going between pages slides from the right, Back slides out (`pagereveal` + view transition types; older browsers just load). Full-screen overlays use class `slide-pg` + `pgClose(id)`.
+  Class `.pg` was already taken (pagination). Short pop-ups (comments, share, the Drop card) still come from the bottom.
+- Scheduled task "Pulsefy morning brief" has no connector saved. `create_trigger` with `connectors: ["Supabase"]` also saved none, so the owner has to switch it on in the task's settings.

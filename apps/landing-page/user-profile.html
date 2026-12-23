@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#160C32"/>
 <!-- Moving between Pulsefy pages: fade instead of a blank flash, and start fetching the next page as soon as a finger touches its link or button -->
 <style>@view-transition{navigation:auto}::view-transition-group(root){animation-duration:.18s}@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}</style>
+<script src="/apps/shared/slide.js"></script>
 <script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/api/*"}}]},"eagerness":"moderate"}]}</script>
 <script>(function(){ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'))) return;
   var seen = {};   // buttons that navigate in JS, e.g. onclick="location.href='/feeds'"
@@ -1652,10 +1653,10 @@ async function openFlList(type) {
   let ov = document.getElementById('fl-overlay');
   if (!ov) {
     ov = document.createElement('div');
-    ov.id = 'fl-overlay';
+    ov.id = 'fl-overlay'; ov.className = 'slide-pg';
     ov.style.cssText = 'display:none;position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.78);backdrop-filter:blur(12px);align-items:flex-end;justify-content:center';
-    ov.onclick = (e) => { if (e.target === ov) ov.style.display = 'none'; };
-    ov.innerHTML = `<div style="width:100%;max-width:520px;max-height:80vh;background:var(--bg2);border:1px solid var(--border2);border-bottom:none;border-radius:22px 22px 0 0;display:flex;flex-direction:column"><div style="width:40px;height:4px;border-radius:2px;background:var(--border2);margin:10px auto 0;flex-shrink:0"></div><div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 8px"><div id="fl-title" style="font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800">Followers</div><button onclick="document.getElementById('fl-overlay').style.display='none'" style="background:var(--surf);border:none;color:var(--mu2);width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:.9rem">✕</button></div><div id="fl-body" style="flex:1;overflow-y:auto;padding:4px 14px 22px"></div></div>`;
+    ov.onclick = (e) => { if (e.target === ov) pgClose('fl-overlay'); };
+    ov.innerHTML = `<div style="width:100%;max-width:520px;max-height:80vh;background:var(--bg2);border:1px solid var(--border2);border-bottom:none;border-radius:22px 22px 0 0;display:flex;flex-direction:column"><div style="width:40px;height:4px;border-radius:2px;background:var(--border2);margin:10px auto 0;flex-shrink:0"></div><div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 8px"><div id="fl-title" style="font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800">Followers</div><button onclick="pgClose('fl-overlay')" style="background:var(--surf);border:none;color:var(--mu2);width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:.9rem">✕</button></div><div id="fl-body" style="flex:1;overflow-y:auto;padding:4px 14px 22px"></div></div>`;
     document.body.appendChild(ov);
   }
   document.getElementById('fl-title').textContent = type === 'followers' ? 'Followers' : 'Following';

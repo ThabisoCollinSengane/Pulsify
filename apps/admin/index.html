@@ -1077,7 +1077,7 @@ body.as-open .as-sheet{display:flex}
       <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.03em;margin-bottom:4px">Drops</div>
       <div style="font-size:.82rem;color:var(--mu2)">A creator films a real visit; Pulsefy arranges the offer. Creators and businesses never get each other's contacts. No money moves in the app: budgets are records only.</div>
     </div>
-    <div id="msg-drops" class="msg"></div>
+    <div id="msg-drops" class="msg" style="position:fixed;top:76px;left:16px;right:16px;max-width:560px;z-index:300;background:#14101f;box-shadow:0 8px 24px rgba(0,0,0,.6)"></div>
     <div style="max-width:560px;margin-bottom:24px">
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b style="flex:1">Creators</b>
         <select class="inp" id="cr-status" onchange="loadCreators()" style="max-width:150px;flex:none"><option value="applied" selected>Applied</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="suspended">Suspended</option><option value="">All</option></select>
@@ -1086,6 +1086,7 @@ body.as-open .as-sheet{display:flex}
     </div>
     <div style="max-width:560px;display:flex;flex-direction:column;gap:10px;margin-bottom:24px">
       <b>New drop</b>
+      <div style="font-size:.78rem;line-height:1.6;color:var(--mu2)">1. Pick the place or event. 2. Give it a title, what to film, and what the creator gets. 3. Create it, then follow "What to do now" on its card below.</div>
       <div style="display:flex;gap:8px"><select class="inp" id="dr-kind" onchange="_drPick=null;_drRenderPick();document.getElementById('dr-results').innerHTML=''" style="flex:none;max-width:130px"><option value="venue">🏪 Place</option><option value="event">🎉 Event</option></select>
         <input class="inp" id="dr-search" placeholder="Search by name…" oninput="searchDropPlace(this.value)" autocomplete="off" style="min-width:0"/></div>
       <div id="dr-results" style="display:flex;flex-direction:column;gap:4px"></div>
@@ -3177,16 +3178,17 @@ async function createDrop() {
       pulsefy_budget_zar: funded === 'pulsefy' && val('dr-budget') !== '' ? Number(val('dr-budget')) : null,
       night, safety_plan: night ? _drSafety('dr-') : null,
     });
-    _drMsg('Drop created', true);
+    _drMsg('Drop created. Creators can\'t see it yet: tap "Open to creators" on its card below.', true);
     ['dr-title', 'dr-brief', 'dr-offer', 'dr-budget', 'dr-buddy', 'dr-ride', 'dr-checkin', 'dr-snotes'].forEach(id => { document.getElementById(id).value = ''; });
-    _drPick = null; _drRenderPick(); loadDrops();
+    _drPick = null; _drRenderPick(); await loadDrops();
+    document.getElementById('drops-list').firstElementChild?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   } catch (e) { _drMsg(e.message, false); }
   btn.disabled = false;
 }
 const _drLocal = iso => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 async function loadDrops() {
   const el = document.getElementById('drops-list'), f = document.getElementById('dr-filter');
-  if (f.options.length === 1) DROP_STATUSES.forEach(s => f.add(new Option(s, s)));
+  if (f.options.length === 1) DROP_STATUSES.forEach(s => f.add(new Option(_DROP_NAME[s] || s, s)));
   try {
     const [d, c] = await Promise.all([_drApi('drops' + (f.value ? '?status=' + encodeURIComponent(f.value) : '')), _drApi('creators?status=approved')]);
     _drCreators = c.creators || [];
@@ -3198,19 +3200,35 @@ async function loadDrops() {
     el.innerHTML = list.map(_drRender).join('');
   } catch (e) { el.innerHTML = `<div style="padding:20px;color:var(--pk)">${esc(e.message)}</div>`; }
 }
+// What the admin does at each step, and plain names for the steps and buttons
+const _DROP_NAME = { LEAD: 'Draft', PITCHED: 'Open to creators', ACCEPTED: 'Creator found', BRIEFED: 'Brief sent', SCHEDULED: 'Booked', IN_PROGRESS: 'Creator is filming', CONTENT_SUBMITTED: 'Video received', IN_REVIEW: 'Checking the video', APPROVED: 'Approved', POSTED: 'Live', COMPLETED: 'Done', REJECTED: 'Cancelled', SKIP_ATTEMPT: 'Skipped', NO_SHOW: 'No-show' };
+const _DROP_GO = { PITCHED: 'Open to creators', ACCEPTED: 'Give it to this creator', BRIEFED: 'Send the brief', SCHEDULED: 'Book this date', IN_PROGRESS: 'Check them in', CONTENT_SUBMITTED: 'Video is in', IN_REVIEW: 'Start checking', APPROVED: 'Approve the video', POSTED: 'Mark as live', COMPLETED: 'Finish and save results', REJECTED: 'Cancel this drop', SKIP_ATTEMPT: 'Skipped the visit', NO_SHOW: 'Creator didn\'t come' };
+const _DROP_DO = {
+  LEAD: 'Creators can\'t see it yet. Check the title, brief and offer, then tap "Open to creators".',
+  PITCHED: 'Wait: creators see it on Discover and the map, and the first to accept gets it. Or choose a creator below and tap "Give it to this creator".',
+  ACCEPTED: 'Your turn: write what to film in the brief below, then tap "Send the brief". The creator gets it by email.',
+  BRIEFED: 'Your turn: agree the visit with the place, set the date and time below, then tap "Book this date".',
+  SCHEDULED: 'Wait: on the day the creator taps Check in at the place. If that fails, tap "Check them in".',
+  IN_PROGRESS: 'Wait: the creator films, posts and sends the video link from their card. If they send it to you another way, paste it below and tap "Video is in".',
+  CONTENT_SUBMITTED: 'Your turn: open the video (the "content" link above) and tap "Start checking".',
+  IN_REVIEW: 'Your turn: is it a real visit, with the visit code? Tap "Approve the video". It then shows on the map.',
+  APPROVED: 'Your turn: once the creator\'s video is public, tap "Mark as live". The Watch button then works on the map.',
+  POSTED: 'Leave it live for about two weeks, then tap "Finish and save results".',
+};
 function _drRender(x) {
   const id = esc(x.id), sp = x.safety_plan || {};
   const opts = '<option value="">No creator</option>' + _drCreators.map(c =>
     `<option value="${esc(c.user_id)}"${c.user_id === x.creator_id ? ' selected' : ''}>${esc(_drHandles(c) || c.display_name || 'Creator')}</option>`).join('')
     + (x.creator_id && !_drCreators.some(c => c.user_id === x.creator_id) ? `<option value="${esc(x.creator_id)}" selected>${esc(x.creator ? _drHandles(x.creator) : 'Creator')} (not approved)</option>` : '');
   return `<div style="${_drCard}" id="drop-${id}">
-    <div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(x.title)}</b><span style="font-size:.72rem;color:var(--or)">${esc(x.status)}</span></div>
+    <div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(x.title)}</b><span style="font-size:.72rem;color:var(--or)">${esc(_DROP_NAME[x.status] || x.status)}</span></div>
+    ${_DROP_DO[x.status] ? `<div style="margin:8px 0;padding:10px 12px;border-radius:12px;background:rgba(255,122,47,.1);border:1px solid rgba(255,122,47,.4);font-size:.8rem;line-height:1.5"><b>What to do now</b><br>${esc(_DROP_DO[x.status])}</div>` : ''}
     <div style="font-size:.78rem;color:var(--mu2);margin-top:4px">${x.kind === 'event' ? '🎉' : '🏪'} ${esc(x.place?.name || x.business_id || x.event_id)}${x.night ? ' · 🌙 Night' : ''}${x.scheduled_for ? ' · ' + esc(new Date(x.scheduled_for).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })) : ''}</div>
     <div style="font-size:.76rem;color:var(--mu2);margin-top:4px">${x.offer_text ? esc(x.offer_text) + ' · ' : ''}${x.funded_by === 'pulsefy' ? 'Pulsefy provides' + (x.pulsefy_budget_zar != null ? ' (R' + esc(String(x.pulsefy_budget_zar)) + ')' : '') : 'Business provides'}</div>
     ${x.visit_code ? `<div style="font-size:.76rem;color:var(--mu2);margin-top:4px">🔑 PULSE-${esc(x.visit_code)} · 👣 ${esc(String(x.visits || 0))} visit${x.visits === 1 ? '' : 's'} counted</div>` : ''}
     <div style="font-size:.76rem;color:var(--cy);margin-top:4px">${x.creator ? esc(_drHandles(x.creator)) : 'No creator yet'}${x.content_url ? ` · <a href="${esc(x.content_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--cy)">content ↗</a>` : ''}</div>
     ${x.brief ? `<div style="font-size:.76rem;color:var(--mu);margin-top:6px;white-space:pre-wrap">${esc(x.brief)}</div>` : ''}
-    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:.8rem;color:var(--mu2);min-height:32px">✏️ Edit this drop</summary>
+    <details style="margin-top:10px"${['PITCHED', 'ACCEPTED', 'BRIEFED', 'IN_PROGRESS'].includes(x.status) ? ' open' : ''}><summary style="cursor:pointer;font-size:.8rem;color:var(--mu2);min-height:32px">✏️ Edit this drop</summary>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
         <input class="inp" id="dti-${id}" maxlength="80" placeholder="Title *" value="${esc(x.title || '')}"/>
         <textarea class="inp" id="dbr-${id}" maxlength="1000" rows="3" placeholder="Brief for the creator (what to film)" style="resize:vertical">${esc(x.brief || '')}</textarea>
@@ -3232,37 +3250,42 @@ function _drRender(x) {
       </div>
     </details>
     ${(x.moves || []).length || (x.back || []).length ? `<input class="inp" id="dn-${id}" maxlength="300" placeholder="Note for the history (optional)" style="width:100%;margin-top:10px;box-sizing:border-box"/>` : ''}
-    ${(x.moves || []).length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${x.moves.map(m => `<button class="btn ${['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(m) ? 'btn-pk' : 'btn-li'}" style="min-height:44px" data-id="${id}" data-st="${esc(m)}" onclick="moveDrop(this.dataset.id, this.dataset.st)">→ ${esc(m)}</button>`).join('')}</div>` : ''}
-    ${(x.back || []).length ? `<div style="display:flex;gap:8px;margin-top:8px"><select class="inp" id="db-${id}" style="flex:1;min-width:0">${x.back.map(m => `<option value="${esc(m)}">↩ Back to ${esc(m)}</option>`).join('')}</select>
+    ${(x.moves || []).length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${x.moves.map(m => `<button class="btn ${['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(m) ? 'btn-pk' : 'btn-li'}" style="min-height:44px" data-id="${id}" data-st="${esc(m)}" onclick="moveDrop(this.dataset.id, this.dataset.st)">${esc(_DROP_GO[m] || m)}</button>`).join('')}</div>` : ''}
+    ${(x.back || []).length ? `<div style="display:flex;gap:8px;margin-top:8px"><select class="inp" id="db-${id}" style="flex:1;min-width:0">${x.back.map(m => `<option value="${esc(m)}">↩ Back to ${esc(_DROP_NAME[m] || m)}</option>`).join('')}</select>
       <button class="btn btn-surf" style="min-height:44px;flex:none" data-id="${id}" onclick="moveDropBack(this.dataset.id)">Move back</button></div>
-      ${['APPROVED', 'POSTED'].includes(x.status) ? '<div style="font-size:.7rem;color:var(--mu);margin-top:4px">Live on the map now. Moving back to IN_REVIEW or earlier takes it off the map.</div>' : ''}` : ''}
+      ${['APPROVED', 'POSTED'].includes(x.status) ? '<div style="font-size:.7rem;color:var(--mu);margin-top:4px">Live on the map now. Moving back to "Checking the video" or earlier takes it off the map.</div>' : ''}` : ''}
     <button class="btn btn-surf" style="margin-top:8px;min-height:44px" data-id="${id}" onclick="toggleDropHistory(this.dataset.id)">🕘 History</button>
     <div id="dh-${id}" style="display:none;font-size:.74rem;color:var(--mu2);margin-top:8px"></div>
   </div>`;
 }
-async function saveDropDetails(id) {
+// The edit fields of a drop's card (null + message when the title is empty)
+function _drBody(id) {
   const g = k => document.getElementById(k);
   const funded = g('dfu-' + id).value, budget = g('dbu-' + id).value.trim();
-  if (!g('dti-' + id).value.trim()) { _drMsg('Add a title', false); return; }
+  if (!g('dti-' + id).value.trim()) { _drMsg('Add a title', false); return null; }
   const body = { creator_id: g('dc-' + id).value || null, content_url: g('du-' + id).value.trim() || null,
     scheduled_for: g('dt-' + id).value ? new Date(g('dt-' + id).value).toISOString() : null,
     title: g('dti-' + id).value.trim(), brief: g('dbr-' + id).value.trim(), offer_text: g('dof-' + id).value.trim(),
     funded_by: funded, pulsefy_budget_zar: funded === 'pulsefy' && budget !== '' ? Number(budget) : null,
     night: g('dni-' + id).checked };
   body.safety_plan = body.night ? _drSafety('ds-' + id + '-') : null;
+  return body;
+}
+async function saveDropDetails(id) {
+  const body = _drBody(id); if (!body) return;
   try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', body); _drMsg('Saved', true); loadDrops(); }
   catch (e) { _drMsg(e.message, false); }
 }
 async function moveDrop(id, status) {
-  if (['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(status) && !confirm('Move this drop to ' + status + '? This is final.')) return;
-  const n = document.getElementById('dn-' + id);
-  try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { status, note: n ? n.value.trim() : '' }); _drMsg('Moved to ' + status, true); loadDrops(); }
+  if (['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(status) && !confirm(_DROP_GO[status] + '? This is final.')) return;
+  const n = document.getElementById('dn-' + id), body = _drBody(id); if (!body) return;   // what you typed is saved with the move
+  try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { ...body, status, note: n ? n.value.trim() : '' }); _drMsg('Done: ' + (_DROP_NAME[status] || status), true); loadDrops(); }
   catch (e) { _drMsg(e.message, false); }
 }
 async function moveDropBack(id) {
   const st = document.getElementById('db-' + id).value, n = document.getElementById('dn-' + id);
-  if (!confirm('Move this drop back to ' + st + '?')) return;
-  try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { status: st, note: n ? n.value.trim() : '' }); _drMsg('Moved back to ' + st, true); loadDrops(); }
+  if (!confirm('Move this drop back to "' + (_DROP_NAME[st] || st) + '"?')) return;
+  try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { status: st, note: n ? n.value.trim() : '' }); _drMsg('Moved back to ' + (_DROP_NAME[st] || st), true); loadDrops(); }
   catch (e) { _drMsg(e.message, false); }
 }
 async function toggleDropHistory(id) {
@@ -3271,7 +3294,7 @@ async function toggleDropHistory(id) {
   el.style.display = ''; el.textContent = 'Loading…';
   try {
     const d = await _drApi('drops/' + encodeURIComponent(id) + '/history');
-    el.innerHTML = (d.history || []).map(h => `<div style="padding:4px 0;border-top:1px solid var(--border)">${esc(new Date(h.created_at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }))} · ${esc(h.from_status || 'new')} → <b>${esc(h.to_status)}</b>${h.actor_name ? ' · ' + esc(h.actor_name) : ''}${h.note ? '<br>' + esc(h.note) : ''}</div>`).join('') || 'No history';
+    el.innerHTML = (d.history || []).map(h => `<div style="padding:4px 0;border-top:1px solid var(--border)">${esc(new Date(h.created_at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }))} · ${esc(_DROP_NAME[h.from_status] || h.from_status || 'new')} → <b>${esc(_DROP_NAME[h.to_status] || h.to_status)}</b>${h.actor_name ? ' · ' + esc(h.actor_name) : ''}${h.note ? '<br>' + esc(h.note) : ''}</div>`).join('') || 'No history';
   } catch (e) { el.textContent = e.message; }
 }
 
