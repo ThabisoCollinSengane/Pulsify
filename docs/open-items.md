@@ -29,7 +29,7 @@ Asked, no answer yet: show finished Drops to everyone on Discover? Unused files:
 `apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
 ## Next up
-- **Business dashboard (asked 23 Dec):** "some of the forms there need a lot of work, and setting up the profile". Not rebuilt yet; follow the organiser rebuild (21 Dec): short steps, Lumi fills, one task per screen.
+- **Business dashboard (asked 23 Dec): BUILT 23 Dec** (fixes-log): setup list on Home, Profile in five parts, poster-first event form, simpler menu form. Not tested signed in on the live site; the owner should post one real poster from a business account.
 
 ## Waiting on the owner
 - **Admin Drops redesign (23 Dec):** boxes + one page per Drop is live; waiting for the owner's reaction after running the test Drop.
