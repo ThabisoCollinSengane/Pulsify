@@ -37,7 +37,7 @@ function readPlayer(text) {
   const counts = t < 0 ? [] : l.slice(t + 1).map(num).filter(n => n != null);
   return {
     account: /^[A-Za-z0-9._]{1,30}$/.test(l[1] || '') ? l[1] : null,
-    caption: l.slice(2, t < 0 ? undefined : Math.max(2, t - 1)).join(' ').slice(0, 1000),
+    caption: l.slice(2, t < 0 ? undefined : Math.max(2, t - 1)).join(' ').replace(/\s*more$/, '').slice(0, 1000),   // "more" is the player's button
     likes: counts[0] ?? null, comments: counts[1] ?? null, shares: counts[2] ?? null,
   };
 }

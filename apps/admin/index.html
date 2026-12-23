@@ -3471,7 +3471,7 @@ function _drLumi(x) {
     up: () => [
       line('✅', 'The video is up on TikTok'),
       c.account_ok === false ? line('⚠️', `It's on @${esc(c.account)}, but this creator is saved as @${esc(want || '')}`, 'Check it\'s the same person.') : line(c.account_ok ? '✅' : '👤', `Posted by @${esc(c.account)}`),
-      c.code_ok ? line('✅', 'The visit code is in the caption') : line('👂', `Listen for the visit code PULSE-${esc(x.visit_code)}`, 'It isn\'t in the caption, and Lumi can\'t hear the video.'),
+      c.code_ok ? line('✅', 'The visit code is in the caption') : line('👂', `Listen for the visit code PULSE-${esc(x.visit_code)}`, 'Lumi didn\'t see it in the caption, and can\'t hear the video.'),
     ],
     down: () => [line('⚠️', 'This video isn\'t on TikTok now', `It may be private or deleted${c.down_since ? ', since ' + esc(_dlWhen(c.down_since)) : ''}. Ask the creator to put it back.`)],
     no_video: () => [line('⚠️', 'This link isn\'t a video', 'It goes to a profile or a page. Paste the link of the video itself.')],
@@ -4908,7 +4908,7 @@ async function adminSqpFeature(promoId, on) {
     drops: r => [
       str(r.title) || 'Drop',
       join([_DROP_NAME[r.status] || '', str(r.place), r.visit ? saWhen(r.visit) : '', r.video === 'no link yet' ? '' : 'video ' + str(r.video), count(r.likes, 'likes')]),
-      ['Open the Drop', async () => { openTab('drops'); if (!_drList.some(d => d.id === r.id)) await loadDrops(); openAdminDrop(r.id); }],
+      ['Open the Drop', async () => { if (_drOpen) close(); else openTab('drops'); if (!_drList.some(d => d.id === r.id)) await loadDrops(); openAdminDrop(r.id); }],
     ],
     find_business: r => [
       str(r.name) || 'Unnamed listing',

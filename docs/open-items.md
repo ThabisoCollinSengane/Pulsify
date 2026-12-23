@@ -29,7 +29,7 @@ Asked, no answer yet: show finished Drops to everyone on Discover? Unused files:
 `apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
 ## Next up
-- **Lumi in Drops (asked 23 Dec, waiting for the owner's go):** (1) link check on submit and again every 12 h: is the TikTok up, right account, caption (TikTok oEmbed, free, GitHub Actions); (2) brief as tick-off points, Lumi compares caption + cover picture, the admin still watches and decides (Lumi can't watch video); (3) views/likes every 12 h via the existing Apify account (paid credit; TikTok's terms don't allow scraping) or the creator connecting TikTok (official, needs app approval); (4) Lumi button inside a Drop (`.as-fab` z 790 sits under `#drop-pane` 1002) and Drop lookups in ASSIST_SYSTEM. Lumi suggests, a person confirms.
+- **Lumi in Drops (owner said yes 23 Dec): BUILT 23 Dec** (fixes-log). Not testable from the sandbox: Lumi's real answers on a video, a signed-in admin. Owner: fix the creator's TikTok name (@plusefysa is saved, the video is on @pulsefyzn); the All White Picnic test Drop links to a profile, not a video. Not built: views (the TikTok player doesn't show them), Instagram checks, Lumi hearing the video, Lumi on other admin tools.
 - **Business dashboard (asked 23 Dec): BUILT 23 Dec** (fixes-log): setup list on Home, Profile in five parts, poster-first event form, simpler menu form. Not tested signed in on the live site; the owner should post one real poster from a business account.
 
 ## Waiting on the owner
