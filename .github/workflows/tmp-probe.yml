@@ -3,11 +3,35 @@ on: { push: { branches: ['claude/**'], paths: ['.github/workflows/tmp-probe.yml'
 jobs:
   p:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - run: |
-          for u in https://www.tiktok.com/@scout2015/video/6718335390845095173 https://www.tiktok.com/@scout2015/video/6718335390845095999 https://www.tiktok.com/@wrongname/video/6718335390845095173 "https://www.tiktok.com/@scout2015/video/6718335390845095173?_r=1&_t=x"; do
-            echo "== $u"; curl -sG -m 15 -w '\n%{http_code}\n' --data-urlencode "url=$u" https://www.tiktok.com/oembed | sed -E 's/"html":"[^>]*>[^"]*"//' | cut -c1-900
-          done
-          echo "== short"; curl -s -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' https://vm.tiktok.com/ZMabcdef1/
-          curl -s -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' https://www.tiktok.com/t/ZTabcdef1/
+          curl -sG -m 15 --data-urlencode "url=https://www.tiktok.com/@scout2015/video/6718335390845095173" https://www.tiktok.com/oembed; echo
+          curl -s -m 10 -o /dev/null -w 'RESULT short %{http_code} %{redirect_url}\n' https://vt.tiktok.com/ZSG3Ghbw1/
+          export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1; npm i --no-save --silent playwright@1.49.1
+          cat > p.cjs <<'JS'
+          const { chromium } = require('playwright'), http = require('http');
+          (async () => {
+            const L = await fetch('https://vt.tiktok.com/ZSG3Ghbw1/', { redirect: 'manual' }).then(r => r.headers.get('location') || '').catch(e => String(e));
+            const own = (L.match(/\/(?:video|photo)\/(\d+)/) || L.match(/\/v\/(\d+)/) || [])[1];
+            http.createServer((q, s) => { s.setHeader('content-type', 'text/html'); const id = q.url.slice(1); s.end(`<script>window.m=[];addEventListener('message',e=>m.push(e.data))</script><iframe id=f allow="autoplay;fullscreen" style="width:390px;height:700px;border:0" src="https://www.tiktok.com/player/v1/${id}?autoplay=1&muted=1&description=1&music_info=1"></iframe>`); }).listen(8123);
+            const b = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+            require('fs').mkdirSync('out');
+            await Promise.all([['good', '6718335390845095173'], ['bad', '6718335390845095999'], ['own', own]].filter(x => x[1]).map(async ([n, id]) => {
+              const p = await b.newPage({ viewport: { width: 400, height: 720 } });
+              const st = []; p.on('response', r => { if (/tiktok\.com\/(player|api|embed)/.test(r.url())) st.push(r.status() + ' ' + r.url().slice(0, 110)); });
+              await p.goto('http://localhost:8123/' + id); await p.waitForTimeout(9000);
+              const f = p.frames()[1];
+              const info = await f.evaluate(() => { const v = document.querySelector('video'); return { text: document.body.innerText.slice(0, 400), v: v && { d: v.duration, t: v.currentTime, w: v.videoWidth, e: v.error && v.error.code } }; }).catch(e => String(e));
+              const msgs = await p.evaluate(() => { const s = {}; m.forEach(x => { const k = x && x.type || typeof x; (s[k] = s[k] || []).length < 3 && s[k].push(x && x.value); }); return s; });
+              console.log('RESULT', n, id, JSON.stringify({ info, msgs, st: st.slice(0, 5) })); await p.screenshot({ path: 'out/' + n + '.png' });
+            }));
+            await b.close(); process.exit();
+          })();
+          JS
+          node p.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe, path: out, retention-days: 1 }
