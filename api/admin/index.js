@@ -162,7 +162,7 @@ function cleanDrop(b) {
 const dropCheck = d => d.video_check && d.video_check.url === d.content_url ? d.video_check : null;
 // The brief as separate things to tick off: one per line, or per sentence when it's one paragraph
 const dropPoints = brief => {
-  const lines = String(brief || '').split('\n').map(l => l.replace(/^[\s•*\-–\d.)]+(?=\S)/, '').trim()).filter(Boolean);
+  const lines = String(brief || '').split('\n').map(l => l.replace(/^\s*(?:[•*\-–]|\d+[.)])\s+/, '').trim()).filter(Boolean);
   return (lines.length > 1 ? lines : String(lines[0] || '').split(/(?<=[.!?])\s+/)).map(l => l.trim()).filter(l => l.length > 2).slice(0, 12);
 };
 const dropLumiKey = d => { const c = dropCheck(d); return c ? [d.content_url, c.pics_at || '', dropPoints(d.brief).join('|')].join('#') : ''; };
