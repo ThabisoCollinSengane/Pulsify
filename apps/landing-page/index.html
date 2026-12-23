@@ -5537,13 +5537,16 @@ async function loadDiscoverDrops() {
   const wrap = document.getElementById('disc-drops-wrap'), row = document.getElementById('disc-drops-row');
   if (!wrap) return;
   try {
-    if (!currentUser) { wrap.style.display = 'none'; return; }
+    // Not (or no longer) a creator: hide the row and take their private boxes off the map
+    const none = () => { wrap.style.display = 'none'; _discDrops = []; _setDropPins(); closeDropCard(); };
+    if (!currentUser) return none();
     if (!_dropCreator || _dropCreator.uid !== currentUser.id) {
       const j = await Api.get('/creator/me', { auth: true });
       _dropCreator = { uid: currentUser.id, ok: j.creator?.status === 'approved' };
     }
-    if (!_dropCreator.ok) { wrap.style.display = 'none'; return; }
+    if (!_dropCreator.ok) return none();
     const [av, my] = await Promise.all([Api.get('/drops/available', { auth: true }), Api.get('/drops/mine', { auth: true })]);
+    if (currentUser?.id !== _dropCreator.uid) return none();   // signed out while loading
     // Small boxes: yours first (the ones waiting for you in front), then open ones. A tap opens the card.
     const now = d => ['SCHEDULED', 'IN_PROGRESS'].includes(d.status) ? 0 : d.status === 'COMPLETED' ? 3 : 1;
     _discDrops = [...(my.drops || []).filter(d => now(d) === 0 || _DROP_STEP[d.status]), ...(av.drops || []).map(d => ({ ...d, status: 'OPEN' }))]
@@ -9870,6 +9873,7 @@ async function initSupabaseSession() {
         const btn = document.getElementById('auth-btn');
         if (btn) { btn.textContent = 'Sign In'; btn.onclick = null; delete btn.dataset.href; }
         renderProfile();
+        loadDiscoverDrops();   // clears a creator's Drops
       } catch(e) {}
     }
   });
