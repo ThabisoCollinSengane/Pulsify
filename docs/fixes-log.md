@@ -1083,3 +1083,12 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
   A tap opens `#drop-pane` (`openAdminDrop`, slides in, phone Back closes it): place picture, "What to do now" with only that step's field (`_DROP_FIELD`) and button, facts, then "Edit details" and "Cancel, go back or see history" folded.
 - New drop is its own page: upcoming events with picture, date and venue show before typing (`GET /admin/events?filter=all&upcoming=1`); the picked one stays on screen with Change. Admin events and drops routes now return the picture.
 - Save changes sends only the changed fields too (`_drChanged`), like the move buttons.
+
+### Admin rebuild: Home, 5 groups, labels everywhere (23 Dec 2026)
+- Owner: "so many things, some I don't even use… the useful information is not showing". 21 tabs → bottom bar Home / Listings / Grow / People / More, colours and rows like the organiser dashboard.
+  `ADM_GROUPS` holds every tool once (a new tool = one row there + its `tab-<id>` + a line in `switchTab`). The old `.tab-nav` is still in the page but hidden: the assistant's `openTab` looks its buttons up.
+  Banners, Missions and Squad deals sit under "Used less often" (Banners has never had a row). Nothing was removed.
+- `GET /admin/home` (service role, admin only): waiting items (count + oldest), last 7 days, events per genre (own + stored Quicket list, kept 10 min), places per type. Each part is null if it fails. Hot/warm/cold comes from `GET /leads?limit=1&status=new`.
+  "Nothing coming up for…" = music genres (the ones before `music` in the taxonomy) with no upcoming event. All label names come from `taxonomy.js`.
+- Events: cards with picture and every label, "No genre / No vibe / No pin" marked, filter by label, opens on Coming up. Places: cards instead of the coordinates table, chips per type plus No pin / No picture / No tags / Run by owner / Taken down.
+- `switchTab` pushes history (phone Back works between tools; a reload stays on the tool). `/leads?heat=hot|warm|cold` opens that filter.
