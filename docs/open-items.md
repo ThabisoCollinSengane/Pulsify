@@ -23,7 +23,9 @@ Mock-ups show "Get tickets", "Selling fast", "rooms left", ratings and crowd cou
 Every page at phone + desktop width, every button on every page/dashboard (writes stubbed), all public API routes.
 Not testable from the sandbox: a real signed-in session on the live site, real Lumi answers, email sending.
 Mzoli's Place and The Joint Jazz Cafe: taken down 22 Dec at the owner's request (`is_active=false`, reversible). Owner is keeping the test business
-accounts for now. Owner also keeps the 3 TEST Drops for now (one shows as a box on the live map). Unused files: `apps/map/index.html`, `apps/landing-page/storage.js`,
+accounts for now. Owner also keeps the 3 TEST Drops for now (one shows as a box on the live map).
+A 4th, open test Drop (`50036984…`, All White Picnic) was added 23 Dec so the owner can try accepting one on Discover as GrokDurban (the only approved creator).
+Asked, no answer yet: show finished Drops to everyone on Discover? Unused files: `apps/map/index.html`, `apps/landing-page/storage.js`,
 `apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
 ## Waiting on the owner
