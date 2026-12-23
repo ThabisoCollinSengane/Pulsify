@@ -1,0 +1,14 @@
+name: Drop check test
+on: { push: { branches: ['claude/**'], paths: ['.github/workflows/tmp-drop-test.yml'] } }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --silent && npm i --no-save --no-package-lock --silent playwright@1.49.1
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: for i in 3572a4c8-a14b-40e4-a7ca-0bf187962fbc a56d0ad3-8cdb-487f-aa84-31d7e97abd5b; do DROP_ID=$i node scripts/drop-check.js; done
+        env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
