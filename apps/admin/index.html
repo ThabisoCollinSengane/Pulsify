@@ -3080,7 +3080,7 @@ async function toggleAdminMission(id, active) {
 
 /* ── Drops — api/admin /admin/creators + /admin/drops, db/drops.sql ── */
 const DROP_STATUSES = ['LEAD','PITCHED','ACCEPTED','BRIEFED','SCHEDULED','IN_PROGRESS','CONTENT_SUBMITTED','IN_REVIEW','APPROVED','POSTED','COMPLETED','REJECTED','SKIP_ATTEMPT','NO_SHOW'];
-let _drPick = null, _drSearchT = null, _drCreators = [];
+let _drPick = null, _drSearchT = null, _drCreators = [], _drBase = {};   // _drBase: each drop as it was loaded
 const _drCard = 'background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px';
 const _drHandles = c => [c.handle_instagram ? 'IG @' + c.handle_instagram : '', c.handle_tiktok ? 'TikTok @' + c.handle_tiktok : ''].filter(Boolean).join(' · ');
 function _drMsg(text, ok) {
@@ -3198,6 +3198,7 @@ async function loadDrops() {
     const list = d.drops || [];
     if (!list.length) { el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--mu)">No drops yet</div>'; return; }
     el.innerHTML = list.map(_drRender).join('');
+    _drBase = {}; list.forEach(x => { _drBase[x.id] = { from: x.status, body: _drBody(x.id) || {} }; });
   } catch (e) { el.innerHTML = `<div style="padding:20px;color:var(--pk)">${esc(e.message)}</div>`; }
 }
 // What the admin does at each step, and plain names for the steps and buttons
@@ -3278,14 +3279,16 @@ async function saveDropDetails(id) {
 }
 async function moveDrop(id, status) {
   if (['REJECTED', 'NO_SHOW', 'SKIP_ATTEMPT'].includes(status) && !confirm(_DROP_GO[status] + '? This is final.')) return;
-  const n = document.getElementById('dn-' + id), body = _drBody(id); if (!body) return;   // what you typed is saved with the move
-  try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { ...body, status, note: n ? n.value.trim() : '' }); _drMsg('Done: ' + (_DROP_NAME[status] || status), true); loadDrops(); }
+  const n = document.getElementById('dn-' + id), body = _drBody(id), base = _drBase[id]; if (!body || !base) return;
+  // What you changed is saved with the move; untouched fields aren't sent, so a creator's newer change is never overwritten
+  Object.keys(body).forEach(k => { if (JSON.stringify(body[k]) === JSON.stringify(base.body[k])) delete body[k]; });
+  try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { ...body, status, from: base.from, note: n ? n.value.trim() : '' }); _drMsg('Done: ' + (_DROP_NAME[status] || status), true); loadDrops(); }
   catch (e) { _drMsg(e.message, false); }
 }
 async function moveDropBack(id) {
   const st = document.getElementById('db-' + id).value, n = document.getElementById('dn-' + id);
   if (!confirm('Move this drop back to "' + (_DROP_NAME[st] || st) + '"?')) return;
-  try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { status: st, note: n ? n.value.trim() : '' }); _drMsg('Moved back to ' + (_DROP_NAME[st] || st), true); loadDrops(); }
+  try { await _drApi('drops/' + encodeURIComponent(id), 'PATCH', { status: st, from: _drBase[id]?.from, note: n ? n.value.trim() : '' }); _drMsg('Moved back to ' + (_DROP_NAME[st] || st), true); loadDrops(); }
   catch (e) { _drMsg(e.message, false); }
 }
 async function toggleDropHistory(id) {

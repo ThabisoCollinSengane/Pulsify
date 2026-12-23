@@ -5471,13 +5471,13 @@ function _dropSteps(d) {
 // Me tab → "My Drops" (and creator notifications): Discover, scrolled to the Drops boxes.
 function openMyDrops(id) {   // id: opens that Drop's card (email and notification links)
   showTab('discover');
-  loadDiscoverDrops();
+  loadDiscoverDrops().then(() => { if (id) openDropCard(id); });
   let tries = 0;
   const go = () => {
     const w = document.getElementById('disc-drops-wrap');
-    if (w && w.style.display !== 'none') { w.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (id) openDropCard(id); return; }
+    if (w && w.style.display !== 'none') { w.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (++tries >= 20) return;
-    if (tries % 6 === 0) loadDiscoverDrops();   // sign-in wasn't known yet
+    if (tries % 6 === 0) loadDiscoverDrops().then(() => { if (id) openDropCard(id); });   // sign-in wasn't known yet
     setTimeout(go, 250);
   };
   setTimeout(go, 300);
@@ -8386,6 +8386,8 @@ async function toggleFollow(targetId, btn) {
       _squadFollowing.add(targetId);
       btn.className='vb cd'; btn.textContent='✓ Following'; showToast('🔥 Following!');
     }
+    if (_frType === 'following') loadFriendList('following');
+    loadMeFollowCounts();
   } catch(e) { showToast('Error: '+e.message); console.error(e); }
   btn.disabled = false;
 }
