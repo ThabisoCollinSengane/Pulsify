@@ -17,13 +17,14 @@ if (ONE && !/^[0-9a-f-]{36}$/i.test(ONE)) { console.error('Invalid DROP_ID'); pr
 
 const tiktok = u => { try { const h = new URL(u).hostname.toLowerCase(); return h === 'tiktok.com' || h.endsWith('.tiktok.com'); } catch (_) { return false; } };
 const videoId = u => (String(u).match(/\/(?:video|photo|v|embed|player\/v1)\/(\d{8,25})/) || [])[1] || null;
-// Share links (vt.tiktok.com/…) forward to the real address
+// Share links (vt.tiktok.com/…) forward to the real address. null = really a profile or page, 'unknown' = TikTok didn't say.
 async function findId(url) {
   for (let i = 0; i < 4 && tiktok(url); i++) {
     if (videoId(url)) return videoId(url);
     const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
     const to = r.headers.get('location');
-    if (!to) return null;
+    const short = /^(vt|vm)\./.test(new URL(url).hostname) || /^\/t\//.test(new URL(url).pathname);
+    if (!to) return short || r.status >= 400 ? 'unknown' : null;
     url = new URL(to, url).href;
   }
   return null;
@@ -109,19 +110,20 @@ async function pictures(browser, port, id) {
       const c = { url: d.content_url, at: new Date().toISOString(), hist: old.hist || [], pics_at: old.pics_at || null };
       if (!tiktok(d.content_url)) c.state = 'other';
       else {
-        const id = await findId(d.content_url);
+        const id = await findId(d.content_url).catch(() => 'unknown');
         if (!id) c.state = 'no_video';
         else {
           asked++;
-          let r = await look(browser, port, id);
-          if (r.state !== 'up') r = await look(browser, port, id);   // never call a video down on one try
+          let r = id === 'unknown' ? { state: 'unknown' } : await look(browser, port, id);
+          if (id !== 'unknown' && r.state !== 'up') r = await look(browser, port, id);   // never call a video down on one try
           Object.assign(c, r);
-          if (r.state === 'unknown') unsure++;
+          if (r.state === 'unknown') { unsure++; if (old.state === 'down') { c.state = 'down'; c.down_since = old.down_since; } }   // still down until it's seen again
           if (r.state === 'up') {
             const want = handles[d.creator_id];
             c.account_ok = want ? want.toLowerCase() === r.account.toLowerCase() : null;
             c.code_ok = new RegExp('PULSE[\\s-]*' + d.visit_code, 'i').test(r.caption);
-            if (!c.pics_at || ONE) {
+            if (!ACTIVE.includes(d.status)) c.pics_at = null;   // pictures are only kept while a Drop is running
+            else if (!c.pics_at || ONE) {
               const pic = await pictures(browser, port, id).catch(e => { console.log('  pictures:', e.message.slice(0, 150)); return null; });
               if (pic) { must(await db.storage.from(BUCKET).upload(d.id + '.jpg', pic, { contentType: 'image/jpeg', upsert: true })); c.pics_at = c.at; }
             }
@@ -131,6 +133,9 @@ async function pictures(browser, port, id) {
       }
       if (d.status === 'POSTED') {
         const n = await dropResults(db, d);
+        // Another run may have saved a check since this one started
+        const now = must(await db.from('drops').select('video_check').eq('id', d.id).single()).video_check;
+        if (now && now.url === d.content_url) c.hist = now.hist || [];
         c.hist = [...c.hist, { at: c.at, likes: c.likes ?? null, comments: c.comments ?? null, shares: c.shares ?? null, seen: n.view + n.pin, directions: n.directions, tickets: n.tickets, visits: n.visits }].slice(-KEEP);
       }
       // Only if the link wasn't changed while this ran
@@ -140,10 +145,11 @@ async function pictures(browser, port, id) {
   }
   await browser.close(); server.close();
 
-  // Pictures are only kept while a Drop is running
+  // Pictures are only kept while a Drop is running (asked again: a creator may have sent a video meanwhile)
   if (!ONE) {
     const files = must(await db.storage.from(BUCKET).list('', { limit: 1000 })) || [];
-    const gone = files.map(f => f.name).filter(n => !drops.some(d => d.id + '.jpg' === n));
+    const live = must(await db.from('drops').select('id').in('status', ACTIVE).limit(1000));
+    const gone = files.map(f => f.name).filter(n => !live.some(d => d.id + '.jpg' === n));
     if (gone.length) must(await db.storage.from(BUCKET).remove(gone));
   }
   if (failed || (asked && unsure === asked)) { console.error('Some checks did not work'); process.exit(1); }
