@@ -1506,6 +1506,7 @@ async function doLogoutInline(dest) {
 
 window.addEventListener('popstate', e => {
   const pg = document.getElementById('pf-page');
+  if (pg.style.display !== 'none' && document.getElementById('biz-location-sheet').classList.contains('open')) { closeSheet('biz-location-sheet'); history.pushState({ tab: 'profile', part: 1 }, ''); return; }
   if (pg.style.display !== 'none' && !pg.classList.contains('out')) {   // Back closes the open part of the profile first
     if (_pfDirty() && !confirm('Leave without saving your changes?')) { history.pushState({ tab: 'profile', part: 1 }, ''); return; }
     pgClose('pf-page'); renderProfile(); return;
@@ -2164,10 +2165,13 @@ function _evFill(d) {
   if (!el('genre').value && (d.genres || []).length) _evGenre(d.genres.join(','));
   if (Array.isArray(d.tiers) && d.tiers.length && !el('price').value && !el('free').checked) {
     const paid = d.tiers.map(t => +t.price || 0).filter(v => v > 0);
-    el('free').checked = !paid.length; el('price').value = paid.length ? Math.min(...paid) : ''; bizFreeChanged();
+    // Not sure it's free: leave it open for the owner, never tick Free for them
+    el('free').checked = !paid.length && !unsure.has('price'); el('price').value = paid.length ? Math.min(...paid) : ''; bizFreeChanged();
+    if (unsure.has('price')) el('price').classList.add('chk');
   }
   ['name', 'date', 'venue', 'city', 'genre'].forEach(k => { if (!el(k).value) el(k).classList.add('chk'); });
   if (!el('free').checked && !el('price').value) el('price').classList.add('chk');
+  if (document.querySelector('#ev-more .ff.chk')) el('more').open = true;
   _evLumi(document.querySelector('#event-sheet .ff.chk') ? 'Lumi filled it in. Check the orange boxes.' : 'Lumi filled it in. Check it, then post.');
 }
 function _evGenre(v) {
@@ -2489,7 +2493,7 @@ async function renderMenu() {
       addBtn.setAttribute('onclick', "toast('Free plan: max 10 menu items', 'err')");
     } else {
       addBtn.textContent = '+ Item';
-      addBtn.setAttribute('onclick', "openSheet('menu-sheet')");
+      addBtn.setAttribute('onclick', 'tryAddMenuItem()');
     }
   }
   // Free account cap warning
@@ -2904,11 +2908,12 @@ async function pfOpen(id) {
   const pg = document.getElementById('pf-page');
   if (pg.style.display === 'none') { pg.style.display = 'flex'; history.pushState({ tab: 'profile', part: 1 }, ''); }
   if (id === 'place') loadBizLocationStatus();
-  if (id === 'hours') await renderHoursEditor();
-  if (id === 'contact') await loadBizSocialLinks();
+  const save = document.getElementById('pf-save-btn'); save.disabled = true;   // nothing to save until it has loaded
+  try { if (id === 'hours') await renderHoursEditor(); if (id === 'contact') await loadBizSocialLinks(); } finally { save.disabled = false; }
   _pfWas = _pfNow();
 }
 async function pfSave() {
+  const part = _pfPart, pg = document.getElementById('pf-page');
   const btn = document.getElementById('pf-save-btn');
   btn.disabled = true; btn.textContent = 'Saving…';
   let ok = false;
@@ -2916,6 +2921,7 @@ async function pfSave() {
   catch (e) { toast('Could not save. Check your signal and try again.', 'err'); }
   btn.disabled = false; btn.textContent = 'Save';
   if (!ok) return;
+  if (pg.style.display === 'none' || pg.classList.contains('out') || _pfPart !== part) return renderProfile();   // left while it was saving
   _pfWas = '';
   toast('Saved. People can see it now ✅', 'ok');
   history.back();   // closes the part and refreshes the list
