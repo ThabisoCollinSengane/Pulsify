@@ -247,7 +247,7 @@ button.hm-b{min-height:44px;cursor:pointer}
 </style>
 <style>
 /* ── Pulsefy assistant (✨ button + chat sheet, signed-in admins). Script at the end of <body>.
-   Above #user-notif-modal (999); this page has no toast. ── */
+   The button sits under pop-ups (790), the chat above them (1010). ── */
 .as-fab{position:fixed;right:16px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:790;width:56px;height:56px;border-radius:50%;border:none;background:linear-gradient(135deg,#B026FF,#FF5C00);color:#fff;font-size:1.4rem;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.1);display:none;align-items:center;justify-content:center}
 body.as-on .as-fab{display:flex}
 body.as-open .as-fab{display:none}
@@ -347,7 +347,6 @@ body.as-open .as-sheet{display:flex}
   <div class="logo"><div class="dot"></div>PULSEFY</div>
   <div style="display:flex;align-items:center;gap:10px">
     <span class="admin-badge">🔐 Admin Panel</span>
-    <button class="btn btn-surf" onclick="signOutAdmin()" id="logout-btn" style="display:none">Sign Out</button>
   </div>
 </div>
 
@@ -1419,13 +1418,11 @@ async function checkSession() {
 function showAdminUI() {
   document.getElementById('auth-gate').style.display  = 'none';
   document.getElementById('admin-main').style.display  = 'block';
-  document.getElementById('logout-btn').style.display  = 'block';
-  document.getElementById('logout-btn').style.display  = 'none';   // it's under More now
   _admMenus();
   const last = history.state?.tab;   // a reload stays on the screen you were on
   history.replaceState({ tab: _admGroup(last) ? last : 'home' }, '');
   switchTab(history.state.tab, null, true);
-  if (currentTab !== 'home') loadHome();   // the counts on the bottom bar
+  if (_admGroup(currentTab) !== currentTab) loadHome();   // the counts on the bottom bar
 }
 
 /* ── Home, the five groups and the bottom bar. Every tool lives in one group; `n` = the /admin/home counts on its row ── */
@@ -1515,9 +1512,10 @@ async function loadHome() {
   try { h = await get('/admin/home'); }
   catch (e) { if (seq === _homeSeq && !_home) { document.getElementById('hm-s').textContent = ''; el.innerHTML = `<h2>Couldn't load this</h2><div class="hm-s">${esc(e.message)}</div><button class="btn btn-surf" style="min-height:44px" onclick="loadHome()">Try again</button>`; } return; }
   if (seq !== _homeSeq) return;
-  h.heat = _home?.heat;
+  h.heat = _home?.heat; h.heatAt = _home?.heatAt;
   _home = h; _admMenus(); _renderHome();
-  try { const l = await get('/leads?limit=1&status=new'); if (seq === _homeSeq) { _home.heat = l.by_heat; _renderHome(); } } catch (_) { /* the leads card stays out */ }
+  if (Date.now() - (h.heatAt || 0) < 300000) return;   // that count reads every lead, so at most every 5 min
+  try { const l = await get('/leads?limit=1&status=new'); if (seq === _homeSeq) { _home.heat = l.by_heat; _home.heatAt = Date.now(); _renderHome(); } } catch (_) { /* the leads card stays out */ }
 }
 function _renderHome() {
   const h = _home, w = h.waiting, rows = ADM_WAIT.filter(r => w[r[0]]?.n), total = rows.reduce((n, r) => n + w[r[0]].n, 0), failed = ADM_WAIT.some(r => !w[r[0]]);
@@ -1568,7 +1566,7 @@ function switchTab(tab, btn, noPush) {
   if (btn) btn.classList.add('active');
   document.getElementById(`tab-${tab}`).classList.add('active');
   
-  if (tab === 'home') loadHome();
+  if (g === tab) loadHome();   // Home and the menus: fresh counts
   else if (tab === 'users' && !ALL_USERS.length) loadUsers();
   else if (tab === 'businesses' && !ALL_BIZ.length) loadBusinesses();
   else if (tab === 'events') loadPendingEvents();
@@ -2234,7 +2232,7 @@ async function loadPendingEvents() {
   const filter = document.getElementById('evt-filter')?.value || 'upcoming';
   try {
     const q = (document.getElementById('evt-q')?.value || '').trim();
-    const r = await fetch('/api/admin/events?filter=' + (filter === 'upcoming' ? 'all&upcoming=1' : encodeURIComponent(filter)) + (q ? '&q=' + encodeURIComponent(q) : ''), { headers: { Authorization: 'Bearer ' + adminToken } });
+    const r = await fetch('/api/admin/events?filter=' + ({ upcoming: 'all&upcoming=1', pending: 'pending&upcoming=1' }[filter] || 'all') + (q ? '&q=' + encodeURIComponent(q) : ''), { headers: { Authorization: 'Bearer ' + adminToken } });
     const json = await safeJson(r);
     if (!r.ok) { showEvtMsg(json.error || 'Failed to load events', 'err'); return; }
     ALL_EVENTS = json.events || [];
@@ -2257,6 +2255,7 @@ function _evLabels(ev) {   // every label the event has, plus what's missing
   return { has: [...genres.map(g => TAX.nameOf(TAX.GENRES, g)), ...(ev.vibes || []).map(v => TAX.nameOf(TAX.VIBES, v) || v), ...one(TAX.SETTINGS, ev.setting), ...one(TAX.DRESS_CODES, ev.dress_code), ...one(TAX.AGE_LIMITS, ev.age_restriction)],
     missing: [genres.length ? '' : 'No genre', (ev.vibes || []).length ? '' : 'No vibe'].filter(Boolean) };
 }
+const _saDay = () => new Date(Date.now() + 7200000).toISOString().slice(0, 10);   // today in SA
 const _acPic = (url, icon) => `<span class="ac-im">${icon}${/^https:\/\//.test(url || '') ? `<img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove()"/>` : ''}</span>`;
 function renderEventsList() {
   const g = document.getElementById('evt-genre').value, el = document.getElementById('events-list');
@@ -2267,7 +2266,7 @@ function renderEventsList() {
     return `<div class="ac"><div class="ac-top">${_acPic(ev.image_url, '🎉')}<div class="ac-tx"><b>${esc(ev.name)}</b>
         <small>${esc([_drDay(ev.date_local), ev.venue_name, ev.venue_city].filter(Boolean).join(' · '))}</small>
         <small>By ${esc(ev.organiser_name || 'unknown organiser')}</small></div></div>
-      <div class="ac-l">${ev.approved ? '<span class="ok">✓ Live</span>' : '<span class="no">⏳ Not approved</span>'}${l.has.map(t => `<span>${esc(t)}</span>`).join('')}${l.missing.map(t => `<span class="no">${t}</span>`).join('')}
+      <div class="ac-l">${!ev.approved ? '<span class="no">⏳ Not approved</span>' : ev.date_local && ev.date_local < _saDay() ? '<span>Ended</span>' : ev.is_active === false ? '<span class="no">Taken down</span>' : '<span class="ok">✓ Live</span>'}${l.has.map(t => `<span>${esc(t)}</span>`).join('')}${l.missing.map(t => `<span class="no">${t}</span>`).join('')}
         <span class="${pin ? 'ok' : 'no'}">📍 ${pin ? esc(EVLOC_CONF[ev.location_confidence] || 'pin confidence ' + (ev.location_confidence ?? '–')) : 'No pin'}</span></div>
       ${!ev.approved ? `<div style="font-size:.78rem;color:#FFC94D;margin-top:10px;line-height:1.45">Why it's waiting: ${esc(PENDING_REASONS[ev.pending_reason] || 'Not recorded (pending before 11 Dec 2026, or rejected)')}</div>
       <div class="ac-b"><button class="btn btn-li" onclick="reviewEvent('${esc(ev.id)}',true,this)">✅ Approve</button><button class="btn btn-pk" onclick="reviewEvent('${esc(ev.id)}',false,this)">❌ Reject</button></div>` : ''}
@@ -3371,6 +3370,8 @@ function _drPane(show, title) {
 }
 window.addEventListener('popstate', e => {
   if (document.getElementById('drop-pane').style.display === 'none' || document.getElementById('drop-pane').classList.contains('out')) {
+    const pop = ['evloc-modal', 'user-notif-modal'].map(id => document.getElementById(id)).find(m => m.style.display !== 'none');
+    if (pop) { pop.style.display = 'none'; history.pushState({ tab: currentTab }, ''); return; }   // Back closes a pop-up first
     if (adminToken && _admGroup(e.state?.tab)) switchTab(e.state.tab, null, true);   // Back between tools
     return;
   }
