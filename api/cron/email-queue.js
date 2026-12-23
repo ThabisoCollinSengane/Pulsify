@@ -1,7 +1,7 @@
 const { sbAs, corsHeaders, rateLimited, cronAuthorized } = require('../../lib/shared');
 const {
   sendTicketEmail, sendPaymentConfirmEmail, sendWelcomeEmail,
-  sendVerifApprovedEmail, sendVerifRejectedEmail,
+  sendVerifApprovedEmail, sendVerifRejectedEmail, sendEventCancelledEmail,
 } = require('../../lib/email');
 const { runRetention } = require('../../lib/retention');
 
@@ -25,6 +25,9 @@ async function dispatch(row) {
       return sendVerifApprovedEmail(row.recipient_email, p.display_name);
     case 'verif_rejected':
       return sendVerifRejectedEmail(row.recipient_email, p.display_name, p.notes);
+    case 'event_cancelled':
+      if (!await sendEventCancelledEmail(row.recipient_email, p.name, p.event_name, p.event_date)) throw new Error('not sent');
+      return;
     default:
       throw new Error(`unknown email type: ${row.type}`);
   }

@@ -982,6 +982,7 @@ textarea.ff{min-height:80px;resize:vertical;line-height:1.5}
 </div>
 
 <script src="/apps/shared/taxonomy.js"></script>
+<script src="/apps/shared/event-delete.js"></script>
 <script>
 // On-demand third-party script loader (cached per src) — jsQR is only
 // needed when the QR scanner opens, so it stays off the critical path.
@@ -1424,6 +1425,7 @@ async function loadDiscoverEvents() {
     const { data, error } = await sb.from('events')
       .select('id,name,date_local,time_local,venue_name,venue_city,price_min,is_free,image_url,genre,organiser_name')
       .gte('date_local', today)
+      .neq('status', 'cancelled')
       .order('date_local', { ascending: true })
       .limit(40);
     if (error) throw error;
@@ -1631,7 +1633,7 @@ async function renderStats() {
         const bizId = biz?.id;
         const queries = [
           sb2.from('posts').select('id', { count: 'exact', head: true }).eq('user_id', session.user.id),
-          sb2.from('events').select('id', { count: 'exact', head: true }).eq('organiser_id', session.user.id),
+          sb2.from('events').select('id', { count: 'exact', head: true }).eq('organiser_id', session.user.id).neq('status', 'cancelled'),
           sb2.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', session.user.id),
           bizId
             ? sb2.from('menu_items').select('id', { count: 'exact', head: true }).eq('business_id', bizId)
@@ -2095,6 +2097,7 @@ async function renderEvents(filter = 'upcoming') {
     const { data: evs, error } = await sb2.from('events')
       .select('id,name,date_local,time_local,venue_name,venue_city,price_min,is_free,image_url,genre,source,approved')
       .eq('organiser_id', session.user.id)
+      .neq('status', 'cancelled')
       .order('date_local', { ascending: false })
       .limit(50);
     if (error) throw error;
@@ -2429,24 +2432,14 @@ function resetEventForm() {
 }
 
 async function deleteEvent(id, btn) {
-  if (!btn || btn.dataset.confirm !== '1') {
-    if (btn) {
-      const orig = btn.textContent;
-      btn.dataset.confirm = '1'; btn.textContent = 'Sure?'; btn.style.opacity = '1';
-      const no = document.createElement('button'); no.className = 'btn-ghost'; no.style.cssText = 'margin-left:4px;font-size:.72rem'; no.textContent = 'No';
-      no.onclick = () => { btn.dataset.confirm=''; btn.textContent=orig; no.remove(); };
-      btn.after(no);
-      setTimeout(() => { if(btn.dataset.confirm==='1'){btn.dataset.confirm='';btn.textContent=orig;no.remove();} }, 5000);
-    }
-    return;
-  }
-  btn.textContent = '…';
+  if (btn.disabled) return;
   const sb2 = getSB(); if (!sb2) { toast('Not connected', 'err'); return; }
+  btn.disabled = true;
   const { data: { session } } = await sb2.auth.getSession();
-  if (!session) { toast('Session expired', 'err'); return; }
-  const { error } = await sb2.from('events').delete().eq('id', id).eq('organiser_id', session.user.id);
-  if (error) { toast(error.code === '23503' ? "This event has tickets booked, so it can't be deleted. Contact support to cancel it." : 'Delete failed: ' + error.message, 'err'); return; }
-  renderEvents(); renderStats(); toast('Event deleted');
+  const out = await pulsefyDeleteEvent(id, btn.closest('.ev-row')?.querySelector('.ev-name')?.textContent || 'this event', session?.access_token);
+  btn.disabled = false;
+  if (!out.done) { if (out.msg) toast(out.msg, 'err'); return; }
+  renderEvents(); renderStats(); toast(out.msg);
 }
 
 // ════════════════════════════════════════════════════════════
