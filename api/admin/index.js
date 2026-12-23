@@ -2885,6 +2885,8 @@ module.exports = async (req, res) => {
       const { data: row, error: rErr } = await sb().from('drops').select(DROP_COLS).eq('id', id).maybeSingle();
       if (rErr) return res.status(400).json({ error: rErr.message });
       if (!row) return res.status(404).json({ error: 'Not found' });
+      // from = the step the admin's page showed; the creator may have moved it on since
+      if (b.from && b.from !== row.status) return res.status(409).json({ error: 'This drop moved on since you opened the page. Reload and try again.' });
       const c = cleanDrop({ ...row, ...b });
       if (c.error) return res.status(400).json({ error: c.error });
       const to = b.status === undefined || b.status === row.status ? row.status : b.status;
