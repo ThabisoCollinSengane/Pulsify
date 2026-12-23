@@ -1267,7 +1267,10 @@ module.exports = async (req, res) => {
       const auth = await authUser(req);
       if (!auth || auth.profile.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
       const filter = req.query?.filter || 'pending';   // 'pending' | 'all'
-      let query = sb().from('events').select('id,name,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence,date_local,genre,organiser_id,organiser_name,approved,pending_reason,created_at').order('created_at', { ascending: false });
+      let query = sb().from('events').select('id,name,venue_name,venue_city,venue_province,venue_lat,venue_lon,location_confidence,date_local,genre,organiser_id,organiser_name,approved,pending_reason,created_at,image_url');
+      // ?upcoming=1: from today (SA time) on, soonest first (Drops picker)
+      if (req.query?.upcoming === '1') query = query.gte('date_local', new Date(Date.now() + 7200000).toISOString().slice(0, 10)).order('date_local');
+      else query = query.order('created_at', { ascending: false });
       if (filter === 'pending') query = query.eq('approved', false);
       // ?q= name search (PostgREST / wildcard characters stripped)
       const nameQ = String(req.query?.q || '').replace(/[%_,()*\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -2810,8 +2813,8 @@ module.exports = async (req, res) => {
       const list = data || [];
       const ids = k => [...new Set(list.map(d => d[k]).filter(Boolean))];
       const [bz, ev, cr] = await Promise.all([
-        ids('business_id').length ? sb().from('businesses').select('id,name,city').in('id', ids('business_id')) : { data: [] },
-        ids('event_id').length ? sb().from('events').select('id,name,date_local,venue_city').in('id', ids('event_id')) : { data: [] },
+        ids('business_id').length ? sb().from('businesses').select('id,name,city,cover_image_url').in('id', ids('business_id')) : { data: [] },
+        ids('event_id').length ? sb().from('events').select('id,name,date_local,venue_city,image_url').in('id', ids('event_id')) : { data: [] },
         ids('creator_id').length ? sb().from('drop_creators').select('user_id,handle_instagram,handle_tiktok').in('user_id', ids('creator_id')) : { data: [] },
       ]);
       const map = (r, k) => Object.fromEntries((r.data || []).map(x => [x[k], x]));
@@ -2886,7 +2889,7 @@ module.exports = async (req, res) => {
       if (rErr) return res.status(400).json({ error: rErr.message });
       if (!row) return res.status(404).json({ error: 'Not found' });
       // from = the step the admin's page showed; the creator may have moved it on since
-      if (b.from && b.from !== row.status) return res.status(409).json({ error: 'This drop moved on since you opened the page. Reload and try again.' });
+      if (b.from && b.from !== row.status) return res.status(409).json({ error: 'This drop moved on since you opened it. Go back, open it again and retry.' });
       const c = cleanDrop({ ...row, ...b });
       if (c.error) return res.status(400).json({ error: c.error });
       const to = b.status === undefined || b.status === row.status ? row.status : b.status;

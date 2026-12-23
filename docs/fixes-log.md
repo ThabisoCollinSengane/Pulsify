@@ -1077,3 +1077,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - `apps/shared/slide.js` (in <head>, not deferred): going between pages slides from the right, Back slides out (`pagereveal` + view transition types; older browsers just load). Full-screen overlays use class `slide-pg` + `pgClose(id)`.
   Class `.pg` was already taken (pagination). Short pop-ups (comments, share, the Drop card) still come from the bottom.
 - Scheduled task "Pulsefy morning brief" has no connector saved. `create_trigger` with `connectors: ["Supabase"]` also saved none, so the owner has to switch it on in the task's settings.
+
+### Admin Drops: boxes + one page per Drop (23 Dec 2026)
+- Owner: "one line going down of drops, you can't tell where the other drop ends". `loadDrops` now draws small supply boxes (`.db`) grouped Your turn / Waiting for the creator / Live / Finished (`_DROP_GROUPS`; the status filter is gone).
+  A tap opens `#drop-pane` (`openAdminDrop`, slides in, phone Back closes it): place picture, "What to do now" with only that step's field (`_DROP_FIELD`) and button, facts, then "Edit details" and "Cancel, go back or see history" folded.
+- New drop is its own page: upcoming events with picture, date and venue show before typing (`GET /admin/events?filter=all&upcoming=1`); the picked one stays on screen with Change. Admin events and drops routes now return the picture.
+- Save changes sends only the changed fields too (`_drChanged`), like the move buttons.
