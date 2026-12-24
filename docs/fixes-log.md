@@ -1117,7 +1117,7 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 
 ### Community redesign + event posts (24 Dec 2026)
 - `/feeds` follows page 17 of the owner's "All Designs" PDF (menu and opened post from page 18). `buildCard` makes one card per post:
-  an **event card** when the post has an `event_id` and its caption starts with `🎟 ` (`_announcement`), else a photo/text post.
+  an **event card** when the post has an `event_id` and its caption starts with `🎟 ` (organiser page) or `🎉 ` (business page) (`_announcement`), else a photo/text post.
 - Event facts come from the live event (`_addEvents`). RLS hides ended events, so those fall back to the caption's first line
   ("🎟 Name — Venue, City · date · price", written by the organiser page: keep that format). ENDED cards have no View event / Save (their page is a 404).
   An announcement for an upcoming event that can't be read (deleted, cancelled, on hold) is left out of the feed (`_offPulsefy`).
@@ -1126,4 +1126,9 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - `openPost` **moves** the card into `#post-pg` (ids stay unique) and `closePost` puts it back; Back closes sheet/profile/report first, then the post. `?pid=` opens the post.
 - ⋯ menu (`openPostMenu`): follow, repost, copy link, edit/report. Save uses the same list as home (`p_sev` + `saved_items` type `ev`). The orb sits in the top bar.
 - Left out of the design: ratings, Reserve, Ready for pickup, "going" counts (rules / no such data).
-- **DELETE /events/:id** also removes the organiser's own `🎟 ` post about that event (delete and cancel); fans' photos from the event stay.
+- **DELETE /events/:id** also removes the organiser's own `🎟 `/`🎉 ` post about that event (delete and cancel); fans' photos from the event stay.
+
+### Admins can open the business dashboard (24 Dec 2026, owner's request)
+- `/business`, `/business/login` and the Me tab's "Business dashboard" row now accept `admin` as well as `business` (the role itself is unchanged, so `/admin` still works).
+- `ensure-business-profile` gives an admin a `businesses` row with `is_active = false`: not listed anywhere (its direct link still opens). A note on the dashboard's Home says so. Posts and offers made there are real.
+- Lumi's partner chat is sent `dashboard`; only for admins does it choose business or organiser answers. `POST /posts` lets admins use the business post types.

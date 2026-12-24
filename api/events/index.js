@@ -754,10 +754,10 @@ module.exports = async (req, res) => {
       const mine = t => t.user_id && (t.user_id === auth.user.id || t.user_id === ev.organiser_id);
       const others = tickets.filter(t => !mine(t)), past = String(ev.date_local || '') < saToday();
       const who = auth.profile.display_name || 'Admin', byAdmin = isAdmin && ev.organiser_id !== auth.user.id;
-      // The organiser's "🎟 …" announcement in Community goes too; other people's photos from the event stay
+      // The organiser's "🎟 …" (business page: "🎉 …") announcement in Community goes too; other people's photos from the event stay
       const dropPost = async () => {
         if (!ev.organiser_id) return;
-        const { error } = await db.from('posts').delete().eq('event_id', editEvId).eq('user_id', ev.organiser_id).like('caption', '🎟 %');
+        const { error } = await db.from('posts').delete().eq('event_id', editEvId).eq('user_id', ev.organiser_id).or('caption.like.🎟 % — % · ____-__-__ · %,caption.like.🎉 % — % · ____-__-__ · %');
         if (error) console.error('[events] announcement not removed', error.message);
       };
       const tellOrganiser = async () => {

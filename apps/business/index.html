@@ -1327,7 +1327,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         }
         const role = profile?.role;
         _sessionRole = role || null;
-        if (role === 'business') {
+        if (role === 'business' || role === 'admin') {   // admins get in to test, with a place that is not listed
           // Make sure the listing row exists (does nothing if it does). Sign-ups from
           // /create-account?type=business never went through /business/login, which used to
           // be the only place it was created, so they had no listing on Pulsefy at all.
@@ -1355,6 +1355,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   BIZ = JSON.parse(s);
   history.replaceState({ tab: 'home' }, '');
   document.getElementById('tb-biz-name').textContent = BIZ.name;
+  if (BIZ.role === 'admin') document.getElementById('tab-home').insertAdjacentHTML('afterbegin', '<div style="margin:14px 14px 0;padding:11px 14px;border:1px solid var(--border2);border-radius:14px;font-size:.8rem;line-height:1.45;color:var(--mu2)"><b style="color:var(--tx)">Admin view.</b> Your place isn\'t listed on Pulsefy. Posts and offers you add here are real, and everyone can see them.</div>');
   initDashboard();
   checkSubscriptionBanner();
   startOrderPoller();
@@ -3901,7 +3902,7 @@ window.addEventListener('load', async () => {
       if (!session) return;
       // Only show Lumi to accounts this dashboard is for (the page shows a gate screen otherwise)
       const { data: prof } = await c.from('profiles').select('role').eq('id', session.user.id).single();
-      if (prof?.role !== 'business') return;
+      if (!['business', 'admin'].includes(prof?.role)) return;
       // Creator Drops panel (Analytics tab; #drops from a notification opens it)
       if (window.DropsPartner) DropsPartner.mount(document.getElementById('drops-panel'), {
         getToken: async () => (await c.auth.getSession()).data.session?.access_token || null, open: () => showTab('analytics') });

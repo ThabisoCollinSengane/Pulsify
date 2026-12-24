@@ -814,13 +814,13 @@ function _attachSentinel(feedEl) {
   _sentinelObs.observe(_sentinel);
 }
 
-// An event announcement ("🎟 Name — Venue, City · 2027-01-01 · From R200" + the description) shows as an event card.
+// An event announcement (🎟 from the organiser page, 🎉 from the business page: "🎟 Name — Venue, City · 2027-01-01 · From R200" + the description) shows as an event card.
 // Facts come from the live event; an ended one isn't readable any more, so they come from that first line.
 function _announcement(post) {
-  if (!post.event_id || !post.caption.startsWith('🎟 ') || !['organizer','business','admin'].includes(post.role)) return null;
+  if (!post.event_id || !/^(🎟|🎉) .* — .* · \d{4}-\d{2}-\d{2} · /u.test(post.caption) || !['organizer','business','admin'].includes(post.role)) return null;
   const nl = post.caption.indexOf('\n'), line = nl < 0 ? post.caption : post.caption.slice(0, nl), ev = post.event;
-  const m = line.match(/^🎟 .* — (.*) · (\d{4}-\d{2}-\d{2}) · (.*)$/);
-  if (!m && !ev) return null;
+  const m = line.match(/^\S+ .* — (.*) · (\d{4}-\d{2}-\d{2}) · (.*)$/);
+  if (!m) return null;
   const date = ev ? ev.date_local : m[2];
   if (!date || isNaN(Date.parse(date + 'T00:00:00Z'))) return null;
   const price = !ev ? m[3] : ev.is_free ? 'Free entry' : ev.price_min > 0 ? 'From R' + Number(ev.price_min).toLocaleString('en-ZA') : '';
