@@ -1114,3 +1114,16 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - **`DELETE /api/events/:id`** (organiser's own, or any event for an admin): your own free tickets go with the event. Other people's free tickets → 409 `has_tickets`, then `?cancel=1` = `status 'cancelled'`, `is_active false`, tickets cancelled, holders told in the app and by email (15 s of direct sends, the rest through the morning queue as `event_cancelled`; past events: nobody is told, tickets untouched). Paid tickets or a payout → never deleted. Drops keep their record.
 - All three dashboards use `apps/shared/event-delete.js` (`pulsefyDeleteEvent`): always asks first and shows the real reason. Organiser and business lists leave out `cancelled` events.
 - **Admin → Events:** Edit (picture, name, date, time, prices, organiser name, description, labels) through `PATCH /api/events/:id`, Delete, and an "Ended" filter with tick boxes to delete many. Logged as `event_edit`, `event_delete`, `event_cancel`. The organiser is told when an admin removes an upcoming event.
+
+### Community redesign + event posts (24 Dec 2026)
+- `/feeds` follows page 17 of the owner's "All Designs" PDF (menu and opened post from page 18). `buildCard` makes one card per post:
+  an **event card** when the post has an `event_id` and its caption starts with `🎟 ` (`_announcement`), else a photo/text post.
+- Event facts come from the live event (`_addEvents`). RLS hides ended events, so those fall back to the caption's first line
+  ("🎟 Name — Venue, City · date · price", written by the organiser page: keep that format). ENDED cards have no View event / Save (their page is a 404).
+  An announcement for an upcoming event that can't be read (deleted, cancelled, on hold) is left out of the feed (`_offPulsefy`).
+- **Labels** on event cards (`_labels`: 2 genres, 1 vibe, dress code, age) and the genre filter list come from `taxonomy.js`.
+  The filter sheet (`openFilters`) only offers genres that have posts: live event's labels, else `detectGenres` on the post's text.
+- `openPost` **moves** the card into `#post-pg` (ids stay unique) and `closePost` puts it back; Back closes sheet/profile/report first, then the post. `?pid=` opens the post.
+- ⋯ menu (`openPostMenu`): follow, repost, copy link, edit/report. Save uses the same list as home (`p_sev` + `saved_items` type `ev`). The orb sits in the top bar.
+- Left out of the design: ratings, Reserve, Ready for pickup, "going" counts (rules / no such data).
+- **DELETE /events/:id** also removes the organiser's own `🎟 ` post about that event (delete and cancel); fans' photos from the event stay.

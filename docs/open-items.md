@@ -1,6 +1,6 @@
 # Open items — read at the start of every session, update at the end
 
-_Last updated: 23 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
+_Last updated: 24 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
 History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 
 ## Classification + map + visuals plan (owner's PDF, 22 Dec 2026)
@@ -29,6 +29,7 @@ Asked, no answer yet: show finished Drops to everyone on Discover? Unused files:
 `apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
 ## Next up
+- **Community redesign: BUILT 24 Dec** (fixes-log), from page 17 of the owner's designs, with labels on event cards and in the filters. The deleted 24 Dec picnic's post (`1a4b4040…`) is hidden from the feed but still in the database: Supabase asked the owner to confirm the delete and got no answer. Old post for the deleted "Gqom friday" event (May) is still up as ENDED: the owner can remove it.
 - **Old events:** 98 of 102 events have ended, most are old examples. The owner can now clear them in Admin → Events → Ended. The older "Delete Mock Events" button deletes every `source='manual'` event, which includes real ones: ask the owner whether to remove it.
 - **Lumi in Drops (owner said yes 23 Dec): BUILT 23 Dec** (fixes-log). Not testable from the sandbox: Lumi's real answers on a video, a signed-in admin. Owner: fix the creator's TikTok name (@plusefysa is saved, the video is on @pulsefyzn); the All White Picnic test Drop links to a profile, not a video. Not built: views (the TikTok player doesn't show them), Instagram checks, Lumi hearing the video, Lumi on other admin tools.
 - **Business dashboard (asked 23 Dec): BUILT 23 Dec** (fixes-log): setup list on Home, Profile in five parts, poster-first event form, simpler menu form. Not tested signed in on the live site; the owner should post one real poster from a business account.
@@ -37,7 +38,6 @@ Asked, no answer yet: show finished Drops to everyone on Discover? Unused files:
 - **Admin Drops redesign (23 Dec):** boxes + one page per Drop is live; waiting for the owner's reaction after running the test Drop.
 - **Morning brief (23 Dec):** switch Supabase on at claude.ai/code/routines/trig_01BfYGRnsHp2scGmb396EfYf (can't be done from a session).
 - **Zaba's Shisanyama claim** waiting since 4 Oct in Admin → Businesses.
-- The owner is testing a Drop on their 24 Dec "All White Picnic" (`org_3fdbaa30_1798001154352`) and will delete that event after.
 - **Quicket access is broken since 2 Dec 2026.** `GET api.quicket.co.za/api/events` → 404 "No HTTP resource was found" for every key/param; single events need a `usertoken` header (from a Quicket account: My Account → API Keys). Docs: docs.quicket.com (Postman). The stored list (`quicket_cache`, fetched 2 Dec) is still served (~1,175 events to Feb) but nothing new appears. Owner to ask Quicket support for the current list endpoint or get a user token → save it as an environment secret (never in chat), then update `supabase/functions/quicket-proxy` (deploy via Supabase MCP) + `api/index.js` QUICKET_KEY use.
 - **Drop email test:** "TEST – Picnic setup Drop" moved to BRIEFED 17 Dec 11:18 UTC; bell row for GrokDurban exists. Owner to confirm the email arrived (Vercel logs not reachable from the sandbox). Next test: move it to SCHEDULED with a date → GrokDurban + PULSEFY EVENTS get "booked" bell + email.
 - **3 TEST Drops** on All White Picnic (`c8e1c1f6…` Picnic setup BRIEFED, `66887526…` Night Drop IN_PROGRESS, `a56d0ad3…` Highlights POSTED): delete when the owner says so.
