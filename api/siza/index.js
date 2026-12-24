@@ -420,13 +420,13 @@ ${text.slice(0, 4000)}`;
       const token = (req.headers.authorization || '').replace('Bearer ', '').trim();
       const user = await verifyToken(token);
       if (!user) return res.status(401).json({ error: 'Please sign in again.' });
-      const { message, history } = req.body || {};
+      const { message, history, dashboard } = req.body || {};
       if (!message || typeof message !== 'string' || message.length > 1000)
         return res.status(400).json({ error: 'Message is required (max 1000 characters).' });
 
       const { data: profile } = await sb().from('profiles')
         .select('display_name,role,city').eq('id', user.id).single();
-      const role = profile?.role === 'business' ? 'business' : profile?.role === 'organizer' ? 'organizer' : profile?.role === 'admin' ? 'organizer' : null;
+      const role = profile?.role === 'business' ? 'business' : profile?.role === 'organizer' ? 'organizer' : profile?.role === 'admin' ? (dashboard === 'business' ? 'business' : 'organizer') : null;
       if (!role) return res.status(403).json({ error: 'Lumi for partners is available to organizer and business accounts.' });
 
       // No plan in here: the model turned it into "you're on a premium plan" (Premium isn't offered).

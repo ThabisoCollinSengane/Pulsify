@@ -197,7 +197,7 @@ New dated notes go there, not here. Keep this list short.
 - **Privacy:** API runs as service role, so any route returning posts/comments/attendances must use
   `hiddenAuthorIds` / `canSeePost`. Keep `/privacy` and `/terms` true when data flows change. POPIA: opt-out line on
   outreach, suppression lists respected, retention in `lib/retention.js`.
-- **Roles are locked at sign-up** (`guard_profile_write`); dashboards check `my_profile()` role only. Creators are a
+- **Roles are locked at sign-up** (`guard_profile_write`); dashboards check `my_profile()` role only (admins also get into the organiser and business ones). Creators are a
   separate table (`drop_creators`), not a role.
 - **No payment provider:** nothing may link Pulsefy to Paystack or any provider, offer checkout, Premium prices or
   "buy" wording. Never "yet/currently/right now" about ticket sales on public pages.

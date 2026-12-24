@@ -288,7 +288,7 @@ html.lp-on-organizer body{padding-bottom:calc(var(--bh,70px) + env(safe-area-ins
       const r = await fetch('/api/siza/partner-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-        body: JSON.stringify({ message: text, history }),
+        body: JSON.stringify({ message: text, history, dashboard: cfg.role }),
       });
       const j = await r.json().catch(() => ({}));
       reply = j.reply || j.error || "Something went wrong — try again in a moment.";

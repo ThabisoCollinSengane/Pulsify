@@ -939,8 +939,8 @@ module.exports = async (req, res) => {
       const { data: poster } = await sb().from('profiles').select('role,subscription_type').eq('id', user.id).single();
       // Page post types only for that account type (they notify every follower)
       const PAGE_TYPES = { business_update: 'business', business_event: 'business', organizer: 'organizer' };
-      const pageRole = poster?.role === 'admin' ? 'organizer' : poster?.role; // admins post from the organiser dashboard
-      const post_type = PAGE_TYPES[req.body?.post_type] && PAGE_TYPES[req.body.post_type] === pageRole ? req.body.post_type : 'attended_photo';
+      const pageType = PAGE_TYPES[req.body?.post_type]; // admins post from both dashboards
+      const post_type = pageType && (poster?.role === 'admin' || pageType === poster?.role) ? req.body.post_type : 'attended_photo';
 
       // An organiser/business announcing their OWN event may post its flyer from anywhere
       let ownEvent = null;
@@ -2251,13 +2251,14 @@ module.exports = async (req, res) => {
       // pickup_orders/menu_items keys off businesses.owner_id = auth.uid(),
       // so a business owner with no row sees no orders and can't manage their
       // menu. This self-heals pre-existing profiles, not just brand-new ones.
-      if (profile.role === 'business') {
+      // Admins get one too, to test the dashboard with: not listed (is_active false).
+      if (['business', 'admin'].includes(profile.role)) {
         const { data: bizRow } = await supabase.from('businesses').select('id').eq('owner_id', user.id).maybeSingle();
         if (!bizRow) {
           await supabase.from('businesses').insert({
             id: profile.id, owner_id: profile.id,
             name: profile.display_name || user.email.split('@')[0] || 'Business',
-            category: 'other', is_active: true,
+            category: 'other', is_active: profile.role === 'business',
             city: profile.city || null, province: profile.province || null,
           });
         }
