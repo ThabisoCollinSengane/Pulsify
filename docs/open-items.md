@@ -29,6 +29,7 @@ Asked, no answer yet: show finished Drops to everyone on Discover? Unused files:
 `apps/admin/admin-panel.html`, `apps/leads/leads.html`. Leaked-password protection is off in Supabase Auth.
 
 ## Next up
+- **Festive theme (owner, 24 Dec 2026): live until 5 Jan 2027**, then it switches itself off. After that, delete `apps/shared/festive.js` and its script tag in index, feeds, user-profile and profile-settings.
 - **Community redesign: BUILT 24 Dec** (fixes-log), from page 17 of the owner's designs, with labels on event cards and in the filters. The deleted 24 Dec picnic's post (`1a4b4040…`) is hidden from the feed but still in the database: **Owner, 24 Dec: "Don't delete the all white yet"**, so leave it until they say so. From 25 Dec it shows again in the feed as ENDED. Old post for the deleted "Gqom friday" event (May) is still up as ENDED: the owner can remove it.
 - **Old events:** 98 of 102 events have ended, most are old examples. The owner can now clear them in Admin → Events → Ended. The older "Delete Mock Events" button deletes every `source='manual'` event, which includes real ones: ask the owner whether to remove it.
 - **Lumi in Drops (owner said yes 23 Dec): BUILT 23 Dec** (fixes-log). Not testable from the sandbox: Lumi's real answers on a video, a signed-in admin. Owner: fix the creator's TikTok name (@plusefysa is saved, the video is on @pulsefyzn); the All White Picnic test Drop links to a profile, not a video. Not built: views (the TikTok player doesn't show them), Instagram checks, Lumi hearing the video, Lumi on other admin tools.
