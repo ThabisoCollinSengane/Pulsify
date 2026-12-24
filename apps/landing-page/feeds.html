@@ -37,6 +37,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/mascot.js" defer></script>
+<script src="/apps/shared/taxonomy.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -49,61 +50,50 @@
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-family:'DM Sans',sans-serif;-webkit-font-smoothing:antialiased}
 ::-webkit-scrollbar{width:2px}::-webkit-scrollbar-thumb{background:var(--or);border-radius:2px}
 .tb{position:fixed;top:0;left:0;right:0;height:var(--th);z-index:800;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:rgba(22,12,50,.95);backdrop-filter:blur(24px);border-bottom:1px solid var(--border)}
-.logo{font-family:'Bebas Neue',sans-serif;font-size:1.9rem;letter-spacing:.06em;display:flex;align-items:center;gap:10px;cursor:pointer;color:var(--tx);text-decoration:none;min-height:44px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--or);box-shadow:0 0 12px var(--or);animation:p 2s ease-in-out 3}
-@keyframes p{0%,100%{transform:scale(1)}50%{transform:scale(1.5)}}
-.back-btn{display:flex;align-items:center;gap:6px;background:transparent;border:none;color:var(--mu2);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;padding:0 4px;min-height:44px}
+.logo{flex:1;min-width:0;font:800 1.08rem 'Syne',sans-serif;display:flex;align-items:center;color:var(--tx);text-decoration:none;min-height:44px}
+@media (max-width:350px){.logo{font:700 1.02rem 'DM Sans',sans-serif}.tb{padding:0 10px!important}}
+.back-btn{width:36px;min-height:44px;margin-left:-8px;flex:none;display:flex;align-items:center;justify-content:center;background:transparent;border:none;color:var(--tx);cursor:pointer}
 .tb2-btn{background:linear-gradient(135deg,#B026FF,#CC4400);color:#fff;border:none;padding:7px 16px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700;cursor:pointer;position:relative}
 /* 44px hit areas for compact controls — visuals unchanged */
 .tb2-btn::after{content:'';position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px}
 #notif-btn::after,.cc::after,.csnd::after{content:'';position:absolute;top:50%;left:50%;width:44px;height:44px;margin:-22px 0 0 -22px}
 .cc,.csnd{position:relative}
 .fh>div[onclick]{min-height:44px;display:flex;flex-direction:column;justify-content:center}
-.fh [onclick^="openPostEvent"]{display:inline-block;align-self:flex-start;padding:6px 0;margin:-6px 0}
-.cr{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:4px 14px;position:fixed;top:var(--th);left:0;right:0;z-index:100;background:rgba(22,12,50,.95);backdrop-filter:blur(18px);border-bottom:1px solid var(--border)}
+.cr{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:6px 14px;position:fixed;top:var(--th);left:0;right:0;z-index:100;background:rgba(22,12,50,.95);backdrop-filter:blur(18px);border-bottom:1px solid var(--border)}
 .cr::-webkit-scrollbar{display:none}
-.chip{flex-shrink:0;min-height:44px;display:inline-flex;align-items:center;padding:6px 14px;border-radius:50px;border:1px solid var(--border);background:rgba(255,255,255,.02);font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;color:var(--mu);cursor:pointer;transition:all .2s;white-space:nowrap;-webkit-tap-highlight-color:transparent}
-.chip.active{border-color:var(--or);color:var(--or);background:rgba(255,92,0,.09)}
-/* Line icons for the filter chips — CSS masks over inline SVG, so they take currentColor
-   (1.8 stroke, round caps, same set as the home page). Emoji stay in posts. */
-.ic{display:inline-block;width:15px;height:15px;flex-shrink:0;margin-right:.45em;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
-.ic-spark{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z'/%3E%3C/svg%3E")}
-.ic-users{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.2'/%3E%3Cpath d='M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.2 3.2 0 010 7M18 14.2c1.8.8 3 2.7 3 5.8'/%3E%3C/svg%3E")}
-.ic-trend{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 17l6-6 4 4 8-8'/%3E%3Cpath d='M15 7h6v6'/%3E%3C/svg%3E")}
-.ic-mega{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10v4l12 5V5z'/%3E%3Cpath d='M8 15.6V19a1.5 1.5 0 003 0v-2.3M20 10v4'/%3E%3C/svg%3E")}
-.ic-user{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8'/%3E%3C/svg%3E")}
-.ic-speaker{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9v6h4l5 4V5L8 9z'/%3E%3Cpath d='M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12'/%3E%3C/svg%3E")}
-.ic-piano{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M7.5 4v8h2V4M14.5 4v8h2V4M12 12v8'/%3E%3C/svg%3E")}
-.ic-globe{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18'/%3E%3C/svg%3E")}
-.ic-tent{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 20h20M4 20L12 5l8 15M9.5 20l2.5-5 2.5 5'/%3E%3C/svg%3E")}
-.ic-trophy{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 4h10v5a5 5 0 01-10 0z'/%3E%3Cpath d='M7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4M12 14v4M8 21h8M9.5 18h5'/%3E%3C/svg%3E")}
+.chip{flex-shrink:0;min-height:40px;display:inline-flex;align-items:center;justify-content:center;padding:6px 11px;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,.02);font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;color:var(--mu);cursor:pointer;transition:all .2s;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.chip.active{border-color:var(--or);color:#1b0b00;background:var(--or)}
+#flt-btn{position:sticky;right:0;margin-left:auto;gap:6px;color:var(--tx);background:var(--surf)}
+#flt-btn.active{color:#1b0b00;background:var(--or)}
+@media (max-width:379px){.cr{gap:5px!important}.chip{padding:6px 8px;font-size:.66rem}}
 .feed{position:fixed;top:calc(var(--th) + 53px);left:0;right:0;bottom:var(--bh);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:76px}
 .feed::-webkit-scrollbar{display:none}
-.fc{margin:0 0 2px;border-bottom:1px solid var(--border);background:var(--surf);cursor:default;-webkit-tap-highlight-color:transparent}
-.fh{display:flex;align-items:center;gap:10px;padding:12px 14px 8px}
+.fc{margin:0 14px 12px;border:1px solid var(--border);border-radius:18px;background:var(--surf);cursor:default;-webkit-tap-highlight-color:transparent}
+.feed>.fc:first-child{margin-top:12px}
+.fh{display:flex;align-items:center;gap:10px;padding:10px 4px 6px 12px}
 .fa{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0;border:1.5px solid var(--border);overflow:hidden;background:linear-gradient(135deg,#B026FF,#CC4400)}
 .fa img{width:100%;height:100%;object-fit:cover}
 .fa.org{border-color:rgba(255,92,0,.6)}
 .fo{font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;line-height:1.2;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
 .fo-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fo .verified-pill,.fo .org-pill,.fo .hot-badge{flex-shrink:0}
 .fl{font-size:.66rem;color:var(--mu)}
-.org-pill{font-size:.54rem;background:rgba(255,92,0,.12);border:1px solid rgba(255,92,0,.28);color:var(--or);padding:2px 7px;border-radius:50px;font-weight:700}
 .follow-btn{margin-left:auto;padding:5px 13px;border-radius:50px;border:1px solid var(--border2);background:transparent;color:var(--mu2);font-family:'Syne',sans-serif;font-size:.66rem;font-weight:700;cursor:pointer;transition:all .2s;flex-shrink:0;-webkit-tap-highlight-color:transparent;position:relative}
 .follow-btn::after{content:'';position:absolute;left:0;right:0;top:50%;height:44px;margin-top:-22px}
 .follow-btn.on{border-color:var(--or);color:var(--or);background:rgba(255,92,0,.08)}
-.fb{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;background:var(--surf2)}
-.fd{padding:10px 14px 4px}
-.cap{font-size:.84rem;line-height:1.6;color:var(--mu2);white-space:pre-wrap;word-break:break-word}
-.cap-ev{font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;color:var(--or);letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
-.cap-more{color:var(--or);cursor:pointer;font-family:'Syne',sans-serif;font-size:.74rem;font-weight:700}
-.fac{display:flex;align-items:center;gap:8px;padding:6px 14px 12px}
-.ab{display:flex;align-items:center;justify-content:center;gap:5px;background:transparent;border:none;font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;color:var(--mu);cursor:pointer;padding:4px 6px;min-width:44px;min-height:44px;border-radius:50px;transition:color .18s;-webkit-tap-highlight-color:transparent}
+.fb{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--surf2)}
+.fd{padding:4px 12px 8px}
+.cap{font-size:.9rem;line-height:1.5;color:var(--tx);white-space:pre-wrap;word-break:break-word}
+.cap.clip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cap.clip.long{-webkit-line-clamp:6}
+.cap-more{display:none;color:var(--or);background:none;border:none;cursor:pointer;font:700 .76rem 'Syne',sans-serif;padding:12px 12px 12px 0;margin:-8px 0 -10px}
+.fac{display:flex;align-items:center;gap:10px;padding:4px 8px}
+.ab{display:flex;align-items:center;justify-content:center;gap:5px;background:transparent;border:none;font-family:'Syne',sans-serif;font-size:.76rem;font-weight:700;color:var(--mu2);cursor:pointer;padding:4px 6px;min-width:44px;min-height:44px;border-radius:50px;transition:color .18s;-webkit-tap-highlight-color:transparent}
 .ab:active{background:rgba(255,255,255,.04)}
 .ab.lk{color:var(--pk)}
-.ab.rp{color:var(--li)}
-.ai{font-size:1rem;line-height:1}
-.cmt-wrap{background:rgba(0,0,0,.2);border-top:1px solid var(--border);display:none}
+.ab.lk svg,.ab.sv-on svg{fill:currentColor}
+.ab.sv-on{color:var(--or)}
+.ab.end{margin-left:auto}
+.cmt-wrap{display:none}
 .cmt-item{display:flex;gap:9px;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.03)}
 .cmt-item:last-of-type{border-bottom:none}
 .cmt-av{width:28px;height:28px;border-radius:50%;flex-shrink:0;background:var(--surf2);display:flex;align-items:center;justify-content:center;font-size:.78rem;overflow:hidden}
@@ -115,11 +105,11 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .cmt-emoji-pick{display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px 0}
 .cmt-emoji-pick span{font-size:1.35rem;cursor:pointer;line-height:1;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 /* Top-2 comments preview under the action bar */
-.cmt-prev{padding:0 14px 10px;margin-top:-6px;cursor:pointer}
+.cmt-prev{padding:0 14px 12px;cursor:pointer}
 .cmt-prev:empty{display:none}
 .cpv-row{font-size:.76rem;color:var(--mu2);line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cpv-row b{font-family:'Syne',sans-serif;font-size:.7rem;color:var(--tx);margin-right:5px}
-.cpv-more,.cpv-none{font-size:.72rem;color:var(--mu);margin-top:3px}
+.cpv-more{font-size:.72rem;color:var(--mu);margin-top:3px}
 .ci{flex:1;background:var(--surf);border:1px solid var(--border);border-radius:50px;padding:8px 14px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.82rem;outline:none;transition:border-color .2s}
 .ci:focus{border-color:var(--or)!important}
 .ci::placeholder{color:var(--mu)}
@@ -134,18 +124,13 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 .cmt-replies{margin-left:36px;border-left:1px solid var(--border);padding-left:8px;margin-top:4px}
 .reply-banner{background:rgba(255,92,0,.08);border:1px solid rgba(255,92,0,.25);border-radius:8px;padding:6px 10px;margin:0 14px 6px;font-size:.7rem;color:var(--mu2);display:flex;align-items:center;justify-content:space-between;gap:8px}
 .reply-banner button{background:none;border:none;color:var(--mu);cursor:pointer;font-size:.85rem}
-.fc.cmt-target{box-shadow:0 0 0 2px var(--or)}
 .cmt-item.cmt-target-c{background:rgba(255,92,0,.08)}
 .puls-badge{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:linear-gradient(135deg,#FF5C00,#FF2D78);box-shadow:0 0 8px rgba(255,92,0,.8),0 0 16px rgba(255,45,120,.5);position:relative;vertical-align:middle;margin-left:4px;flex-shrink:0;cursor:default;font-size:9px;font-weight:900;color:#fff;line-height:1;animation:puls-glow 1.6s ease-in-out 3}
 .puls-badge::after{content:'\2713';font-size:9px;font-weight:900;color:#fff;line-height:1}
-.verified-pill{display:inline-flex;align-items:center;gap:2px;vertical-align:middle;margin-left:4px}
-.verified-pill .puls-badge{margin-left:0;width:11px;height:11px}
-.verified-pill .puls-badge::after{font-size:7px}
-.verified-pill .verified-txt{font-family:'Syne',sans-serif;font-size:.44rem;font-weight:700;letter-spacing:.04em;color:#FF5C00;text-transform:uppercase;line-height:1;opacity:.85}
 @keyframes puls-glow{0%,100%{box-shadow:0 0 6px rgba(255,92,0,.7),0 0 12px rgba(255,45,120,.4)}50%{box-shadow:0 0 12px rgba(255,92,0,1),0 0 24px rgba(255,45,120,.8)}}
-#pulse-fab{position:fixed;bottom:calc(var(--bh) + 6px);right:10px;z-index:200}
+#pulse-fab{flex-shrink:0;min-width:36px;min-height:44px;display:flex;align-items:center;justify-content:center}
 #pulse-fab .pm-say{display:none!important}
-.pf-menu{position:fixed;right:12px;bottom:calc(var(--bh) + 84px);z-index:201;width:min(280px,calc(100vw - 24px));background:var(--bg2);border:1px solid var(--border2);border-radius:18px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:6px;transform-origin:bottom right;animation:pfIn .22s cubic-bezier(.3,1.4,.5,1)}
+.pf-menu{position:fixed;right:12px;top:calc(var(--th) + 6px);z-index:801;width:min(280px,calc(100vw - 24px));background:var(--bg2);border:1px solid var(--border2);border-radius:18px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:6px;transform-origin:top right;animation:pfIn .22s cubic-bezier(.3,1.4,.5,1)}
 .pf-menu[hidden]{display:none}
 .pf-hd{font-family:'Syne',sans-serif;font-weight:800;font-size:.9rem;line-height:1.3;padding:2px 4px 6px}
 .pf-sub{font-family:'DM Sans',sans-serif;font-size:.74rem;font-weight:500;color:var(--mu);margin-top:2px}
@@ -221,31 +206,77 @@ textarea.ff-c{resize:none;height:80px;line-height:1.55}
 /* Multi-photo gallery + "1/N" counter */
 .gal{position:relative}
 .gal-ct{position:absolute;top:10px;right:10px;z-index:1;background:rgba(0,0,0,.6);color:#fff;font-family:'Syne',sans-serif;font-size:.64rem;font-weight:700;padding:3px 8px;border-radius:50px;pointer-events:none}
-/* Image wrap with gradient stats overlay */
-.fb-wrap{position:relative;overflow:hidden;line-height:0}
-.fb-wrap .fb{width:100%;aspect-ratio:1/1;object-fit:cover;display:block}
-.fb-wrap::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.65) 0%,transparent 45%);pointer-events:none}
-/* Hot badge */
-.hot-badge{display:inline-flex;align-items:center;gap:2px;background:linear-gradient(135deg,#FF5C00,#FF2D78);color:#fff;padding:1px 6px;border-radius:50px;font-family:'Syne',sans-serif;font-size:.5rem;font-weight:700;letter-spacing:.06em;vertical-align:middle;margin-left:5px}
+/* Community cards: photo posts, compact event cards, the opened post */
+.md{position:relative;margin:0 12px 2px;border-radius:14px;overflow:hidden}
+.at{display:inline-flex;align-items:center;gap:5px;max-width:calc(100% - 18px);font-size:.74rem;color:var(--tx);text-decoration:none;padding:5px 9px;border-radius:9px;position:relative}
+.at span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.at[href]::after{content:'';position:absolute;inset:-9px 0}
+.md .md-at{position:absolute;left:9px;bottom:9px;z-index:1;background:rgba(22,12,50,.84)}
+.fd .at{background:rgba(168,108,255,.12);margin-top:8px}
+.ec{display:flex;gap:13px;padding:12px 4px 0 12px}
+.ec-th{position:relative;width:118px;height:146px;flex:none;border-radius:13px;overflow:hidden;background:linear-gradient(150deg,#3b1f86,#7a1f7c);cursor:pointer}
+.ec-th img{width:100%;height:100%;object-fit:cover;display:block}
+.ec-d{position:absolute;left:7px;bottom:7px;background:#fff;color:#160C32;border-radius:10px;padding:4px 9px;text-align:center;font:700 .6rem/1.1 'DM Sans',sans-serif}
+.ec-d b{display:block;font-size:1.25rem;line-height:1.05}
+.ec-m{flex:1;min-width:0}
+.ec-r{display:flex;align-items:center;justify-content:space-between;margin-top:-8px}
+.ec-tag{font-size:.64rem;font-weight:800;letter-spacing:.06em;background:rgba(204,68,255,.22);color:#e3b6ff;padding:4px 8px;border-radius:7px}
+.ec-tag.past{background:rgba(168,108,255,.12);color:var(--mu2)}
+.ec-t{font:700 1.05rem/1.25 'Syne',sans-serif;margin-bottom:7px;cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.ec-f{display:flex;gap:7px;font-size:.82rem;line-height:1.35;color:var(--mu2);margin-bottom:5px;padding-right:8px;overflow-wrap:anywhere}
+.ec-f svg{flex:none;margin-top:1px}
+.ec-by{display:inline-flex;align-items:center;max-width:100%;font-size:.76rem;color:var(--mu2);cursor:pointer;background:none;border:none;padding:4px 0;font-family:inherit}
+.ec-by span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ec-tags{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0}
+.ec-tags span{font-size:.72rem;font-weight:500;color:var(--mu2);border:1px solid var(--border2);border-radius:8px;padding:3px 8px}
+.ec-go{display:block;margin:4px 12px 12px;padding:12px;min-height:44px;border-radius:12px;text-align:center;font:700 .88rem 'Syne',sans-serif;background:linear-gradient(90deg,#CC4400,#D4186C);color:#fff;text-decoration:none}
+.mb{width:44px;height:44px;flex:none;border:none;background:none;color:var(--mu2);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.fc.ev>.fh,.fc.ev>.fd{display:none}
+/* Opened post: the same card, moved into #post-pg */
+#post-pg>div{width:100%;max-width:600px;height:100%;background:var(--bg);display:flex;flex-direction:column}
+.pp-h{display:flex;align-items:center;gap:6px;height:var(--th);padding:0 16px;border-bottom:1px solid var(--border);font:800 1.05rem 'Syne',sans-serif;flex:none}
+#pp-body{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.fc.open{margin:0;border:none;border-radius:0;background:none;min-height:100%;display:flex;flex-direction:column}
+.fc.open.ev>.fh{display:flex}.fc.open.ev>.fd{display:block;order:1}
+.fc.open .cap.clip{display:block;-webkit-line-clamp:none}.fc.open .cap-more{display:none!important}
+.fc.open .fb{aspect-ratio:auto}
+.fc.open .ec{flex-direction:column;padding-right:12px}.fc.open .ec-th{width:100%;height:auto;min-height:120px;cursor:default}.fc.open .ec-th img{height:auto}
+.fc.open .ec-m{flex:none;border:1px solid var(--border);background:var(--surf);border-radius:14px;padding:12px}
+.fc.open .ec-r .mb,.fc.open .ec-by,.fc.open .ec-d{display:none}.fc.open .ec-r{margin:0 0 8px}
+.fc.open .ec-go{margin-top:10px}
+.fc.open .cmt-prev{display:none}
+.fc.open .cmt-wrap{display:contents}.fc.open .cmt-wrap>*{order:2}
+.fc.open .cmt-emoji-pick{margin-top:auto}
+.fc.open .cir{position:sticky;bottom:0;background:var(--bg);padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+/* Bottom sheet: post menu and the filter list */
+#sheet{position:fixed;inset:0;z-index:2600;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center}
+#sheet>div{width:100%;max-width:520px;max-height:80vh;overflow-y:auto;background:var(--bg2);border:1px solid var(--border2);border-bottom:none;border-radius:22px 22px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));animation:su .22s ease}
+.sh-t{font:800 1rem 'Syne',sans-serif;padding:4px 6px 10px}
+.sh-b{display:flex;align-items:center;gap:13px;width:100%;min-height:50px;padding:0 10px;background:none;border:none;border-radius:12px;color:var(--tx);font:600 .92rem 'DM Sans',sans-serif;text-align:left;cursor:pointer}
+.sh-b:active,.sh-b.on{background:rgba(168,108,255,.12)}.sh-b.on{color:var(--or)}
+.sh-g{display:flex;flex-wrap:wrap;gap:8px;padding:4px 6px}.sh-g .chip{min-height:44px;padding:6px 14px}
+.sh-s{font-size:.78rem;color:var(--mu2);padding:10px 6px 6px}
+.sh-b.bad{color:#FF7DB0}
 /* Reduced motion: honour the phone's setting for every animation and transition */
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 /* Desktop: feed in a ~600px centre column; top bar and bottom nav stay full width */
 @media (min-width:900px){
-  .feed,.cr{padding-left:calc(50% - 300px);padding-right:calc(50% - 300px)}
+  .cr{padding-left:calc(50% - 300px);padding-right:calc(50% - 300px)}
+  .feed{padding-left:calc(50% - 314px);padding-right:calc(50% - 314px)}
 }
 </style>
 </head>
 <body>
 
 <header class="tb">
-  <button class="back-btn" onclick="window.location.href='/'">← Back</button>
-  <a class="logo" href="/feeds"><span class="dot"></span>
-    <span style="font-size:1.4rem">Community</span>
-  </a>
-  <div style="display:flex;align-items:center;gap:8px">
-    <div id="notif-btn" onclick="openNotifPanel()" style="position:relative;width:36px;height:36px;border-radius:50%;background:var(--surf);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:.95rem">🔔<span id="notif-dot" style="position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--or);border:1.5px solid var(--bg);display:none;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-size:.56rem;font-weight:800;color:#fff;line-height:1;box-shadow:0 0 8px rgba(255,92,0,.6)"></span></div>
+  <button class="back-btn" aria-label="Back" onclick="window.location.href='/'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <a class="logo" href="/feeds">Community</a>
+  <div style="display:flex;align-items:center;gap:6px">
+    <!-- Pulse helper: tap the mascot for quick Lumi questions (opened on the home app) or to post -->
+    <div id="pulse-fab" data-pulse-mascot="idle" data-size="40" data-interactive></div>
+    <button id="notif-btn" aria-label="Notifications" onclick="openNotifPanel()" style="position:relative;width:36px;height:36px;border:none;background:none;color:var(--tx);display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 20.500h4"/></svg><span id="notif-dot" style="position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--or);border:1.5px solid var(--bg);display:none;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-size:.56rem;font-weight:800;color:#fff;line-height:1;box-shadow:0 0 8px rgba(255,92,0,.6)"></span></button>
     <button class="tb2-btn" onclick="openCompose()">+ Post</button>
   </div>
 </header>
@@ -261,22 +292,15 @@ textarea.ff-c{resize:none;height:80px;line-height:1.55}
 </div>
 
 <div class="cr">
-  <button class="chip active" onclick="setFilter(this,'all')"><i class="ic ic-spark"></i>All</button>
-  <button class="chip" onclick="setFilter(this,'following')"><i class="ic ic-users"></i>Following</button>
-  <button class="chip" onclick="setFilter(this,'trending')"><i class="ic ic-trend"></i>Trending</button>
-  <button class="chip" onclick="setFilter(this,'organizers')"><i class="ic ic-mega"></i>Organisers</button>
-  <button class="chip" onclick="setFilter(this,'fans')"><i class="ic ic-user"></i>Fan Posts</button>
-  <button class="chip" onclick="setFilter(this,'gqom')"><i class="ic ic-speaker"></i>Gqom</button>
-  <button class="chip" onclick="setFilter(this,'amapiano')"><i class="ic ic-piano"></i>Amapiano</button>
-  <button class="chip" onclick="setFilter(this,'afrobeats')"><i class="ic ic-globe"></i>Afrobeats</button>
-  <button class="chip" onclick="setFilter(this,'festival')"><i class="ic ic-tent"></i>Festivals</button>
-  <button class="chip" onclick="setFilter(this,'sport')"><i class="ic ic-trophy"></i>Sport</button>
+  <button class="chip active" onclick="setFilter(this,'all')">All</button>
+  <button class="chip" onclick="setFilter(this,'following')">Following</button>
+  <button class="chip" onclick="setFilter(this,'trending')">Trending</button>
+  <button class="chip" onclick="setFilter(this,'organizers')">Organisers</button>
+  <button class="chip" id="flt-btn" aria-label="More filters" onclick="openFilters()"></button>
 </div>
 
 <div class="feed" id="feed"></div>
 
-<!-- Pulse helper: tap the mascot for quick Lumi questions (opened on the home app) or to post -->
-<div id="pulse-fab" data-pulse-mascot="idle" data-size="60" data-interactive></div>
 <div class="pf-menu" id="pf-menu" hidden>
   <div class="pf-hd">Hey, I'm Pulse 👋 What's the plan?<div class="pf-sub">Lumi, our AI guide, will sort you out</div></div>
   <a href="/?lumi=1&amp;q=tonight&amp;from=feeds">🔥 What's on tonight?</a>
@@ -343,6 +367,13 @@ textarea.ff-c{resize:none;height:80px;line-height:1.55}
 </div>
 
 <div class="toast" id="toast"></div>
+
+<!-- An opened post: its card is moved in here and put back on close -->
+<div id="post-pg" class="slide-pg" style="display:none;position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.7);align-items:stretch;justify-content:center" onclick="if(event.target===this)history.back()">
+  <div><div class="pp-h"><button class="pg-x" aria-label="Back" onclick="history.back()">←</button>Post</div><div id="pp-body"></div></div>
+</div>
+
+<div id="sheet" onclick="closeSheet()"><div id="sheet-body" role="dialog" aria-modal="true" aria-label="Options"></div></div>
 
 <div id="prof-overlay" class="slide-pg" style="display:none;position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.7);backdrop-filter:blur(12px);align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeProfOverlay()">
   <div style="width:100%;max-width:520px;background:var(--bg2);border-radius:22px 22px 0 0;border:1px solid rgba(255,255,255,.1);border-bottom:none;max-height:85vh;display:flex;flex-direction:column;animation:su .25s ease">
@@ -420,7 +451,27 @@ let _hasMore    = true;
 let _newCount   = 0;   // unseen posts since last render (realtime)
 let _storiesHtml = null;
 
-const _GENRE_FILTERS = ['gqom','amapiano','afrobeats','festival','sport','kwaito','hip-hop'];
+// Line icons for the cards, menu and filter button
+const _svg = (p, s) => '<svg width="'+(s||22)+'" height="'+(s||22)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
+const ICO = {
+  heart: '<path d="M12 20.500S3.500 15.400 3.500 9.300A4.700 4.700 0 0112 6.600a4.700 4.700 0 018.500 2.700C20.500 15.400 12 20.500 12 20.500z"/>',
+  cmt:   '<path d="M20.500 11.500a8 8 0 01-11.700 7.100L3.500 20.500l1.900-5.200A8 8 0 1120.500 11.500z"/>',
+  share: '<path d="M13 5l7 6.500-7 6.500v-4c-5 0-7.500 1.500-9.500 4.500.5-5.500 3.500-9 9.500-9.500z"/>',
+  save:  '<path d="M6 4h12v16.500l-6-4.500-6 4.500z"/>',
+  dots:  '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  cal:   '<rect x="4" y="5" width="16" height="15" rx="2.500"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+  pin:   '<path d="M12 21s-7-6.200-7-11.500a7 7 0 0114 0C19 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
+  tix:   '<path d="M4 8h16v2.500a1.500 1.500 0 000 3V16H4v-2.500a1.500 1.500 0 000-3z"/><path d="M14 8v8"/>',
+  flt:   '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  rep:   '<path d="M17 3l3 3-3 3M4 11V9a3 3 0 013-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 01-3 3H4"/>',
+  link:  '<path d="M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1"/>',
+  edit:  '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+  flag:  '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+  user:  '<circle cx="10" cy="8" r="4"/><path d="M3 20c0-3.900 3.100-7 7-7s7 3.100 7 7M19 8v6M16 11h6"/>',
+};
+
+// The shared labels; the stand-in keeps the feed working if taxonomy.js didn't load
+const TAX = window.PulsefyTaxonomy || { GENRES: [], VIBES: [], DRESS_CODES: [], AGE_LIMITS: [], genres: () => [], detectGenres: () => [], toId: () => null, nameOf: () => '' };
 
 async function fetchPosts() {
   const sb = getSB();
@@ -451,22 +502,26 @@ async function fetchPosts() {
     // Last 30 days, sorted by like_count DESC — already ordered above
     const since = new Date(Date.now() - 30*24*60*60*1000).toISOString();
     q = q.gte('created_at', since);
-  } else if (_GENRE_FILTERS.includes(_filter)) {
-    q = q.or(`caption.ilike.%${_filter}%,event_name.ilike.%${_filter}%`);
+  } else if (_filter !== 'all' && !isTrending) {   // a genre, picked in openFilters
+    q = q.in('id', (_byGenre?.[_filter] || []).slice(0, 150));
   }
   const { data, error, count } = await q;
   if (error) throw new Error(error.message);
   const rows = data || [];
-  // Enrich posts that have event_id but no image_url with event image
-  const missingImgIds = [...new Set(rows.filter(p => p.event_id && !p.image_url).map(p => p.event_id))];
-  if (missingImgIds.length) {
-    const { data: evs } = await sb.from('events').select('id,image_url').in('id', missingImgIds);
-    const evMap = {};
-    (evs || []).forEach(e => { evMap[e.id] = e.image_url || null; });
-    rows.forEach(p => { if (p.event_id && !p.image_url) p.image_url = evMap[p.event_id] || null; });
-  }
+  await _addEvents(rows);
   await _addLikeRepostState(rows);
   return { posts: rows, total: count || 0 };
+}
+
+// Each post's event (RLS shows live events only) for the date, place and price on its card, and its poster if the post has no photo
+async function _addEvents(rows) {
+  const ids = [...new Set(rows.map(p => p.event_id).filter(Boolean))];
+  if (!ids.length) return;
+  const { data, error } = await getSB().from('events')
+    .select('id,image_url,date_local,time_local,end_date_local,venue_name,venue_city,price_min,is_free,approved,is_active,genre,vibes,dress_code,age_restriction').in('id', ids);
+  if (error) return;   // p.event stays undefined: unknown, not gone
+  const by = Object.fromEntries(data.map(e => [e.id, e]));
+  rows.forEach(p => { p.event = by[p.event_id] || null; if (p.event && !p.image_url) p.image_url = p.event.image_url || null; });
 }
 
 // Like/repost state from the DB (same fields GET /api/posts returns):
@@ -504,6 +559,7 @@ function mapPost(p) {
     caption:      p.caption   || '',
     event_id:     p.event_id  || null,
     event_name:   p.event_name || null,
+    event:        p.event,
     like_count:   p.likes_count || p.like_count || 0,
     comment_count: p.comments_count || p.comment_count || 0,
     reactions:    p.reactions || {},
@@ -516,10 +572,7 @@ function mapPost(p) {
   };
 }
 
-function _getComments(postId) { try { return JSON.parse(localStorage.getItem('p_cmts_'+postId) || 'null'); } catch { return null; } }
 function _setComments(postId, arr) { localStorage.setItem('p_cmts_'+postId, JSON.stringify(arr)); }
-
-function getComments(post) { return _getComments(post.id) || []; }
 
 // Fresh access token from the live session — the cached _token can be
 // expired (Supabase tokens last ~1h), which the API rejects with 401.
@@ -532,13 +585,17 @@ async function freshToken() {
 }
 
 function x(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+const _DAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], _MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function timeAgo(iso) {
   if (!iso) return '';
   const d = Math.floor((Date.now() - new Date(iso)) / 1000);
   if (d < 60)    return 'just now';
   if (d < 3600)  return Math.floor(d/60)+'m ago';
   if (d < 86400) return Math.floor(d/3600)+'h ago';
-  return Math.floor(d/86400)+'d ago';
+  if (d < 604800) return Math.floor(d/86400)+'d ago';
+  if (d < 2592000) return Math.floor(d/604800)+'w ago';
+  const t = new Date(iso);
+  return t.getDate()+' '+_MON[t.getMonth()]+(t.getFullYear() === new Date().getFullYear() ? '' : ' '+t.getFullYear());
 }
 function fn(n) { return n >= 1000 ? (n/1000).toFixed(1)+'k' : String(n||0); }
 function fn0(n) { return n ? fn(n) : ''; }   // action-bar counts: never a bare "0"
@@ -551,9 +608,44 @@ function showToast(msg, type='') {
   setTimeout(() => t.classList.remove('show'), 3000);
 }
 
+// Genre filters come from the shared labels (apps/shared/taxonomy.js) and only offer genres that have posts.
+// A post's genres = its live event's labels, else clear words in its text (an ended event isn't readable any more).
+const _postGenres = (p, ev) => ev ? TAX.genres(ev.genre) : TAX.detectGenres(p.event_name, p.caption);
+let _byGenre = null;   // genre id → post ids
+async function _loadGenres() {
+  const sb = getSB();
+  const { data: rows, error } = await sb.from('posts').select('id,event_id,event_name,caption').order('created_at', { ascending: false }).limit(300);
+  if (error) throw new Error(error.message);
+  const ids = [...new Set(rows.map(p => p.event_id).filter(Boolean))];
+  const { data: evs } = ids.length ? await sb.from('events').select('id,genre').in('id', ids) : { data: [] };
+  const by = Object.fromEntries((evs || []).map(e => [e.id, e]));
+  _byGenre = {};
+  rows.forEach(p => _postGenres(p, by[p.event_id]).forEach(g => { if (g !== 'other') (_byGenre[g] = _byGenre[g] || []).push(p.id); }));
+}
+async function openFilters() {
+  const btn = (f, label, cls) => '<button class="'+cls+(_filter === f ? (cls === 'chip' ? ' active' : ' on') : '')+'" onclick="setFilter(document.getElementById(\u0027flt-btn\u0027),\u0027'+f+'\u0027)">'+label+'</button>';
+  const show = genres => openSheet('<div class="sh-t">Show me</div>' + btn('fans', _svg(ICO.user) + 'Fan Posts', 'sh-b') + genres);
+  show('<div class="sh-s">Loading genres…</div>');
+  const n = _sheetN;
+  try { await _loadGenres(); } catch(e) { _byGenre = null; }
+  if (n !== _sheetN || document.getElementById('sheet').style.display !== 'flex') return;   // closed, or another menu opened meanwhile
+  const ids = Object.keys(_byGenre || {}).sort((a, b) => _byGenre[b].length - _byGenre[a].length);
+  show(ids.length ? '<div class="sh-s">Music and kind of event</div><div class="sh-g">'+ids.map(g => btn(g, x(TAX.nameOf(TAX.GENRES, g)), 'chip')).join('')+'</div>'
+    : _byGenre ? '' : '<div class="sh-s">Couldn\u2019t load the genres. Check your signal and try again.</div>');
+}
+let _sheetN = 0;
+function openSheet(html) {
+  _sheetN++;
+  document.getElementById('sheet-body').innerHTML = html;
+  document.getElementById('sheet').style.display = 'flex';
+}
+function closeSheet() { document.getElementById('sheet').style.display = 'none'; }   // any tap in the sheet closes it after its own action
+
 function setFilter(btn, filter) {
   document.querySelectorAll('.chip').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
+  const fb = document.getElementById('flt-btn');
+  fb.innerHTML = _svg(ICO.flt, 18) + (btn === fb ? x(filter === 'fans' ? 'Fan Posts' : TAX.nameOf(TAX.GENRES, filter)) : '');
   _filter = filter; _page = 1; _hasMore = true; _posts = [];
   hideNewPostsBanner();
   render();
@@ -588,7 +680,7 @@ async function render() {
 
   try {
     const data = await fetchPosts();
-    const fetched = (data.posts || []).map(mapPost);
+    const fetched = (data.posts || []).map(mapPost).filter(p => !_offPulsefy(p));
     _totalPages = Math.max(1, Math.ceil((data.total || fetched.length) / 12));
     _hasMore = _page < _totalPages;
     _posts = fetched;
@@ -608,6 +700,7 @@ async function render() {
       window.PulseMascot && PulseMascot.scan(feedEl);
     } else {
       _posts.forEach(post => feedEl.appendChild(buildCard(post)));
+      _markLong(feedEl);
       _attachSentinel(feedEl);
     }
   } catch(e) {
@@ -683,7 +776,7 @@ async function _loadMore() {
 
   try {
     const data = await fetchPosts();
-    const fetched = (data.posts || []).map(mapPost);
+    const fetched = (data.posts || []).map(mapPost).filter(p => !_offPulsefy(p));
     _totalPages = Math.max(1, Math.ceil((data.total || 0) / 12));
     _hasMore = _page < _totalPages;
     _posts = [..._posts, ...fetched];
@@ -693,6 +786,7 @@ async function _loadMore() {
     fetched.forEach(post => frag.appendChild(buildCard(post)));
     spinner.remove();
     feedEl.appendChild(frag);
+    _markLong(feedEl);
     _attachSentinel(feedEl);
   } catch(e) {
     spinner.textContent = 'Could not load more.';
@@ -720,76 +814,173 @@ function _attachSentinel(feedEl) {
   _sentinelObs.observe(_sentinel);
 }
 
+// An event announcement ("🎟 Name — Venue, City · 2027-01-01 · From R200" + the description) shows as an event card.
+// Facts come from the live event; an ended one isn't readable any more, so they come from that first line.
+function _announcement(post) {
+  if (!post.event_id || !post.caption.startsWith('🎟 ') || !['organizer','business','admin'].includes(post.role)) return null;
+  const nl = post.caption.indexOf('\n'), line = nl < 0 ? post.caption : post.caption.slice(0, nl), ev = post.event;
+  const m = line.match(/^🎟 .* — (.*) · (\d{4}-\d{2}-\d{2}) · (.*)$/);
+  if (!m && !ev) return null;
+  const date = ev ? ev.date_local : m[2];
+  if (!date || isNaN(Date.parse(date + 'T00:00:00Z'))) return null;
+  const price = !ev ? m[3] : ev.is_free ? 'Free entry' : ev.price_min > 0 ? 'From R' + Number(ev.price_min).toLocaleString('en-ZA') : '';
+  return { date, time: ev ? (ev.time_local || '').slice(0, 5) : '', price: /^free$/i.test(price) ? 'Free entry' : price,
+    where: ev ? [ev.venue_name, ev.venue_city].filter(Boolean).join(', ') : m[1],
+    tags: _labels(post, ev), past: ((ev && ev.end_date_local) || date) < _saToday(), body: nl < 0 ? '' : post.caption.slice(nl + 1).trim() };
+}
+// Up to 5 simple labels: 2 genres, 1 vibe, dress code, age limit
+function _labels(post, ev) {
+  const name = (list, v) => TAX.nameOf(list, TAX.toId(list, v));
+  return [...new Set([..._postGenres(post, ev).filter(g => g !== 'other').slice(0, 2).map(g => TAX.nameOf(TAX.GENRES, g)),
+    ...(ev ? [name(TAX.VIBES, (ev.vibes || [])[0]), name(TAX.DRESS_CODES, ev.dress_code), name(TAX.AGE_LIMITS, ev.age_restriction)] : [])].filter(Boolean))];
+}
+// Announces an upcoming event that isn't on Pulsefy any more (deleted, cancelled or on hold): not shown
+function _offPulsefy(post) { const a = post.event === null && _announcement(post); return !!a && !a.past; }
+function _saToday() { return new Date(Date.now() + 7200000).toISOString().slice(0, 10); }
+function _liveEvent(post) { const e = post.event; return !!e && e.is_active && e.approved && (e.end_date_local || e.date_local) >= _saToday(); }
+
 function buildCard(post) {
-  const comments = getComments(post);
-  const liked    = _uid && post.liked;
-  const reposted = _uid && post.reposted;
-  const isOrg    = post.role === 'organizer';
-  let following  = [];
-  try { following = JSON.parse(localStorage.getItem('p_following') || '[]'); } catch(e) {}
-  const isFollowing = following.includes(post.user_id);
-  const isOwn    = post.user_id === _uid;
-  const isHot    = (post.like_count || 0) >= 15 || _filter === 'trending';
+  const id = x(post.id), Q = '\u0027';
+  const liked = _uid && post.liked, isOwn = post.user_id === _uid;
+  const isFollowing = _followingIds().includes(post.user_id);
+  const an = _announcement(post), live = _liveEvent(post);
+  const urls = _allImgs(post.image_url);
+  const cap = an ? an.body : post.caption;
+  const tick = post.is_verified ? '<span class="puls-badge" title="Verified by Pulsefy"></span>' : '';
+  const menu = '<button class="mb" aria-label="More" onclick="openPostMenu('+Q+id+Q+')">'+_svg(ICO.dots)+'</button>';
+  const prof = 'onclick="openProfile('+Q+x(post.user_id)+Q+')"';
 
-  const cap = post.caption || '';
-  const shortCap = cap.length > 220 ? cap.slice(0,220) : cap;
+  // Where it was posted: opens the live event, or finds the place; an ended event is just a label
+  const href = live ? '/e/'+encodeURIComponent(post.event_id) : post.event_id ? '' : '/?q='+encodeURIComponent(post.event_name || '');
+  const at = !an && post.event_name ? '<a class="at'+(urls.length?' md-at':'')+'"'+(href?' href="'+x(href)+'"':'')+'>'+_svg(post.event_id ? ICO.tix : ICO.pin, 14)+'<span>'+x(post.event_name)+'</span></a>' : '';
 
-  // Counts and liked/reposted state all come from the DB
-  const likeCount = fn0(post.like_count);
-  const cmtCount  = fn0(post.comment_count);
+  let main = '';
+  if (an) {
+    const d = new Date(an.date + 'T00:00:00Z'), day = d.getUTCDate(), mon = _MON[d.getUTCMonth()], wd = _DAY[d.getUTCDay()];
+    const fact = (ico, t) => t ? '<div class="ec-f">'+_svg(ICO[ico], 16)+'<span>'+x(t)+'</span></div>' : '';
+    main = '<div class="ec"><div class="ec-th" onclick="openPost('+Q+id+Q+')">' +
+        (urls.length ? '<img src="'+x(urls[0])+'" alt="" loading="lazy" onerror="this.remove()"/>' : '') +
+        '<div class="ec-d">'+wd.toUpperCase()+'<b>'+day+'</b>'+mon.toUpperCase()+'</div></div>' +
+      '<div class="ec-m"><div class="ec-r"><span class="ec-tag'+(an.past?' past':'')+'">'+(an.past?'ENDED':'EVENT')+'</span>'+menu+'</div>' +
+        '<div class="ec-t" onclick="openPost('+Q+id+Q+')">'+x(post.event_name)+'</div>' +
+        fact('cal', (an.date === _saToday() ? 'Today' : wd+' '+day+' '+mon) + (an.time ? ' · '+an.time : '')) + fact('pin', an.where) + fact('tix', an.price) +
+        '<button class="ec-by" '+prof+'><span>by '+x(pfName(post))+'</span>'+tick+'</button></div></div>' + (an.tags.length ? '<div class="ec-tags">'+an.tags.map(t => '<span>'+x(t)+'</span>').join('')+'</div>' : '');
+  } else if (urls.length === 1) {
+    main = '<div class="md" onclick="openPost('+Q+id+Q+')"><img class="fb" src="'+x(urls[0])+'" loading="lazy" onerror="this.remove()"/>'+at.replace('<a ','<a onclick="event.stopPropagation()" ')+'</div>';
+  } else if (urls.length) {   // horizontal scroll gallery with a "1/N" counter
+    main = '<div class="md gal"><span class="gal-ct">1/'+urls.length+'</span><div onclick="openPost('+Q+id+Q+')" onscroll="_galScroll(this)" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;background:#000">' +
+      urls.map(u => '<img src="'+x(u)+'" loading="lazy" onerror="var g=this.parentNode;this.remove();_galScroll(g)" style="width:100%;aspect-ratio:4/5;object-fit:cover;flex:0 0 100%;scroll-snap-align:start;display:block"/>').join('') + '</div>'+at+'</div>';
+  }
 
   const el = document.createElement('div');
-  el.className = 'fc';
+  el.className = 'fc' + (an ? ' ev' : '');
   el.id = 'post-' + post.id;
   el.innerHTML =
     '<div class="fh">' +
-      '<div class="fa '+(isOrg?'org':'')+'">' +
-        (post.avatar_url ? '<img src="'+x(post.avatar_url)+'" loading="lazy" onerror="this.style.display=\u0027none\u0027"/>' : (post.display_name?.[0]?.toUpperCase()||'😊')) +
+      '<div class="fa '+(post.role === 'organizer'?'org':'')+'">' +
+        (post.avatar_url ? '<img src="'+x(post.avatar_url)+'" loading="lazy" onerror="this.style.display='+Q+'none'+Q+'"/>' : (post.display_name?.[0]?.toUpperCase()||'😊')) +
       '</div>' +
-      '<div style="flex:1;min-width:0;cursor:pointer" onclick="openProfile(\u0027'+x(post.user_id)+'\u0027)">' +
-        '<div class="fo"><span class="fo-n">' + x(pfName(post)) + '</span>' + (post.is_verified ? '<span class="verified-pill" title="Verified by Pulsefy"><span class="puls-badge"></span><span class="verified-txt">Verified</span></span>' : '') + (isOrg ? '<span class="org-pill">📢 Page</span>' : '') + (isHot ? '<span class="hot-badge">🔥 HOT</span>' : '') + '</div>' +
-        (post.event_name ? '<div style="font-size:.64rem;color:var(--or);font-family:\u0027Syne\u0027,sans-serif;font-weight:700;letter-spacing:.04em;cursor:pointer" onclick="openPostEvent(\u0027'+x(post.id)+'\u0027)" title="Find this event">🎟 '+x(post.event_name)+' ↗</div>' : '') +
+      '<div style="flex:1;min-width:0;cursor:pointer" '+prof+'>' +
+        '<div class="fo"><span class="fo-n">'+x(pfName(post))+'</span>'+tick+'</div>' +
         '<div class="fl">'+(post.username && !AUTO_HANDLE.test(post.username) ? '@'+x(post.username)+' · ' : '')+timeAgo(post.ts || post.created_at)+'</div>' +
       '</div>' +
-      (!isOwn ? '<button class="follow-btn '+(isFollowing?'on':'')+'" id="fbtn-'+x(post.id)+'" onclick="doFollow(\u0027'+x(post.user_id)+'\u0027,\u0027'+x(post.id)+'\u0027)">'+(isFollowing?'✓ Following':'+ Follow')+'</button>' : '') +
+      (!isOwn ? '<button class="follow-btn '+(isFollowing?'on':'')+'" id="fbtn-'+id+'" onclick="doFollow('+Q+x(post.user_id)+Q+','+Q+id+Q+')">'+(isFollowing?'Following':'Follow')+'</button>' : '') + menu +
     '</div>' +
-    (() => {
-      let urls = [];
-      if (post.image_url) {
-        // image_url may be a single URL OR a JSON-encoded array of URLs (multi-photo posts)
-        if (typeof post.image_url === 'string' && post.image_url.trim().startsWith('[')) {
-          try { urls = JSON.parse(post.image_url).filter(u => typeof u === 'string' && u.trim()); } catch(e) { urls = [post.image_url]; }
-        } else if (Array.isArray(post.image_url)) {
-          urls = post.image_url.filter(u => typeof u === 'string' && u.trim());
-        } else if (typeof post.image_url === 'string') {
-          urls = [post.image_url];
-        }
-      }
-      if (!urls.length) return '';
-      if (urls.length === 1) return '<div class="fb-wrap"><img class="fb" src="'+x(urls[0])+'" loading="lazy" onerror="this.parentNode.remove()"/></div>';
-      // Multiple photos — horizontal scroll gallery with a "1/N" counter
-      return '<div class="gal"><span class="gal-ct">1/' + urls.length + '</span><div onscroll="_galScroll(this)" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;background:#000">' + urls.map(u => '<img src="' + x(u) + '" loading="lazy" onerror="var g=this.parentNode;this.remove();_galScroll(g)" style="width:100%;aspect-ratio:4/5;object-fit:cover;flex:0 0 100%;scroll-snap-align:start;display:block"/>').join('') + '</div></div>';
-    })() +
-    (cap ? '<div class="fd"><div class="cap" id="cap-'+x(post.id)+'">'+x(shortCap)+(cap.length>220?' <span class="cap-more" onclick="expandCap(\u0027'+x(post.id)+'\u0027)">more</span>':'')+'</div></div>' : '') +
+    (cap || (at && !urls.length) ? '<div class="fd">'+(cap ? '<div class="cap clip'+(urls.length?'':' long')+'" id="cap-'+id+'">'+x(cap)+'</div><button class="cap-more" onclick="expandCap('+Q+id+Q+')">more</button>' : '')+(urls.length ? '' : '<div>'+at+'</div>')+'</div>' : '') +
+    main +
     '<div class="fac">' +
-      '<button class="ab '+(liked?'lk':'')+'" id="lb-'+x(post.id)+'" onclick="doLike(\u0027'+x(post.id)+'\u0027)"><span class="ai">'+(liked?'❤️':'🤍')+'</span> <span id="lc-'+x(post.id)+'">'+likeCount+'</span></button>' +
-      '<button class="ab" onclick="toggleCmt(\u0027'+x(post.id)+'\u0027)"><span class="ai">💬</span> <span id="cc-'+x(post.id)+'">'+cmtCount+'</span></button>' +
-      '<button class="ab '+(reposted?'rp':'')+'" id="rb-'+x(post.id)+'" onclick="doRepost(\u0027'+x(post.id)+'\u0027)"><span class="ai">🔁</span> <span id="rc-'+x(post.id)+'">'+fn0(post.repost_count)+'</span></button>' +
-      '<button class="ab" onclick="doShare(\u0027'+x(post.id)+'\u0027)"><span class="ai">🔗</span></button>' +
-      (isOwn
-        ? '<button class="ab" onclick="editPost(\u0027'+x(post.id)+'\u0027)" title="Edit post"><span class="ai">✏️</span></button>'
-        : '<button class="ab" onclick="openReportPost(\u0027'+x(post.id)+'\u0027)" title="Report post"><span class="ai">🚩</span></button>') +
+      '<button class="ab '+(liked?'lk':'')+'" id="lb-'+id+'" aria-label="Like" onclick="doLike('+Q+id+Q+')">'+_svg(ICO.heart)+'<span id="lc-'+id+'">'+fn0(post.like_count)+'</span></button>' +
+      '<button class="ab" aria-label="Comment" onclick="openPost('+Q+id+Q+',true)">'+_svg(ICO.cmt)+'<span id="cc-'+id+'">'+fn0(post.comment_count)+'</span></button>' +
+      '<button class="ab" onclick="doShare('+Q+id+Q+')">'+_svg(ICO.share)+'<span>Share</span></button>' +
+      (an && live ? '<button class="ab end'+(_savedEv.includes(post.event_id)?' sv-on':'')+'" aria-label="Save event" onclick="toggleSaveEvent('+Q+id+Q+',this)">'+_svg(ICO.save)+'</button>' : '') +
     '</div>' +
-    '<div class="cmt-prev" id="cpv-'+x(post.id)+'" onclick="openCmtArea(\u0027'+x(post.id)+'\u0027)">'+(post.comment_count > 0 ? '' : '<div class="cpv-none">💬 Be the first to comment</div>')+'</div>' +
-    '<div class="cmt-wrap" id="cmt-'+x(post.id)+'">' +
-      '<div id="cmtl-'+x(post.id)+'">'+(_cmtCache[post.id]?buildCmts(_cmtCache[post.id],post.id):'<div style="padding:10px 14px;font-size:.74rem;color:var(--mu)">Tap to load comments…</div>')+'</div>' +
-      '<div class="cmt-emoji-pick" id="cep-'+x(post.id)+'"'+(_cmtNotice[post.id]?' style="display:none"':'')+'>'+CMT_EMOJIS.map(e => '<span onclick="cmtEmojiPick(\u0027'+x(post.id)+'\u0027,\u0027'+e+'\u0027)">'+e+'</span>').join('')+'</div>' +
-      '<div id="cmtoff-'+x(post.id)+'" style="display:'+(_cmtNotice[post.id]?'block':'none')+';padding:10px 14px;text-align:center;font-size:.72rem;color:var(--mu)">'+x(_cmtNotice[post.id]||'')+'</div>' +
-      '<div class="cir"'+(_cmtNotice[post.id]?' style="display:none"':'')+'><input class="ci" id="cmti-'+x(post.id)+'" placeholder="Add a comment…" maxlength="500" onkeydown="if(event.key===\u0027Enter\u0027)doComment(\u0027'+x(post.id)+'\u0027)"/><button class="csnd" onclick="doComment(\u0027'+x(post.id)+'\u0027)">➤</button></div>' +
+    (an && live ? '<a class="ec-go" href="'+x(href)+'">View event</a>' : '') +
+    '<div class="cmt-prev" id="cpv-'+id+'" onclick="openPost('+Q+id+Q+')"></div>' +
+    '<div class="cmt-wrap" id="cmt-'+id+'">' +
+      '<div id="cmtl-'+id+'">'+(_cmtCache[post.id]?buildCmts(_cmtCache[post.id],post.id):'')+'</div>' +
+      '<div class="cmt-emoji-pick" id="cep-'+id+'"'+(_cmtNotice[post.id]?' style="display:none"':'')+'>'+CMT_EMOJIS.map(e => '<span onclick="cmtEmojiPick('+Q+id+Q+','+Q+e+Q+')">'+e+'</span>').join('')+'</div>' +
+      '<div id="cmtoff-'+id+'" style="display:'+(_cmtNotice[post.id]?'block':'none')+';padding:10px 14px;text-align:center;font-size:.72rem;color:var(--mu)">'+x(_cmtNotice[post.id]||'')+'</div>' +
+      '<div class="cir"'+(_cmtNotice[post.id]?' style="display:none"':'')+'><input class="ci" id="cmti-'+id+'" placeholder="Add a comment…" maxlength="500" onkeydown="if(event.key==='+Q+'Enter'+Q+')doComment('+Q+id+Q+')"/><button class="csnd" onclick="doComment('+Q+id+Q+')">➤</button></div>' +
     '</div>';
   if (post.comment_count > 0) _watchCmtPreview(el, post.id);   // nothing to fetch for 0 comments
   return el;
 }
+function _followingIds() { try { return JSON.parse(localStorage.getItem('p_following') || '[]'); } catch(e) { return []; } }
+
+// "more" only where the caption really is cut
+function _markLong(root) {
+  root.querySelectorAll('.cap.clip').forEach(c => { c.nextElementSibling.style.display = c.scrollHeight > c.clientHeight + 2 ? 'block' : ''; });
+}
+
+// ⋯ menu: follow (event cards have no Follow button), repost, copy link, edit or report
+function openPostMenu(postId) {
+  const p = _posts.find(q => q.id === postId); if (!p) return;
+  const row = (ico, label, fn, cls) => '<button class="sh-b'+(cls||'')+'" onclick="'+x(fn)+'">'+_svg(ICO[ico])+'<span>'+x(label)+'</span></button>';
+  const id = "'" + postId + "'", own = p.user_id === _uid;
+  openSheet(
+    (!own && _announcement(p) ? row('user', (_followingIds().includes(p.user_id) ? 'Unfollow ' : 'Follow ') + pfName(p), "doFollow('"+p.user_id+"',"+id+")") : '') +
+    row('rep', (p.reposted ? 'Undo repost' : 'Repost') + (p.repost_count ? ' · ' + fn(p.repost_count) : ''), 'doRepost('+id+')') +
+    row('link', 'Copy link', 'copyPostLink('+id+')') +
+    (own ? row('edit', 'Edit post', 'editPost('+id+')') : row('flag', 'Report post', 'openReportPost('+id+')', ' bad')));
+}
+
+// Saved events: the same list as the home page (p_sev + saved_items 'ev')
+let _savedEv = [];
+try { _savedEv = JSON.parse(localStorage.getItem('p_sev') || '[]'); } catch(e) {}
+async function toggleSaveEvent(postId, btn) {
+  const id = (_posts.find(p => p.id === postId) || {}).event_id; if (!id) return;
+  const adding = !_savedEv.includes(id);
+  _savedEv = adding ? [..._savedEv, id] : _savedEv.filter(e => e !== id);
+  localStorage.setItem('p_sev', JSON.stringify(_savedEv));
+  btn.classList.toggle('sv-on', adding);
+  showToast(adding ? 'Saved to My events' : 'Removed from My events');
+  if (!_uid) return;
+  const t = getSB().from('saved_items');
+  const { error } = adding ? await t.upsert({ user_id: _uid, entity_type: 'ev', entity_id: id }, { onConflict: 'user_id,entity_type,entity_id' })
+    : await t.delete().eq('user_id', _uid).eq('entity_type', 'ev').eq('entity_id', id);
+  if (error) console.warn('[save]', error.message);
+}
+
+// ── Opened post: the card itself moves into #post-pg, so likes and comments stay in step ──
+let _openId = null, _openSlot = null, _openLoad = null, _staleFollow = false;
+function openPost(postId, focus) {
+  const card = document.getElementById('post-' + postId);
+  if (!card) return;
+  if (_openId !== postId) {
+    if (_openSlot) return;   // another post is open, or still sliding out
+    _openId = postId;
+    _openSlot = document.createElement('div');
+    _openSlot.style.height = card.offsetHeight + 12 + 'px';   // keeps the feed's scroll position
+    card.replaceWith(_openSlot);
+    card.classList.add('open');
+    const body = document.getElementById('pp-body');
+    body.replaceChildren(card);
+    document.getElementById('post-pg').style.display = 'flex';
+    body.scrollTop = 0;
+    if (history.state?.post !== postId) history.pushState({ post: postId }, '');
+    _openLoad = loadComments(postId);
+  }
+  if (focus && _uid) document.getElementById('cmti-' + postId)?.focus({ preventScroll: true });
+}
+function closePost() {
+  if (!_openId) return;
+  const card = document.getElementById('pp-body').firstElementChild, slot = _openSlot;
+  _openId = null;
+  pgClose('post-pg');
+  setTimeout(() => {
+    _openSlot = null;
+    if (card) { card.classList.remove('open'); if (slot.isConnected) { slot.replaceWith(card); _markLong(card); } else card.remove(); }
+    if (_staleFollow) { _staleFollow = false; _page = 1; render(); }
+  }, 200);
+}
+// Phone Back: a page opened on top of the post closes first, then the post
+addEventListener('popstate', () => {
+  if (!_openId) return;
+  const top = ['sheet', 'rp-overlay', 'fl-overlay', 'prof-overlay'].find(i => document.getElementById(i).style.display === 'flex');
+  if (!top) return closePost();
+  if (top === 'sheet') closeSheet(); else if (top === 'rp-overlay') closeReportPost(); else pgClose(top);
+  history.pushState({ post: _openId }, '');
+});
 
 function buildCmts(comments, postId) {
   if (!comments || !comments.length) return '<div style="padding:10px 14px;font-size:.76rem;color:var(--mu)">No comments yet. Be first 💬</div>';
@@ -834,10 +1025,8 @@ function _galScroll(el) {
 }
 
 function expandCap(postId) {
-  const post = _posts.find(p => p.id === postId);
-  if (!post) return;
   const el = document.getElementById('cap-'+postId);
-  if (el) el.innerHTML = x(post.caption);
+  if (el) { el.classList.remove('clip'); el.nextElementSibling.style.display = ''; }
 }
 
 async function doLike(postId) {
@@ -849,7 +1038,7 @@ async function doLike(postId) {
   const liked = !!post.liked, before = post.like_count || 0;
   const setUi = (on, count) => {
     post.liked = on; post.like_count = count;
-    if (btn) { btn.classList.toggle('lk', on); btn.querySelector('.ai').textContent = on?'❤️':'🤍'; }
+    if (btn) btn.classList.toggle('lk', on);
     if (cnt) cnt.textContent = fn0(count);
   };
   setUi(!liked, Math.max(0, before + (liked ? -1 : 1)));   // optimistic
@@ -873,16 +1062,12 @@ async function doRepost(postId) {
   if (!_uid) return showToast('Sign in to repost');
   const post = _posts.find(p => p.id === postId);
   if (!post || post._rpBusy) return;
-  const btn = document.getElementById('rb-'+postId);
-  const cnt = document.getElementById('rc-'+postId);
   const wasRp = !!post.reposted, before = post.repost_count || 0;
   const setUi = (on, count) => {
     post.reposted = on; post.repost_count = count;
-    if (btn) btn.classList.toggle('rp', on);
-    if (cnt) cnt.textContent = fn0(count);
   };
   setUi(!wasRp, Math.max(0, before + (wasRp ? -1 : 1)));   // optimistic
-  if (!wasRp) showToast('🔁 Reposted!', 'ok');
+  showToast(wasRp ? 'Repost removed' : 'Reposted!', 'ok');
   post._rpBusy = true;
   try {
     const r = await fetch('/api/reposts', {
@@ -981,29 +1166,15 @@ function _renderCmtPreview(postId) {
   const best = top.slice().sort((a, b) =>
     ((b.user_id === owner) - (a.user_id === owner)) || ((b.like_count || 0) - (a.like_count || 0)) ||
     (new Date(b.created_at) - new Date(a.created_at))).slice(0, 2);
-  if (!best.length) { el.innerHTML = _cmtNotice[postId] ? '' : '<div class="cpv-none">💬 Be the first to comment</div>'; return; }
+  if (!best.length) { el.innerHTML = ''; return; }
   const total = top.reduce((n, c) => n + 1 + (c.replies || []).length, 0);
   el.innerHTML = best.map(c => '<div class="cpv-row">' + (c.user_id === owner ? '📌 ' : '') + '<b>' + x(pfName(c.profile || {})) + '</b>' + x(c.body || c.content || '') + '</div>').join('') +
     (total > best.length ? '<div class="cpv-more">View all ' + fn(total) + ' comments</div>' : '');
 }
-function openCmtArea(postId) {
-  const el = document.getElementById('cmt-' + postId);
-  if (el && el.style.display !== 'block') toggleCmt(postId);
-}
-
 // Threaded comments — lazy-load from DB on first open
 const _cmtCache = {};        // postId → array of top-level comments (each with .replies[])
 const _replyTo  = {};        // postId → { parent_id, name }  when user is composing a reply
 const _cmtNotice = {};       // postId → reason the viewer can't comment ('' = can comment)
-async function toggleCmt(postId) {
-  const el = document.getElementById('cmt-'+postId);
-  if (!el) return;
-  const opening = el.style.display !== 'block';
-  el.style.display = opening ? 'block' : 'none';
-  const pv = document.getElementById('cpv-'+postId);
-  if (pv) pv.style.display = opening ? 'none' : '';
-  if (opening && !_cmtCache[postId]) await loadComments(postId);
-}
 async function loadComments(postId) {
   const lEl = document.getElementById('cmtl-'+postId);
   if (lEl) lEl.innerHTML = '<div style="padding:10px 14px;font-size:.74rem;color:var(--mu)">Loading comments…</div>';
@@ -1154,25 +1325,23 @@ async function doFollow(targetUserId, postId) {
   document.querySelectorAll('[id^="fbtn-"]').forEach(btn => {
     const pid = btn.id.replace('fbtn-','');
     const p   = _posts.find(mp => mp.id === pid);
-    if (p && p.user_id === targetUserId) { btn.classList.toggle('on', fol); btn.textContent = fol ? '✓ Following' : '+ Follow'; }
+    if (p && p.user_id === targetUserId) { btn.classList.toggle('on', fol); btn.textContent = fol ? 'Following' : 'Follow'; }
   });
   let _fw=[]; try{_fw=JSON.parse(localStorage.getItem('p_following')||'[]');}catch(e){} if(fol){if(!_fw.includes(targetUserId))_fw.push(targetUserId);}else{_fw=_fw.filter(i=>i!==targetUserId);} localStorage.setItem('p_following',JSON.stringify(_fw));
   showToast(fol ? '✓ Following' : 'Unfollowed', fol ? 'ok' : '');
-  if (_filter === 'following') { _page = 1; render(); }
+  if (_filter === 'following') { if (_openId) _staleFollow = true; else { _page = 1; render(); } }
 }
 
-function openPostEvent(postId) {
-  const p = _posts.find(q => q.id === postId);
-  window.location.href = '/?q=' + encodeURIComponent(p?.event_name || '');
+function _postUrl(postId) { return location.origin + '/feeds?pid=' + encodeURIComponent(postId); }
+function copyPostLink(postId) {
+  const url = _postUrl(postId), manual = () => window.prompt('Copy this link:', url);
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => showToast('Link copied'), manual); else manual();
 }
 
 function doShare(postId) {
   const caption = (_posts.find(p => p.id === postId) || {}).caption || '';
-  const url = location.origin + '/feeds?pid=' + encodeURIComponent(postId);
-  const manual = () => window.prompt('Copy this link:', url);
-  if (navigator.share) navigator.share({title:'Pulsefy Post', text:caption||'Check this out on Pulsefy!', url}).catch(() => {});
-  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => showToast('🔗 Link copied!'), manual);
-  else manual();
+  if (navigator.share) navigator.share({title:'Pulsefy Post', text:caption||'Check this out on Pulsefy!', url: _postUrl(postId)}).catch(() => {});
+  else copyPostLink(postId);
 }
 
 function closeProfOverlay() { pgClose('prof-overlay'); }
@@ -1451,6 +1620,7 @@ function editPost(id) {
   const post = _posts.find(p => p.id === id);
   if (!post) return;
   if (post.user_id !== _uid) { showToast('You can only edit your own posts', 'err'); return; }
+  if (_openId) history.back();   // the feed reloads after saving
   _editingPostId = id;
   _cPhotos = _allImgs(post.image_url).map(u => ({ file: null, src: u }));
   _cPhotosDirty = false;
@@ -1585,6 +1755,8 @@ async function initFeed() {
       const { data: _fws } = await sb.from('follows').select('following_id').eq('follower_id', _uid);
       localStorage.setItem('p_following', JSON.stringify((_fws || []).map(f => f.following_id)));
       initNotifBell(_uid, sb);
+      const { data: _svs, error: _svErr } = await sb.from('saved_items').select('entity_id').eq('user_id', _uid).eq('entity_type', 'ev');
+      if (!_svErr) _savedEv = _svs.map(r => r.entity_id);
       // Sync profile for compose display
       sb.from('profiles').select('display_name,username,avatar_url,role').eq('id', _uid).maybeSingle()
         .then(({ data }) => { if (data) { _profile = data; localStorage.setItem('p_profile', JSON.stringify(data)); } });
@@ -1601,7 +1773,7 @@ async function initFeed() {
   loadStories();
   _initPullToRefresh();
   const qp = new URLSearchParams(location.search);
-  const pid = qp.get('pid'), cid = qp.get('cid');
+  const pid = qp.get('pid') || history.state?.post, cid = qp.get('cid');   // state: back from an event opened from a post
   if (pid) scrollToPostAndComment(pid, cid);
   if (qp.get('compose') === '1') {
     const at = /^(event|place):[A-Za-z0-9_.:-]{1,120}$/.test(qp.get('at') || '') ? qp.get('at') : null;
@@ -1673,27 +1845,21 @@ async function scrollToPostAndComment(postId, commentId) {
         const { data: prof } = await sb.from('profiles')
           .select('id,username,display_name,avatar_url,role,is_verified').eq('id', p.user_id).maybeSingle();
         const feedEl = document.getElementById('feed');
-        const spotlight = document.createElement('div');
-        spotlight.style.cssText = 'border:2px solid var(--pu);border-radius:18px;overflow:hidden;margin-bottom:8px';
-        await _addLikeRepostState([p]);
+        await Promise.all([_addLikeRepostState([p]), _addEvents([p])]);
         const mapped = mapPost({ ...p, profile: prof });
         _posts.push(mapped);   // like/share/report/edit look the post up by id
-        spotlight.appendChild(buildCard(mapped));
-        feedEl.insertBefore(spotlight, feedEl.firstChild);
+        feedEl.insertBefore(buildCard(mapped), feedEl.firstChild);
         post = document.getElementById('post-' + postId);
         if (feedEl) feedEl.scrollTop = 0;
       }
     }
   }
 
-  if (!post) return;
-  post.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  post.classList.add('cmt-target');
-  setTimeout(() => post.classList.remove('cmt-target'), 2400);
-
-  const wrap = document.getElementById('cmt-' + postId);
-  if (wrap && wrap.style.display !== 'block') await toggleCmt(postId);
+  if (!post) return showToast('That post is no longer here');
+  post.scrollIntoView({ block: 'center' });
+  openPost(postId);
   if (!commentId) return;
+  await _openLoad;
   for (let i = 0; i < 20; i++) {
     const c = document.getElementById('c-' + commentId);
     if (c) {
@@ -1916,9 +2082,13 @@ function _pfToggle(open) {
   m.hidden = !(open ?? m.hidden);
   const b = document.querySelector('#pulse-fab .pm'); if (b) b.setAttribute('aria-expanded', String(!m.hidden));
 }
+document.getElementById('flt-btn').innerHTML = _svg(ICO.flt, 18);
 document.getElementById('pulse-fab').addEventListener('click', () => _pfToggle());
 document.addEventListener('click', e => { if (!e.target.closest('#pulse-fab,#pf-menu')) _pfToggle(false); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') _pfToggle(false); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return;
+  if (document.getElementById('sheet').style.display === 'flex') closeSheet();
+  else if (_openId) history.back();
+  _pfToggle(false); });
 </script>
 
 <!-- REPORT POST MODAL -->

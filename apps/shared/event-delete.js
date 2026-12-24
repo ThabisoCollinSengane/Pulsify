@@ -1,7 +1,7 @@
 // Deleting an event, the same way on the organiser, business and admin dashboards (DELETE /api/events/:id).
 // Asks first, says what happens to other people's tickets, and returns { done, msg } ('' msg = the person said no).
 async function pulsefyDeleteEvent(id, name, token, sure) {
-  if (!sure && !confirm('Delete "' + name + '"?\n\nIts likes, photos and your own ticket go too. This can\'t be undone.')) return { done: false, msg: '' };
+  if (!sure && !confirm('Delete "' + name + '"?\n\nIts Community post, likes, photos and your own ticket go too. This can\'t be undone.')) return { done: false, msg: '' };
   const go = async cancel => {
     const r = await fetch('/api/events/' + encodeURIComponent(id) + (cancel ? '?cancel=1' : ''), { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
     return { r, d: await r.json().catch(() => ({})) };
