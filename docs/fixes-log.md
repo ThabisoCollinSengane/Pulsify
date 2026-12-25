@@ -1135,3 +1135,6 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 
 ### Personal proposal for one lead (25 Dec 2026)
 A saved email template with the key `custom_lead_<lead id>` belongs to that lead: while the lead is New, its Send Email button opens the Inbox's New email with address, name, subject and message filled in (plain email, replies in the Inbox) instead of the outreach email with the sign-up tiles. Sending moves the lead to Contacted. No API or table change.
+
+### Leads search looks at every lead type (25 Dec 2026)
+The owner searched a name with Hot still on and found nobody (the lead was Warm). Typing in the search box now drops the type, source, contact and hot/warm/cold filters (the status tab stays); Clear filters keeps the typed name on the first tap.
