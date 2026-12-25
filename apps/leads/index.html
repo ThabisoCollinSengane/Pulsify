@@ -1421,7 +1421,21 @@ function openEmailForActive() {
   if (!_activeLead) return;
   emailLead(_activeLead.id);
 }
-function emailLead(id) { _sendIds = [id]; openEmailModal(); }
+function emailLead(id) {
+  // A message written for this one lead (saved template "custom_lead_<lead id>") opens as a personal Inbox email, ready to send.
+  const l = _cache[id], own = _templates.find(t => t.key === 'custom_lead_' + id);
+  if (own && l && l.email && l.status === 'new') {
+    closeModal('lead-modal');
+    openNewEmail();
+    _neLeadId = id;
+    document.getElementById('ne-to').value = l.email;
+    document.getElementById('ne-name').value = l.name || '';
+    document.getElementById('ne-tpl').value = 'saved:' + own.key;
+    pickNewTpl('saved:' + own.key);
+    return;
+  }
+  _sendIds = [id]; openEmailModal();
+}
 function openBulkEmail() {
   _sendIds = [..._selected];
   if (!_sendIds.length) { toast('Select some leads first', false); return; }
@@ -1443,7 +1457,7 @@ function openEmailModal() {
 }
 // The 5 outreach templates first, then any template you saved yourself.
 function renderTemplateButtons(active) {
-  const saved = _templates.filter(t => String(t.key).startsWith('custom_'));
+  const saved = _templates.filter(t => /^custom_(?!lead_)/.test(t.key));
   document.getElementById('tpl-btns').innerHTML =
     tplChips(OUTREACH.map(t => [t.key, t.label]).concat(saved.map(t => ['saved:' + t.key, '💾 ' + t.name])), active, 'pickEmailTpl');
 }
@@ -1837,7 +1851,7 @@ function setView(v) {
 // ── Inbox: email threads (GET/POST/PATCH /leads/threads, db/email_threads.sql) ──
 // Thread text (names, subjects, messages) is only ever set with textContent.
 let _ibFilter = 'open', _ibPage = 1, _ibSeq = 0, _thread = null, _thSending = false, _mailNote = '';
-let _neRaw = null, _neFilled = null, _neTplKey = '';
+let _neRaw = null, _neFilled = null, _neTplKey = '', _neLeadId = null;
 function setInboxBadge(n) {
   const b = document.getElementById('inbox-badge');
   b.textContent = n > 99 ? '99+' : String(n || 0);
@@ -2008,7 +2022,7 @@ async function toggleThreadStatus() {
 function openNewEmail() {
   fillTplSelect(document.getElementById('ne-tpl'), 'No template (write your own)');
   ['ne-to', 'ne-name', 'ne-subject', 'ne-body'].forEach(i => { document.getElementById(i).value = ''; });
-  _neRaw = null; _neFilled = null; _neTplKey = '';
+  _neRaw = null; _neFilled = null; _neTplKey = ''; _neLeadId = null;
   document.getElementById('ne-modal').classList.add('open');
   setTimeout(() => document.getElementById('ne-to').focus(), 50);
 }
@@ -2041,11 +2055,13 @@ async function sendNewEmail() {
   const btn = document.getElementById('ne-send');
   if (btn.disabled) return;
   btn.disabled = true; btn.textContent = 'Sending…';
+  const leadId = _neLeadId;
   let r = null, j = {};
   try { r = await fetch(`${API}/leads/threads`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ to, name, subject, body, template_key: _neTplKey || undefined }) }); j = await safeJson(r); } catch (e) {}
   btn.disabled = false; btn.textContent = 'Send ✉️';
   if (!r || !r.ok) { toast(j.error || 'Not sent. Check your connection and try again.', false); return; }
   toast(j.warning ? '⚠️ ' + j.warning : 'Email sent ✓', !j.warning);
+  if (leadId && to.toLowerCase() === String(_cache[leadId]?.email || '').toLowerCase()) setLeadStatus(leadId, 'contacted', null, { silent: true });
   closeModal('ne-modal');
   _ibFilter = 'open';
   setView('inbox');
