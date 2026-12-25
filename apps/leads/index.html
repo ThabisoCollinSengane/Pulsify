@@ -998,13 +998,19 @@ function toggleContactFilter() {
 function setStatusTab(s) { if (!ST_KEYS.includes(s)) return; _ui.status = s; saveUi(); renderStatusTabs(); reloadList(); }
 function setType(t) { if (!TYPES.some(x => x.key === t)) return; _ui.type = t; saveUi(); renderTypeChips(); reloadList(); }
 function setHeat(h) { if (!HEATS.some(x => x[0] === h)) return; _ui.heat = h; saveUi(); renderTypeChips(); reloadList(); }
+const anyFilter = () => _ui.heat !== 'all' || _ui.type !== 'all' || _ui.source !== 'all' || _ui.contact || _ui.sort === 'upcoming';
 function clearFilters() {
+  // With a name typed, the first tap drops the other filters and keeps the search.
+  if (!anyFilter()) document.getElementById('srch').value = '';
   Object.assign(_ui, { heat:'all', type:'all', source:'all', sort:'best', contact:false }); saveUi();
-  document.getElementById('srch').value = '';
   syncControls(); renderTypeChips(); reloadList();
 }
 function schedSearch() {
   clearTimeout(_searchTimer);
+  // Typing a name searches every type, source and hot/warm/cold; filters can be tapped again afterwards.
+  if (anyFilter() && document.getElementById('srch').value.trim()) {
+    Object.assign(_ui, { heat:'all', type:'all', source:'all', sort:'best', contact:false }); saveUi(); syncControls(); renderTypeChips();
+  }
   _searchTimer = setTimeout(reloadList, 420);
 }
 
@@ -1101,7 +1107,7 @@ function leadNames(l) {
 function emptyHtml() {
   const filtered = _ui.type !== 'all' || _ui.heat !== 'all' || _ui.source !== 'all' || _ui.contact || _ui.sort === 'upcoming' || document.getElementById('srch').value.trim();
   if (filtered) {
-    const why = _ui.sort === 'upcoming' ? '“Upcoming events” only shows leads with an event date from today on.' : 'Try another type or source.';
+    const why = _ui.sort === 'upcoming' ? '“Upcoming events” only shows leads with an event date from today on.' : document.getElementById('srch').value.trim() && !anyFilter() ? 'Check the spelling, or look under another tab above.' : 'Try another type or source.';
     return `<div class="list-msg"><b>No leads match these filters</b>${why}<br><button class="btn-sm" data-act="clear-filters">Clear filters</button></div>`;
   }
   const msg = {
