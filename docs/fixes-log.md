@@ -1132,3 +1132,6 @@ then disabled by GitHub. All of that is removed (cron, `scrape-social*.js`, play
 - `/business`, `/business/login` and the Me tab's "Business dashboard" row now accept `admin` as well as `business` (the role itself is unchanged, so `/admin` still works).
 - `ensure-business-profile` gives an admin a `businesses` row with `is_active = false`: not listed anywhere (its direct link still opens). A note on the dashboard's Home says so. Posts and offers made there are real.
 - Lumi's partner chat is sent `dashboard`; only for admins does it choose business or organiser answers. `POST /posts` lets admins use the business post types.
+
+### Personal proposal for one lead (25 Dec 2026)
+A saved email template with the key `custom_lead_<lead id>` belongs to that lead: while the lead is New, its Send Email button opens the Inbox's New email with address, name, subject and message filled in (plain email, replies in the Inbox) instead of the outreach email with the sign-up tiles. Sending moves the lead to Contacted. No API or table change.

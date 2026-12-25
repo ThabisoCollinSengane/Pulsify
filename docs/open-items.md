@@ -1,6 +1,6 @@
 # Open items — read at the start of every session, update at the end
 
-_Last updated: 24 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
+_Last updated: 25 Dec 2026. Claude's working memory between sessions (the cloud container forgets everything)._
 History of what was built: `docs/fixes-log.md`. Rules: `CLAUDE.md`.
 
 ## Classification + map + visuals plan (owner's PDF, 22 Dec 2026)
@@ -36,6 +36,7 @@ Asked, no answer yet: show finished Drops to everyone on Discover? Unused files:
 - **Business dashboard (asked 23 Dec): BUILT 23 Dec** (fixes-log): setup list on Home, Profile in five parts, poster-first event form, simpler menu form. Not tested signed in on the live site; the owner should post one real poster from a business account.
 
 ## Waiting on the owner
+- **First creator partner (25 Dec 2026):** the owner wants a Durban TikTok creator (148k followers) on the team long term. Lead + personal proposal are in /leads (lead `488a12df…`, template `custom_lead_488a12df…`); the owner sends it. It offers a share of partnerships they bring in together (numbers not agreed), a say, first pick of Drops, their shop on the map, a 3-month trial at about 2 videos a month.
 - **Admin Drops redesign (23 Dec):** boxes + one page per Drop is live; waiting for the owner's reaction after running the test Drop.
 - **Morning brief (23 Dec):** switch Supabase on at claude.ai/code/routines/trig_01BfYGRnsHp2scGmb396EfYf (can't be done from a session).
 - **Zaba's Shisanyama claim** waiting since 4 Oct in Admin → Businesses.
