@@ -1457,7 +1457,7 @@ function openEmailModal() {
 }
 // The 5 outreach templates first, then any template you saved yourself.
 function renderTemplateButtons(active) {
-  const saved = _templates.filter(t => String(t.key).startsWith('custom_'));
+  const saved = _templates.filter(t => /^custom_(?!lead_)/.test(t.key));
   document.getElementById('tpl-btns').innerHTML =
     tplChips(OUTREACH.map(t => [t.key, t.label]).concat(saved.map(t => ['saved:' + t.key, '💾 ' + t.name])), active, 'pickEmailTpl');
 }
@@ -2055,12 +2055,13 @@ async function sendNewEmail() {
   const btn = document.getElementById('ne-send');
   if (btn.disabled) return;
   btn.disabled = true; btn.textContent = 'Sending…';
+  const leadId = _neLeadId;
   let r = null, j = {};
   try { r = await fetch(`${API}/leads/threads`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ to, name, subject, body, template_key: _neTplKey || undefined }) }); j = await safeJson(r); } catch (e) {}
   btn.disabled = false; btn.textContent = 'Send ✉️';
   if (!r || !r.ok) { toast(j.error || 'Not sent. Check your connection and try again.', false); return; }
   toast(j.warning ? '⚠️ ' + j.warning : 'Email sent ✓', !j.warning);
-  if (_neLeadId) setLeadStatus(_neLeadId, 'contacted');
+  if (leadId && to.toLowerCase() === String(_cache[leadId]?.email || '').toLowerCase()) setLeadStatus(leadId, 'contacted', null, { silent: true });
   closeModal('ne-modal');
   _ibFilter = 'open';
   setView('inbox');
